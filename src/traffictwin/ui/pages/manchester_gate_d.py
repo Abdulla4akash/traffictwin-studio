@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import streamlit as st
 
+from traffictwin.resources.studio import ReferenceRecordsError, reference_root
 from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.manchester_gate_d_services import (
     ManchesterGateDConsoleError,
@@ -24,8 +23,9 @@ def render(config: UiConfig) -> None:
         "acceptance, contract registration or comparison calculation."
     )
     try:
-        console = load_manchester_gate_d_console(Path.cwd())
-    except ManchesterGateDConsoleError as error:
+        with reference_root() as root:
+            console = load_manchester_gate_d_console(root)
+    except (ManchesterGateDConsoleError, ReferenceRecordsError) as error:
         st.warning(f"Manchester Gate-D integration unavailable: {error}")
         return
     packet = console.packet

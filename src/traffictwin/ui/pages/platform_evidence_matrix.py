@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import cast
 
 import streamlit as st
 
 from traffictwin.platform.evidence_matrix import EvidenceRole, RowStatus
+from traffictwin.resources.studio import ReferenceRecordsError, reference_root
 from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.platform_console_services import (
     PlatformConsoleError,
     SourceLink,
     load_evidence_console,
 )
+from traffictwin.ui.source_links import PRODUCER_CITATION_LINK
 from traffictwin.ui.state import UiConfig
 
 
@@ -32,8 +33,9 @@ def render(config: UiConfig) -> None:
         "evidence=false, and NON_ADMITTED rows stay in a separate explicit view."
     )
     try:
-        complete = load_evidence_console(Path.cwd())
-    except PlatformConsoleError as error:
+        with reference_root() as root:
+            complete = load_evidence_console(root)
+    except (PlatformConsoleError, ReferenceRecordsError) as error:
         st.warning(f"Evidence Matrix unavailable: {error}")
         return
 
@@ -49,18 +51,21 @@ def render(config: UiConfig) -> None:
         help="This never changes a row's standing or adds it to admitted coverage.",
     )
     try:
-        console = load_evidence_console(
-            Path.cwd(),
-            trace_family=None if trace_value == "All traces" else str(trace_value),
-            status=(
-                None if status_value == "All standings" else cast(RowStatus, str(status_value))
-            ),
-            evidence_role=(
-                None if role_value == "All evidence roles" else cast(EvidenceRole, str(role_value))
-            ),
-            include_non_admitted=include_non_admitted,
-        )
-    except PlatformConsoleError as error:
+        with reference_root() as root:
+            console = load_evidence_console(
+                root,
+                trace_family=None if trace_value == "All traces" else str(trace_value),
+                status=(
+                    None if status_value == "All standings" else cast(RowStatus, str(status_value))
+                ),
+                evidence_role=(
+                    None
+                    if role_value == "All evidence roles"
+                    else cast(EvidenceRole, str(role_value))
+                ),
+                include_non_admitted=include_non_admitted,
+            )
+    except (PlatformConsoleError, ReferenceRecordsError) as error:
         st.warning(f"Evidence Matrix selection refused: {error}")
         return
 
@@ -128,9 +133,4 @@ def render(config: UiConfig) -> None:
         _render_links(console.source_links)
     else:
         st.info("No selected row has a displayable source link because the selection is empty.")
-    st.markdown(
-        "Producer citation contract: "
-        "[docs/producer_citation_requirements.md]"
-        "(https://github.com/Abdulla4akash/traffictwin/blob/main/"
-        "docs/producer_citation_requirements.md)"
-    )
+    st.markdown(f"Producer citation contract: {PRODUCER_CITATION_LINK}")

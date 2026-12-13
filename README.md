@@ -1,8 +1,8 @@
-# TrafficTwin
+# TrafficTwin Studio
 
 **Compare traffic and edge-computing scenarios, then follow a result back to its source.**
 
-TrafficTwin is a local research workbench for traffic and vehicular edge computing (VEC). Open a pair of runs, replay events, inspect roadside queues and export a report with the inputs behind each comparison.
+TrafficTwin Studio is a local research workbench for traffic and vehicular edge computing (VEC). Open a pair of runs, replay events, inspect roadside queues and export a report with the inputs behind each comparison.
 
 [**Download the offline demo**](examples/TrafficTwin-demo.zip?raw=true) · [First comparison](docs/demo_quickstart.md) · [Examples](examples/README.md) · [User guide](docs/user_guide.md) · [CLI](docs/reference/generated/command_index.md) · [Python API](docs/api_reference.md) · [All documentation](docs/index.md)
 
@@ -12,7 +12,13 @@ To try it without installing anything, extract the [demo ZIP](examples/TrafficTw
 
 ## Start locally
 
-From the directory containing `pyproject.toml`, run this command with [uv](https://docs.astral.sh/uv/getting-started/installation/).
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git installed, run this command from the folder where you want to keep your work.
+
+```bash
+uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start
+```
+
+Already have the source? From the folder containing `pyproject.toml`, use the locked dependencies.
 
 ```bash
 uv run --locked --python 3.12 traffictwin start
@@ -52,6 +58,6 @@ These deterministic examples demonstrate the software. Several inputs change tog
 
 ## Project
 
-TrafficTwin is a **v0.7.0 research prototype**. The local analysis tools and synthetic examples work independently of the optional simulator and data integrations. See [architecture](docs/architecture_current_release.md), [limitations](docs/limitations_and_future_work.md), [contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md).
+Studio builds on [TrafficTwin](https://github.com/Abdulla4akash/traffictwin). It keeps the `traffictwin` Python package, command and workspace format. The software is a **v0.7.0 research prototype**. The local analysis tools and synthetic examples work independently of the optional simulator and data integrations. See [architecture](docs/architecture_current_release.md), [limitations](docs/limitations_and_future_work.md), [contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md).
 
 Use [CITATION.cff](CITATION.cff) to cite the software. The project licence is currently unspecified. Third-party examples retain their [source and licence notices](src/traffictwin/resources/examples/sumo/README.md).

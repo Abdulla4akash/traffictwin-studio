@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import streamlit as st
 
+from traffictwin.resources.studio import ReferenceRecordsError, reference_root
 from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.platform_console_services import (
     PlatformConsoleError,
     load_decision_console,
 )
+from traffictwin.ui.source_links import PRODUCER_CITATION_LINK
 from traffictwin.ui.state import UiConfig
 
 
@@ -25,8 +25,9 @@ def render(config: UiConfig) -> None:
         "decisions, and generating the assessment creates no evidence."
     )
     try:
-        console = load_decision_console(Path.cwd())
-    except PlatformConsoleError as error:
+        with reference_root() as root:
+            console = load_decision_console(root)
+    except (PlatformConsoleError, ReferenceRecordsError) as error:
         st.warning(f"Decision Safety unavailable: {error}")
         return
     assessment = console.assessment
@@ -137,9 +138,4 @@ def render(config: UiConfig) -> None:
     st.subheader("Digest-bound source and citation")
     for link in console.source_links:
         st.markdown(f"- [{link.label}]({link.url}) — SHA-256 `{link.sha256}`")
-    st.markdown(
-        "Producer citation contract: "
-        "[docs/producer_citation_requirements.md]"
-        "(https://github.com/Abdulla4akash/traffictwin/blob/main/"
-        "docs/producer_citation_requirements.md)"
-    )
+    st.markdown(f"Producer citation contract: {PRODUCER_CITATION_LINK}")

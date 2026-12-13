@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Literal, cast
 
 import streamlit as st
 
 from traffictwin.platform.xai_instrumentation import ActionName, browse_disagreements
+from traffictwin.resources.studio import ReferenceRecordsError, reference_root
 from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.state import UiConfig
 from traffictwin.ui.xai_services import XaiConsoleError, load_xai_console
@@ -23,8 +23,9 @@ def render(config: UiConfig) -> None:
         "not establish feature influence, faithfulness, validation, optimality or evidence."
     )
     try:
-        console = load_xai_console(Path.cwd())
-    except XaiConsoleError as error:
+        with reference_root() as root:
+            console = load_xai_console(root)
+    except (XaiConsoleError, ReferenceRecordsError) as error:
         st.warning(f"Decision Audit unavailable: {error}")
         return
     bundle = console.bundle

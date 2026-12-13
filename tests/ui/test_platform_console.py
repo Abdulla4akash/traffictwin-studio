@@ -21,7 +21,7 @@ from traffictwin.ui.platform_console_services import ANALYTICS_REPORTS_RELATIVE
 from traffictwin.ui.state import default_session_state, load_ui_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SOURCE_BASE = "https://github.com/Abdulla4akash/traffictwin/blob/main/docs/"
+SOURCE_BASE = "https://github.com/Abdulla4akash/traffictwin-studio/blob/main/docs/"
 _LABEL_KINDS = ("button", "checkbox", "selectbox", "multiselect", "text_input")
 
 

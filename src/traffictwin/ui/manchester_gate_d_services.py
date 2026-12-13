@@ -21,8 +21,8 @@ from traffictwin.integration.manchester.gate_d_integration import (
     build_gate_d_packet,
     packet_text,
 )
+from traffictwin.ui.source_links import SOURCE_BASE
 
-SOURCE_BASE = "https://github.com/Abdulla4akash/traffictwin/blob/main/"
 SOURCE_REFS = (
     "docs/integration/manchester_map_matching_decision_worksheet.md",
     "docs/integration/evidence/manchester_map_match_candidates_20260725.json",

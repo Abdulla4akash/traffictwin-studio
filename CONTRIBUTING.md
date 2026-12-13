@@ -1,10 +1,16 @@
-# Contributing to TrafficTwin
+# Contributing to TrafficTwin Studio
 
 Start with a reproducible example. A useful bug report includes the command or page, expected and actual behaviour, Python and TrafficTwin versions, and the smallest synthetic input that reproduces it. Keep provider keys, real workspaces, personal paths and unpublished research out of issues and patches.
 
 ## Set up a checkout
 
-Use a full Git clone and create a branch from current `main`. The release tests need Git history and two reference commits on research branches. A source ZIP is enough to run the app.
+A source ZIP is enough to run the app. Use a full clone for development. The release checks inspect Git history, including two commits preserved on `reference/e3-dynamic-resource-v2`. Leave that branch intact and base changes on current `main`.
+
+```bash
+git clone https://github.com/Abdulla4akash/traffictwin-studio.git
+cd traffictwin-studio
+git switch -c my-change
+```
 
 [Install uv](https://docs.astral.sh/uv/getting-started/installation/) and run the following commands from the repository root.
 
@@ -22,6 +28,7 @@ The development environment includes packages for the integration tests. The ord
 - Carry the evidence source, units, denominators and missing-value states through every display and export. Add a regression test that would have failed before the fix.
 - Keep demo changes synthetic. A missing optional integration should leave the core workflow usable. Preserve third-party notices and the exact bytes of archived inputs.
 - For interface changes, check the first visit, a return visit, narrow screens, light and dark modes and keyboard operation. Use readable labels and keep specialist controls discoverable.
+- Seven read-only views use public files from `docs/`. A wheel includes only the files listed in [build_reference_records.py](scripts/build_reference_records.py) for those views. To change the list, check each file's provenance and permission first. Run `uv run --locked python scripts/build_reference_records.py`, then update the SHA-256 in [studio.py](src/traffictwin/resources/studio.py). Tests compare every member with its source.
 - For changed commands, refresh the [command index](docs/reference/generated/command_index.md) and `docs/reference/generated` with `uv run --locked python scripts/generate_reference_docs.py`. For offline explorer changes, regenerate the ZIP with `uv run --locked python scripts/build_example_archive.py` and inspect it.
 
 ## Check the result

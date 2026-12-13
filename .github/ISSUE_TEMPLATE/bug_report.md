@@ -9,7 +9,7 @@ Describe what you expected and what actually happened.
 
 ## How to reproduce
 
-List the commands or pages in order. Use a [built-in example](https://github.com/Abdulla4akash/traffictwin/tree/main/examples) if possible. Include the selected scenario and metric when reporting a numerical difference.
+List the commands or pages in order. Use a [built-in example](https://github.com/Abdulla4akash/traffictwin-studio/tree/main/examples) if possible. Include the selected scenario and metric when reporting a numerical difference.
 
 ## Environment
 

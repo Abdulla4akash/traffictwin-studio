@@ -10,10 +10,10 @@ here, and no raw quarantine byte is ever opened.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
 
 import streamlit as st
 
+from traffictwin.resources.studio import ReferenceRecordsError, reference_root
 from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.platform_services import (
     PlatformServiceError,
@@ -33,12 +33,13 @@ def render(config: UiConfig) -> None:
         "re-admitted from here."
     )
     try:
-        inventory = load_platform_inventory(
-            config.workspace_path,
-            Path.cwd(),
-            today=datetime.now(UTC).date(),
-        )
-    except PlatformServiceError as error:
+        with reference_root() as root:
+            inventory = load_platform_inventory(
+                config.workspace_path,
+                root,
+                today=datetime.now(UTC).date(),
+            )
+    except (PlatformServiceError, ReferenceRecordsError) as error:
         st.warning(f"Inventory unavailable: {error}")
         return
 

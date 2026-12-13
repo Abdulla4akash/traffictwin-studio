@@ -12,10 +12,9 @@ from traffictwin.platform.xai_instrumentation import (
     build_synthetic_xai_audit_bundle,
     iter_bundle_text,
 )
+from traffictwin.ui.source_links import PRODUCER_CITATION_REF, SOURCE_BASE
 
-SOURCE_BASE = "https://github.com/Abdulla4akash/traffictwin/blob/main/"
 RESEARCH_DIRECTIONS_REF = "docs/research_directions_v2.md"
-PRODUCER_CITATION_REF = "docs/producer_citation_requirements.md"
 _MAX_SOURCE_BYTES = 2_000_000
 _PRIVATE_MARKERS = (
     "/Users/",

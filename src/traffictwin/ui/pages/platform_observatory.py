@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import cast
 
 import streamlit as st
 
 from traffictwin.platform.observatory import EvidenceRole, render_headline
+from traffictwin.resources.studio import ReferenceRecordsError, reference_root
 from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.platform_console_services import (
     PlatformConsoleError,
     SourceLink,
     load_observatory_console,
 )
+from traffictwin.ui.source_links import PRODUCER_CITATION_LINK
 from traffictwin.ui.state import UiConfig
 
 
@@ -41,14 +42,17 @@ def render(config: UiConfig) -> None:
         help="The appendix remains descriptive and is never pooled with admitted studies.",
     )
     try:
-        console = load_observatory_console(
-            Path.cwd(),
-            evidence_role=(
-                None if role_value == "All evidence roles" else cast(EvidenceRole, str(role_value))
-            ),
-            include_non_admitted_appendix=include_appendix,
-        )
-    except PlatformConsoleError as error:
+        with reference_root() as root:
+            console = load_observatory_console(
+                root,
+                evidence_role=(
+                    None
+                    if role_value == "All evidence roles"
+                    else cast(EvidenceRole, str(role_value))
+                ),
+                include_non_admitted_appendix=include_appendix,
+            )
+    except (PlatformConsoleError, ReferenceRecordsError) as error:
         st.warning(f"Mechanism Observatory unavailable: {error}")
         return
     bundle = console.bundle
@@ -148,9 +152,4 @@ def render(config: UiConfig) -> None:
 
     st.subheader("7. Citations")
     _render_links(console.source_links)
-    st.markdown(
-        "Producer citation contract: "
-        "[docs/producer_citation_requirements.md]"
-        "(https://github.com/Abdulla4akash/traffictwin/blob/main/"
-        "docs/producer_citation_requirements.md)"
-    )
+    st.markdown(f"Producer citation contract: {PRODUCER_CITATION_LINK}")

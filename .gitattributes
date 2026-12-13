@@ -1,5 +1,17 @@
 # The SUMO manifests verify exact XML bytes on every platform.
 src/traffictwin/resources/examples/sumo/*.xml -text
 tests/fixtures/sumo/square_public/*.xml -text
-# The offline archive is checked byte for byte.
+src/traffictwin/integration/sumo_execution/scenario_synthetic_square/*.xml -text
+src/traffictwin/integration/sumo_execution/scenario_synthetic_square/*.sumocfg -text
+# Preserve source bytes for digests in the read-only views on Windows checkouts.
+docs/evaluation/*.md -text
+docs/evaluation/*.json -text
+docs/experiments_and_findings_20260728.md -text
+docs/integration/evidence/*.json -text
+docs/integration/manchester_map_matching_decision_worksheet.md -text
+docs/platform/*.json -text
+docs/producer_citation_requirements.md -text
+docs/research_directions_v2.md -text
+# Installed and offline archives are checked byte for byte.
 examples/TrafficTwin-demo.zip binary
+src/traffictwin/resources/studio_records.zip binary

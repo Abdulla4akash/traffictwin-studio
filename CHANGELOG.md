@@ -2,8 +2,10 @@
 
 ## Unreleased
 
+- TrafficTwin Studio now has its own [repository](https://github.com/Abdulla4akash/traffictwin-studio). The `traffictwin` command, import name and workspace format are unchanged.
 - Added `traffictwin start` with eight local synthetic examples, workspace checks and a server-free preparation option. The full demonstration remains available.
 - Grouped terminal help by task and added `--version`, `-h` and `python -m traffictwin`. The [command index](docs/reference/generated/command_index.md) follows the registered CLI.
+- Bundled the public source records for seven specialist tools. Installed apps can show the evidence tables, inventory and draft composer when launched outside the project directory.
 - Added a scenario preview, searchable tool directory and quicker routes to comparison, replay, import and What-If Studio. Packaged the app theme, data contract samples and completed SUMO example with the Python distribution.
 - Home now reopens saved scenarios and What-If pairs. Fixed temporary paths in new comparison records and verified both saved bundles before reuse. Explicit retries can repair the corresponding old staging paths.
 - Improved tablet layouts and made long metric names and status values readable. Demo status checks each listed scenario, and a failed reset attempts to restore the original workspace.

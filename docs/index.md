@@ -1,4 +1,4 @@
-# TrafficTwin documentation
+# TrafficTwin Studio documentation
 
 [Start with a comparison](demo_quickstart.md) · [Browse examples](../examples/README.md) · [Open the full catalogue](reference-index.md)
 

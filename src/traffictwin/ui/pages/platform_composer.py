@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from pathlib import Path
 
 import streamlit as st
 
@@ -34,21 +33,20 @@ from traffictwin.platform.whatif_composer import (
     llm_socket_status,
     render_prediction_card,
 )
+from traffictwin.resources.studio import ReferenceRecordsError, reference_root
 from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.platform_services import FIT_ARTIFACT_RELATIVE_PATH
 from traffictwin.ui.state import UiConfig
 
 
 def _load_fit() -> LoadedFit | str:
-    path = Path.cwd() / FIT_ARTIFACT_RELATIVE_PATH
-    if not path.is_file():
-        return (
-            "the committed outcome-predictor fit artifact is not present at "
-            "docs/platform/outcome_predictor_fit.json in this checkout"
-        )
     try:
-        return load_outcome_predictor_fit(path)
-    except OutcomePredictorError as error:
+        with reference_root() as root:
+            path = root / FIT_ARTIFACT_RELATIVE_PATH
+            if not path.is_file():
+                return "the reference fit is missing from this installation"
+            return load_outcome_predictor_fit(path)
+    except (OutcomePredictorError, ReferenceRecordsError) as error:
         return str(error)
 
 

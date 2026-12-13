@@ -51,9 +51,9 @@ from traffictwin.platform.observatory import (
     build_observatory_bundle,
     select_mechanism_cards,
 )
+from traffictwin.ui.source_links import SOURCE_BASE as PUBLIC_SOURCE_BASE
 
 ANALYTICS_REPORTS_RELATIVE = Path("manchester") / "analytics" / "quality-reports"
-PUBLIC_SOURCE_BASE = "https://github.com/Abdulla4akash/traffictwin/blob/main/"
 
 _SAFE_REPOSITORY_PATH = re.compile(r"^docs/[A-Za-z0-9_./-]+$")
 _PRIVATE_MARKERS = (

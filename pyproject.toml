@@ -25,10 +25,10 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/Abdulla4akash/traffictwin"
-Documentation = "https://github.com/Abdulla4akash/traffictwin/blob/main/docs/index.md"
-Issues = "https://github.com/Abdulla4akash/traffictwin/issues"
-Changelog = "https://github.com/Abdulla4akash/traffictwin/blob/main/CHANGELOG.md"
+Repository = "https://github.com/Abdulla4akash/traffictwin-studio"
+Documentation = "https://github.com/Abdulla4akash/traffictwin-studio/blob/main/docs/index.md"
+Issues = "https://github.com/Abdulla4akash/traffictwin-studio/issues"
+Changelog = "https://github.com/Abdulla4akash/traffictwin-studio/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 tos = [
@@ -67,7 +67,7 @@ where = ["src"]
 "traffictwin.reporting" = ["report.css"]
 "traffictwin.ui" = ["workspace.css"]
 "traffictwin.ui.workbench" = [".streamlit/config.toml"]
-"traffictwin.resources" = ["examples/*.json", "examples/csv/*", "examples/sumo/*"]
+"traffictwin.resources" = ["examples/*.json", "examples/csv/*", "examples/sumo/*", "studio_records.zip"]
 "traffictwin.integration.sumo_execution" = [
     "scenario_synthetic_square/*.xml",
     "scenario_synthetic_square/*.sumocfg",

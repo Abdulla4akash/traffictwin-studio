@@ -7,13 +7,16 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import pytest
+import yaml
 from typer.main import get_command
 
 from traffictwin.cli import app
+from traffictwin.ui.source_links import REPOSITORY_URL, SOURCE_BASE
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDES = [
@@ -69,6 +72,20 @@ def test_guide_references_exist(guide: str) -> None:
         assert target.is_relative_to(ROOT) and target.exists(), link
         if parts.fragment and target.suffix.lower() == ".md":
             assert unquote(parts.fragment) in _headings(target), link
+
+
+def test_studio_installation_citation_and_app_links_share_one_repository() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
+    assert project["urls"]["Repository"] == citation["repository-code"] == REPOSITORY_URL
+    assert project["urls"]["Issues"] == f"{REPOSITORY_URL}/issues"
+    assert project["urls"]["Documentation"] == f"{SOURCE_BASE}docs/index.md"
+    assert project["urls"]["Changelog"] == f"{SOURCE_BASE}CHANGELOG.md"
+    launch = f'uvx --python 3.12 --from "git+{REPOSITORY_URL}.git" traffictwin start'
+    for path in ("README.md", "docs/demo_quickstart.md"):
+        assert launch in (ROOT / path).read_text(encoding="utf-8")
+    issue = (ROOT / ".github/ISSUE_TEMPLATE/bug_report.md").read_text(encoding="utf-8")
+    assert f"{REPOSITORY_URL}/tree/main/examples" in issue
 
 
 def test_public_command_tree_is_fully_documented() -> None:

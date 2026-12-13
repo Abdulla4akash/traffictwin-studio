@@ -19,6 +19,7 @@ import traffictwin
 from traffictwin.demo.launcher import launch_workspace
 from traffictwin.resources import EXAMPLES
 from traffictwin.ui.navigation_v07 import v07_navigation_pages
+from traffictwin.ui.source_links import SOURCE_BASE
 from traffictwin.ui.workspace_navigation import tool_directory
 
 
@@ -30,6 +31,14 @@ def check_routes(script: str, count: int) -> None:
     with patch("streamlit.Page", side_effect=lambda _file, **kw: SimpleNamespace(**kw)):
         routes = tool_directory(v07_navigation_pages())
     assert len(routes) == count
+    reference_pages = {
+        "platform-evidence-matrix",
+        "platform-mechanism-observatory",
+        "platform-decision-safety",
+        "platform-xai-audit",
+        "manchester-gate-d",
+    }
+    assert reference_pages | {"platform-inventory", "platform-composer"} <= set(routes)
     for route in routes:
         page = AppTest.from_file(script, default_timeout=90)
         page._page_hash = calc_hash(route)
@@ -39,6 +48,15 @@ def check_routes(script: str, count: int) -> None:
         assert page.session_state["_v07_navigation_active"] is True, route
         assert page.title and page.title[0].value, route
         assert len(page.selectbox(key="_tt_tool").options) == count, route
+        # A title alone can also mean the page stopped with a missing-source warning.
+        if route in reference_pages:
+            assert page.dataframe, route
+            assert any(SOURCE_BASE in str(block.value) for block in page.markdown), route
+        if route == "platform-inventory":
+            assert page.dataframe and len(page.dataframe[0].value) >= 2, route
+        if route == "platform-composer":
+            assert any(item.label == "Trace" for item in page.selectbox), route
+    print("Verified seven specialist views with their installed public records.")
     print(f"Verified {count} installed tools by direct URL.")
 
 

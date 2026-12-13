@@ -10,7 +10,21 @@ For a new scenario or your own files, install the app below.
 
 ## Install and launch
 
-Use a checkout of this revision or select **Code → Download ZIP** on GitHub and extract the source. Open a terminal in the directory containing `pyproject.toml`. The first install needs internet access. Python 3.11 and 3.12 are the project’s test targets.
+The first install needs internet access. Python 3.11 and 3.12 are the project’s test targets.
+
+### Launch from GitHub
+
+With Git and [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, open a terminal where you want to keep your workspace. Run the command below in the same folder on each visit.
+
+```bash
+uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start
+```
+
+To reproduce a particular revision, add `@` and the full commit ID after `.git` inside the quotes. To use the exact dependency lock as well, check out that commit and use the source instructions below.
+
+### Get the source
+
+[Download the source ZIP](https://github.com/Abdulla4akash/traffictwin-studio/archive/refs/heads/main.zip) and extract it, or clone [the repository](https://github.com/Abdulla4akash/traffictwin-studio). Open a terminal in the directory containing `pyproject.toml`. Choose one installation method.
 
 ### With uv
 
@@ -57,7 +71,7 @@ Select **Create what-if comparison**. Choose a baseline and adjust a value on **
 
 ## Work from a terminal
 
-These commands use uv. In an activated pip environment, omit `uv run --locked`.
+These commands use a source checkout with uv. In an activated pip environment, omit `uv run --locked`. When using the direct GitHub launcher, replace `uv run --locked` with `uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git"`.
 
 ```bash
 uv run --locked traffictwin start --prepare-only
@@ -67,6 +81,10 @@ uv run --locked traffictwin report compare .traffictwin-demo/bundles/baseline .t
 ```
 
 Open `.traffictwin-demo/reports/first-comparison.html` locally. The workspace also contains a SQLite registry, YAML seeds, run bundles, four initial reports and three saved comparison files. The [Python example](../examples/first_comparison.py) needs no persistent workspace.
+
+## Explore the research tools
+
+Choose **Find a tool → Evidence Matrix** to inspect study coverage. The installed app carries a fixed set of public reference records for seven tools, including the matrix and **Decision Audit**. They work offline. The app reads the records from its installation or the source tree it was started from. Files with matching names in your working folder cannot replace the installed records. A prediction from **What-If Composer** is a draft for exploration. It does not run a study.
 
 ## Return to your work
 
