@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from base64 import b64encode
 from dataclasses import dataclass
 from typing import Protocol, cast
 
@@ -9,6 +10,16 @@ import streamlit as st
 
 from traffictwin import __version__
 from traffictwin.ui.labels import PAGE_DESCRIPTIONS, UiPage
+
+_MARK_SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">'
+    b'<rect width="36" height="36" rx="9" fill="#12685f"/>'
+    b'<path d="M5 10H17Q23 10 23 16V30M31 10H28Q14 10 14 23V30" '
+    b'fill="none" stroke="#aaf4df" stroke-width="3.5"/>'
+    b'<circle cx="23" cy="10" r="4" fill="#ffcd74" stroke="#12685f" stroke-width="2"/>'
+    b"</svg>"
+)
+_MARK_URL = "data:image/svg+xml;base64," + b64encode(_MARK_SVG).decode("ascii")
 
 # Use the existing routes as the single source of truth for icons, titles and scripts.
 # The hidden default root and /home are intentionally aliases.
@@ -101,13 +112,10 @@ def render_workspace_navigation(pages: dict[str, list[object]], current: _Page) 
         st.switch_page(tools[destination].page)
     with st.sidebar, st.container(key="tt_nav", gap="xsmall"):
         with st.container(key="tt_brand", horizontal=True, vertical_alignment="center"):
-            st.image(
-                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">'
-                '<rect width="36" height="36" rx="9" fill="#12685f"/>'
-                '<path d="M5 10H17Q23 10 23 16V30M31 10H28Q14 10 14 23V30" '
-                'fill="none" stroke="#aaf4df" stroke-width="3.5"/>'
-                '<circle cx="23" cy="10" r="4" fill="#ffcd74" stroke="#12685f" stroke-width="2"/>'
-                "</svg>",
+            # This mark sits beside the text label. A native image widget would
+            # add a redundant fullscreen button ahead of the tool finder.
+            st.html(
+                f'<img src="{_MARK_URL}" alt="" width="36" height="36" style="display:block">',
                 width=36,
             )
             st.markdown("**TrafficTwin**")

@@ -21,6 +21,7 @@ from traffictwin.ingestion.bundle import (
     import_validated_bundle,
     validate_bundle,
 )
+from traffictwin.storage.migrations import RegistryMigrationError
 from traffictwin.storage.registry import RegistryConflictError, RegistryError
 from traffictwin.validation.report import ImportStatus
 
@@ -369,7 +370,7 @@ def _validate_candidate(
             except RegistryConflictError as exc:
                 import_state = BatchImportState.CONFLICT
                 message = str(exc)
-            except (RegistryError, sqlite3.Error, OSError) as exc:
+            except (RegistryError, RegistryMigrationError, sqlite3.Error, OSError) as exc:
                 import_state = BatchImportState.FAILED
                 message = f"registry import failed: {exc}"
     counts = report.counts_by_severity

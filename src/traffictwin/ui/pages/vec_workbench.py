@@ -41,6 +41,7 @@ from traffictwin.integration.vec_runner import (
 )
 from traffictwin.ui.components.badges import badge_markdown
 from traffictwin.ui.components.cards import fingerprint_summary
+from traffictwin.ui.components.registry import clear_stale_result
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import render_page_header
 from traffictwin.ui.tables import table_column_config
@@ -199,6 +200,9 @@ def _one_click_section(vec_repo: Path, tos_repo: Path) -> None:
             "and is distinct from the _s102 best-of-seeds evidence.",
             key="vec_oneclick_confirm_full",
         )
+    clear_stale_result(
+        "vec_oneclick_receipt", preset, vec_repo, tos_repo, input_root, output_dir, registry_path
+    )
     ready = one_click_ready(input_root, output_dir, registry_path, preset, confirmed)
     if not ready:
         st.caption(
@@ -228,8 +232,8 @@ def _one_click_section(vec_repo: Path, tos_repo: Path) -> None:
         monitor.update(label="Current process: preflight, execution, validation, import")
         receipt = execute_and_import(workflow)
         st.session_state["vec_oneclick_receipt"] = receipt
-        st.session_state["active_registry_path"] = registry_path
         if receipt.status is VecWorkflowStatus.COMPLETED_IMPORTED:
+            st.session_state["active_registry_path"] = registry_path
             monitor.update(label="Current process: completed and imported", state="complete")
         else:
             monitor.update(label=f"Current process: {receipt.status.value}", state="error")

@@ -162,6 +162,8 @@ Home lists pairs created in the default folder under [Saved runs](#reopen-saved-
 
 Open **Import runs** to validate a run bundle before you add it to the registry. Try one of the example buttons first. A CSV on its own needs a manifest and field mappings. See the [Data Contract Workbench](#data-contract-workbench).
 
+**Registry path** is the SQLite file where TrafficTwin saves imported runs. Checking a path or validating a bundle leaves the file unchanged. You can keep inspecting a bundle even if the registry path needs correcting. Enter a new filename to create a registry on import. If you choose an older registry, back it up before importing because the write can upgrade its schema.
+
 The ordinary bundle path accepts manifest-declared plain CSV, gzip-compressed CSV, and flat scalar
 Parquet files. The Declared Files table shows `format` and `compression`; filename suffixes are not
 auto-detected. A bundle may mix representations, and all use the same mappings, units, checksums,
@@ -296,7 +298,7 @@ Open **Import SUMO**. The [packaged example](../src/traffictwin/resources/exampl
 
 1. Under **Network**, pick any of the 1,800 summary steps. Choose **Peak halting** to inspect the earliest maximum at 174.2 s. The running count measures network occupancy. It cannot stand in for traffic passing a counter during an interval.
 2. Open **Trip records**. Of 142 source records, 127 vehicles departed and 41 completed their trips. Filter by **Never departed** to inspect the other 15 source records, or search for a vehicle. The trip metrics still cover the whole run.
-3. Check **Validation** and **Source and files** before selecting **Import SUMO Results**. Repeating the same import reuses its registry entry. The **Imported controlled SUMO execution records** panel lists runs created by the optional local execution workflow.
+3. Check **Validation** and **Source and files** before selecting **Import SUMO Results**. You can preview the XML independently of the registry. Repeating the same import reuses its registry entry and leaves existing trip metrics unchanged. The **Imported controlled SUMO execution records** panel lists runs created by the optional local execution workflow.
 
 For your own SUMO 1.27.x output, point the page at a directory with `sumo-source.yaml`, `tripinfo.xml` and `summary.xml`. Review the [output contract and licence fields](integration/sumo_output_adapter.md). Floating car data (FCD) is outside this mapping.
 

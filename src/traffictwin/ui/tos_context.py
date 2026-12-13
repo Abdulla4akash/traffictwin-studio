@@ -15,11 +15,14 @@ def active_tos_package(config: UiConfig) -> TosPackageView | None:
 
     current = st.session_state.get("latest_tos_package_view")
     selected = st.session_state.get("selected_tos_data_path") or config.tos_data_path
+    if selected and not Path(selected).is_dir():
+        st.info("Choose an existing TOS Data package on the TOS Data Import page.")
+        return None
     if isinstance(current, TosPackageView) and (
         selected is None or current.source_path == Path(selected).resolve()
     ):
         return current
-    if selected and Path(selected).is_dir():
+    if selected:
         with st.spinner("Inspecting the selected TOS package..."):
             current = inspect_tos_for_ui(selected, deep=False)
         st.session_state["latest_tos_package_view"] = current

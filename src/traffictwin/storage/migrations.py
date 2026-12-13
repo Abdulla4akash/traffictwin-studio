@@ -5,13 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import cast
-from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -498,20 +498,33 @@ def registry_migration_contract() -> RegistryMigrationContract:
     )
 
 
-def inspect_registry_migrations(path: str | Path) -> RegistryMigrationStatus:
-    """Inspect a registry schema through a non-mutating immutable SQLite connection."""
+@contextmanager
+def registry_read_snapshot(
+    path: str | Path, *, immutable: bool = False
+) -> Iterator[tuple[sqlite3.Connection, RegistryMigrationStatus]]:
+    """Validate and read one consistent SQLite snapshot without creating or upgrading it."""
 
     registry_path = Path(path)
     if not registry_path.is_file():
         raise RegistryMigrationError(f"registry does not exist: {registry_path}")
-    uri = f"file:{quote(str(registry_path.resolve()))}?mode=ro&immutable=1"
+    uri = registry_path.resolve().as_uri() + "?mode=ro"
+    if immutable:
+        uri += "&immutable=1"
     try:
-        with sqlite3.connect(uri, uri=True) as conn:
+        with closing(sqlite3.connect(uri, uri=True)) as conn:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA query_only = ON")
-            return _status_from_connection(conn)
+            conn.execute("BEGIN")
+            yield conn, _status_from_connection(conn)
     except sqlite3.DatabaseError as exc:
         raise RegistrySchemaIntegrityError(f"registry schema inspection failed: {exc}") from exc
+
+
+def inspect_registry_migrations(path: str | Path) -> RegistryMigrationStatus:
+    """Inspect a registry schema through a non-mutating immutable SQLite connection."""
+
+    with registry_read_snapshot(path, immutable=True) as (_, status):
+        return status
 
 
 def migrate_registry(

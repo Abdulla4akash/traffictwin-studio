@@ -51,20 +51,19 @@ from traffictwin.integration.tos.readers import (
     TosPackageError,
     instrumented_key_for_run,
     list_pertask_runs,
+    package_fingerprint,
 )
 from traffictwin.metrics.comparison import ComparisonReport, compare_metric_collections
 from traffictwin.reporting.html import report_to_html
 from traffictwin.reporting.markdown import report_to_markdown
 from traffictwin.rules.engine import evaluate_rules
-from traffictwin.storage.registry import (
-    RegistryConflictError,
-)
 from traffictwin.ui.services.models import (
     ServiceError,
     TosPackageView,
     TosResultsView,
     TosRunAnalysis,
 )
+from traffictwin.ui.services.registry import REGISTRY_ERRORS
 
 
 def inspect_tos_for_ui(
@@ -270,8 +269,10 @@ def import_tos_for_ui(
     """Import accepted TOS summaries through the idempotent registry service."""
 
     try:
+        if package_fingerprint(path) != report.package_fingerprint:
+            return ServiceError("The TOS package has changed. Inspect it again before importing.")
         return import_evaluation_summaries(path, registry_path, validation_report=report)
-    except (OSError, ValueError, TosPackageError, RegistryConflictError) as exc:
+    except (*REGISTRY_ERRORS, TosPackageError) as exc:
         return ServiceError("TOS evaluation summaries could not be imported.", str(exc))
 
 

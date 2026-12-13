@@ -1,6 +1,6 @@
 # TrafficTwin Studio documentation
 
-[Start with a comparison](demo_quickstart.md) · [Browse examples](../examples/README.md) · [Open the full catalogue](reference-index.md)
+[Try TrafficTwin](https://abdulla4akash.github.io/traffictwin-studio/) · [Start with a comparison](demo_quickstart.md) · [Browse examples](../examples/README.md) · [Open the full catalogue](reference-index.md)
 
 TrafficTwin lets you compare two runs, inspect the inputs behind a change and trace a measurement back to the rows used to calculate it. Start with the synthetic workspace. Bring in your own evidence once the workflow is familiar.
 

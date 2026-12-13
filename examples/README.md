@@ -4,7 +4,7 @@ Start with a question. Each exercise is self-contained. All examples use synthet
 
 | Question | Example | Requires |
 | --- | --- | --- |
-| What changes when demand rises? | [Download the offline explorer](TrafficTwin-demo.zip?raw=true) | A browser |
+| What changes when demand rises? | [Try TrafficTwin](https://abdulla4akash.github.io/traffictwin-studio/) · [Offline ZIP](TrafficTwin-demo.zip?raw=true) | A browser |
 | Can I reproduce the numbers in Python? | [First comparison](first_comparison.py) | TrafficTwin |
 | What happened during an incident? | [Replay a congestion incident](#replay-a-congestion-incident) | The local app |
 | Can I build my own run? | [Create and replay a 13-vehicle scenario](#create-your-own-run) | The local app |
@@ -15,9 +15,9 @@ Start with a question. Each exercise is self-contained. All examples use synthet
 
 ## Explore in a browser
 
-Extract [TrafficTwin-demo.zip](TrafficTwin-demo.zip?raw=true) and open `index.html`. Select **Infrastructure bottleneck** and switch the trace to **Queue**. At 210 seconds, the sample at `rsu-1` shows 19 waiting tasks, against three in the baseline. The peak for the whole run is 25. Switch to **Partial evidence** to see how missing samples are handled.
+[Open the demo](https://abdulla4akash.github.io/traffictwin-studio/) or extract [TrafficTwin-demo.zip](TrafficTwin-demo.zip?raw=true) and open `index.html`. Select **Infrastructure bottleneck** and switch the trace to **Queue**. At 210 seconds, the sample at `rsu-1` shows 19 waiting tasks, against three in the baseline. The peak for the whole run is 25. Switch to **Partial evidence** to see how missing samples are handled.
 
-[![TrafficTwin offline explorer showing stressed demand, metric changes and an interactive roadside load chart](../docs/images/offline-demo.png)](TrafficTwin-demo.zip?raw=true)
+[![TrafficTwin offline explorer showing stressed demand, metric changes and an interactive roadside load chart](../docs/images/offline-demo.png)](https://abdulla4akash.github.io/traffictwin-studio/)
 
 Select **Stressed demand → Replay → Jump to incident**. Choose **Next** to reach 150 s, then select a vehicle to follow. The table compares events in the same time window for each run. **Play** advances through the saved frames and stops at the last sample. Press **Escape** to pause. These synthetic coordinates are illustrative. Read speeds from the saved measurements.
 

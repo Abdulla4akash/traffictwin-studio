@@ -19,6 +19,7 @@ from traffictwin.metrics.results import MetricStatus
 from traffictwin.resources import EXAMPLES
 from traffictwin.ui.components.badges import badge_markdown, badge_row
 from traffictwin.ui.components.cards import fingerprint_summary
+from traffictwin.ui.components.registry import clear_stale_result, registry_input
 from traffictwin.ui.components.sumo_inspector import render_network, render_trips
 from traffictwin.ui.components.validation import render_validation_report
 from traffictwin.ui.labels import UiPage
@@ -28,6 +29,7 @@ from traffictwin.ui.services import (
     import_sumo_for_ui,
     validate_sumo_for_ui,
 )
+from traffictwin.ui.services.registry import REGISTRY_ERRORS
 from traffictwin.ui.state import UiConfig
 from traffictwin.ui.tables import table_column_config
 
@@ -77,6 +79,7 @@ def _controlled_run_section(registry: Path) -> None:
         "and that results are synthetic evidence only.",
         key="sumo_oneclick_confirm",
     )
+    clear_stale_result("sumo_oneclick_receipt", preset, registry, output_dir)
     ready = runtime.supported and one_click_sumo_ready(output_dir, str(registry), confirmed)
     if st.button(
         "Validate, Run and Import",
@@ -97,6 +100,7 @@ def _controlled_run_section(registry: Path) -> None:
         receipt = execute_and_import_sumo(workflow)
         st.session_state["sumo_oneclick_receipt"] = receipt
         if receipt.status is SumoWorkflowStatus.COMPLETED_IMPORTED:
+            st.session_state["active_registry_path"] = str(registry)
             monitor.update(label="Current process: completed and imported", state="complete")
         else:
             monitor.update(label=f"Current process: {receipt.status.value}", state="error")
@@ -161,7 +165,12 @@ def _controlled_run_section(registry: Path) -> None:
 
 def _imported_records_section(registry: Path) -> None:
     with st.expander("Imported controlled SUMO execution records"):
-        summaries = list_imported_sumo_executions(registry)
+        try:
+            summaries = list_imported_sumo_executions(registry)
+        except REGISTRY_ERRORS as exc:
+            st.warning("The saved execution records could not be read.")
+            st.code(str(exc), language=None)
+            return
         if not summaries:
             st.caption(
                 "No controlled SUMO executions are registered in this registry yet. "
@@ -199,27 +208,25 @@ def render(config: UiConfig) -> None:
     ):
         raw_source = st.text_input("SUMO result directory", value=current).strip()
         st.caption("Choose a folder with sumo-source.yaml, tripinfo.xml and summary.xml.")
-        registry = Path(
-            st.text_input(
-                "Registry path",
-                value=str(st.session_state.get("active_registry_path", config.registry_path)),
-            )
-        )
+        registry = registry_input(config, key="sumo_registry_path")
     if not raw_source:
         st.info("Choose a SUMO results folder to continue.")
         return
     source = Path(raw_source)
     st.session_state["sumo_source_path"] = str(source)
-    st.session_state["active_registry_path"] = str(registry)
     results = st.container()
-    with st.expander("Run the controlled SUMO example", icon=":material/play_circle:"):
-        _controlled_run_section(registry)
-    _imported_records_section(registry)
+    if registry is None:
+        with results:
+            st.info("You can inspect the XML below. Choose a valid registry to enable import.")
+    else:
+        with st.expander("Run the controlled SUMO example", icon=":material/play_circle:"):
+            _controlled_run_section(registry)
+        _imported_records_section(registry)
     with results:
         _render_results(source, registry, config)
 
 
-def _render_results(source: Path, registry: Path, config: UiConfig) -> None:
+def _render_results(source: Path, registry: Path | None, config: UiConfig) -> None:
     if source == EXAMPLES / "sumo":
         st.caption(
             "Bundled synthetic example · Eclipse SUMO square, version 1.27.1, seed 42. "
@@ -343,20 +350,32 @@ def _render_results(source: Path, registry: Path, config: UiConfig) -> None:
                 width="stretch",
                 column_config=table_column_config(metric_table_rows),
             )
-    if result.report.may_import and st.button("Import SUMO Results", type="primary"):
-        imported = import_sumo_for_ui(
-            source,
-            registry,
-            analysis,
-            config.metric_engine_config,
-        )
+    if not result.report.may_import:
+        return
+    if (
+        st.button("Import SUMO Results", type="primary", disabled=registry is None)
+        and registry is not None
+    ):
+        imported = import_sumo_for_ui(source, registry, analysis, config.metric_engine_config)
         if isinstance(imported, ServiceError):
             st.error(imported.message)
             if imported.detail:
                 st.code(imported.detail)
-        else:
-            st.success(
-                f"{imported.message} Registry run `{imported.run_id}` "
-                f"({'idempotent re-import' if imported.idempotent else 'newly created'}; "
-                f"metrics {'stored' if imported.metrics_stored else 'not stored'})."
+            return
+        if imported.idempotent:
+            st.info(
+                "This SUMO run is already in the registry. No duplicate was created. "
+                "Existing metrics are unchanged."
             )
+        elif imported.created:
+            st.success(
+                "Imported the SUMO run and saved its trip metrics."
+                if imported.metrics_stored
+                else "Imported the SUMO run."
+            )
+        else:
+            st.error(imported.message)
+            return
+        st.session_state["active_registry_path"] = str(registry)
+        st.caption("Registry run ID")
+        st.code(imported.run_id or "Unavailable", language=None)

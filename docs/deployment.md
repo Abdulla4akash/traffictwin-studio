@@ -1,6 +1,12 @@
 # Sharing and deployment
 
-Use the offline explorer when a reader only needs to inspect examples. Use the local app or container to create scenarios and import your own files.
+Share the [live demo](https://abdulla4akash.github.io/traffictwin-studio/) to let readers explore six synthetic scenarios and five reports. Use the local app or container to create scenarios and import your own files.
+
+## GitHub Pages
+
+GitHub Pages serves the root of the `gh-pages` branch over HTTPS. It contains the extracted [example archive](../examples/TrafficTwin-demo.zip) and `.nojekyll`. The [published manifest](https://abdulla4akash.github.io/traffictwin-studio/site-manifest.json) lists the data sources and file checksums. The explorer runs in the browser. It has no upload form, server-side app or connection to your workspace.
+
+Changes to `main` leave the public demo untouched. To verify a refresh, rebuild the archive using the commands below and compare the published files with the extracted contents. Keep workspaces, registries and original input files out of the publishing branch.
 
 ## Offline explorer
 

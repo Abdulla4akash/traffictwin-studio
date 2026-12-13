@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
@@ -10,10 +11,58 @@ from traffictwin.config.capabilities import default_export_import_manifest
 from traffictwin.domain.run import Run
 from traffictwin.evidence.pack import EvidencePack
 from traffictwin.metrics.results import MetricCollection
-from traffictwin.storage.registry import (
-    Registry,
+from traffictwin.storage.migrations import (
+    RegistryMigrationError,
+    RegistryMigrationState,
+    registry_read_snapshot,
 )
-from traffictwin.ui.services.models import ProjectStatus
+from traffictwin.storage.registry import Registry, RegistryError
+from traffictwin.ui.services.models import ProjectStatus, ServiceError
+
+REGISTRY_ERRORS = (OSError, ValueError, RegistryError, RegistryMigrationError, sqlite3.Error)
+
+
+@dataclass(frozen=True)
+class RegistryDestination:
+    """An existing registry or a file that can be initialised on explicit import."""
+
+    path: Path
+    notice: str | None = None
+
+
+def registry_destination_for_ui(raw: str) -> RegistryDestination | ServiceError:
+    """Inspect the destination without opening it for writes or creating directories."""
+
+    value = raw.strip()
+    if not value:
+        return ServiceError("Enter a registry file path to enable import.")
+    try:
+        if "\x00" in value:
+            raise ValueError("Invalid character in registry path.")
+        path = Path(value).expanduser()
+        if not path.exists():
+            if path.is_symlink():
+                return ServiceError("The registry link has no target. Choose a file path.")
+            for parent in path.parents:
+                if parent.exists():
+                    if not parent.is_dir():
+                        return ServiceError("The registry parent path must be a folder.")
+                    break
+            return RegistryDestination(path, "The first import creates the registry at this path.")
+        if not path.is_file():
+            return ServiceError("Choose a registry file or enter a new filename.")
+        with registry_read_snapshot(path) as (_, status):
+            if status.state is RegistryMigrationState.EMPTY:
+                return RegistryDestination(path, "The first import initialises an empty registry.")
+            if status.state is not RegistryMigrationState.CURRENT:
+                return RegistryDestination(
+                    path, "Import can upgrade this older registry. Back it up first."
+                )
+        return RegistryDestination(path)
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+        return ServiceError(
+            "Cannot read this registry. Choose a TrafficTwin registry or a new file.", str(exc)
+        )
 
 
 def load_project_status(registry_path: str | Path) -> ProjectStatus:

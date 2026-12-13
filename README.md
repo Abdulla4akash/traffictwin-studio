@@ -4,11 +4,11 @@
 
 TrafficTwin Studio is a local research workbench for traffic and vehicular edge computing (VEC). Open a pair of runs, replay events, inspect roadside queues and export a report with the inputs behind each comparison.
 
-[**Download the offline demo**](examples/TrafficTwin-demo.zip?raw=true) · [First comparison](docs/demo_quickstart.md) · [Examples](examples/README.md) · [User guide](docs/user_guide.md) · [CLI](docs/reference/generated/command_index.md) · [Python API](docs/api_reference.md) · [All documentation](docs/index.md)
+[**Try TrafficTwin**](https://abdulla4akash.github.io/traffictwin-studio/) · [Offline demo](examples/TrafficTwin-demo.zip?raw=true) · [First comparison](docs/demo_quickstart.md) · [Examples](examples/README.md) · [User guide](docs/user_guide.md) · [CLI](docs/reference/generated/command_index.md) · [Python API](docs/api_reference.md) · [All documentation](docs/index.md)
 
 ![The TrafficTwin workbench comparing baseline and stressed demand. The chart shows roadside load over five minutes and a table shows completion, latency, trip time and queue length.](docs/images/workbench.png)
 
-To try it without installing anything, extract the [demo ZIP](examples/TrafficTwin-demo.zip?raw=true) and open `index.html`. Move the timeline to compare two runs, or choose **Replay → Jump to incident** to see what happened during the congestion example.
+[Open the live demo](https://abdulla4akash.github.io/traffictwin-studio/) and choose **Stressed demand → Replay → Jump to incident**. Step forward to 150 seconds and compare arrivals with completions. The demo uses six synthetic scenarios and five reports. To use it offline, extract the [demo ZIP](examples/TrafficTwin-demo.zip?raw=true) and open `index.html`.
 
 ## Start locally
 

@@ -10,6 +10,7 @@ from traffictwin.ingestion.batch import BatchBundleSummary, BatchOperation
 from traffictwin.ingestion.bundle import StreamingBundleImportResult
 from traffictwin.ingestion.streaming import StreamingBundleValidationResult
 from traffictwin.ui.components.badges import badge_markdown, badge_row
+from traffictwin.ui.components.registry import clear_stale_result, registry_input
 from traffictwin.ui.components.validation import render_validation_report
 from traffictwin.ui.demo_workspace_service import resolve_effective_demo_paths
 from traffictwin.ui.services import (
@@ -24,6 +25,7 @@ from traffictwin.ui.services import (
     validate_bundle_streaming_for_ui,
 )
 from traffictwin.ui.services.examples import example_paths
+from traffictwin.ui.services.registry import REGISTRY_ERRORS
 from traffictwin.ui.state import UiConfig
 from traffictwin.ui.tables import table_column_config
 
@@ -46,13 +48,7 @@ def render(config: UiConfig) -> None:
         return
     bundle_path = Path(raw_path)
     st.session_state["selected_bundle_path"] = str(bundle_path)
-    registry_path = Path(
-        st.text_input(
-            "Registry path",
-            value=str(st.session_state.get("active_registry_path", config.registry_path)),
-        )
-    )
-    st.session_state["active_registry_path"] = str(registry_path)
+    registry_path = registry_input(config, key="bundle_registry_path")
 
     _render_batch_import(registry_path)
 
@@ -139,19 +135,34 @@ def render(config: UiConfig) -> None:
         and analysis.metrics is not None
         and analysis.evidence_pack is not None
     ):
-        if st.button("Import Accepted Bundle"):
+        if (
+            st.button("Import Accepted Bundle", disabled=registry_path is None)
+            and registry_path is not None
+        ):
             result = safe_import_bundle_for_ui(bundle_path, registry_path)
             if isinstance(result, ServiceError):
                 st.error(result.message)
                 with st.expander("Advanced: technical detail"):
                     st.write(result.detail)
+            elif result.created or result.idempotent:
+                st.session_state["active_registry_path"] = str(registry_path)
+                try:
+                    store_metrics_for_ui(registry_path, analysis.metrics)
+                    store_evidence_for_ui(registry_path, analysis.evidence_pack)
+                except REGISTRY_ERRORS as exc:
+                    st.error(
+                        "The run is registered, but its metrics or evidence could not be saved."
+                    )
+                    st.code(str(exc), language=None)
+                    return
+                if result.idempotent:
+                    st.info("Bundle already registered. Refreshed its metrics and evidence.")
+                else:
+                    st.success("Imported the bundle and saved its metrics and evidence.")
+                st.caption("Registry run ID")
+                st.code(result.run_id or "Unavailable", language=None)
             else:
-                store_metrics_for_ui(registry_path, analysis.metrics)
-                store_evidence_for_ui(registry_path, analysis.evidence_pack)
-                st.success(
-                    f"{result.message} Registry run `{result.run_id}` "
-                    f"({'idempotent re-import' if result.idempotent else 'newly created'})."
-                )
+                st.error(result.message)
     else:
         st.error("Rejected bundles cannot be imported or used in analysis pages.")
 
@@ -194,7 +205,7 @@ def _render_example_shortcuts(config: UiConfig) -> None:
         )
 
 
-def _render_batch_import(registry_path: Path) -> None:
+def _render_batch_import(registry_path: Path | None) -> None:
     """Render thin controls over the deterministic batch ingestion service."""
 
     with st.expander("Batch validate or import"):
@@ -209,16 +220,20 @@ def _render_batch_import(registry_path: Path) -> None:
             key="bundle_batch_inputs",
         )
         inputs = [line.strip() for line in raw_inputs.splitlines() if line.strip()]
+        clear_stale_result("bundle_batch_summary", tuple(inputs), registry_path)
         validate_column, import_column = st.columns(2)
         with validate_column:
             if st.button("Validate Batch", width="stretch"):
                 st.session_state["bundle_batch_summary"] = validate_bundle_batch_for_ui(inputs)
         with import_column:
-            if st.button("Import Accepted Batch", width="stretch"):
-                st.session_state["bundle_batch_summary"] = import_bundle_batch_for_ui(
-                    inputs,
-                    registry_path,
-                )
+            if (
+                st.button("Import Accepted Batch", width="stretch", disabled=registry_path is None)
+                and registry_path is not None
+            ):
+                summary = import_bundle_batch_for_ui(inputs, registry_path)
+                st.session_state["bundle_batch_summary"] = summary
+                if summary.created_count or summary.idempotent_count:
+                    st.session_state["active_registry_path"] = str(registry_path)
 
         summary = st.session_state.get("bundle_batch_summary")
         if isinstance(summary, BatchBundleSummary):
@@ -274,7 +289,7 @@ def _render_batch_summary(summary: BatchBundleSummary) -> None:
     )
 
 
-def _render_streaming_import(bundle_path: Path, registry_path: Path) -> None:
+def _render_streaming_import(bundle_path: Path, registry_path: Path | None) -> None:
     """Render controls over memory-bounded canonicalisation and metadata import."""
 
     st.subheader("Chunked canonicalisation")
@@ -291,6 +306,7 @@ def _render_streaming_import(bundle_path: Path, registry_path: Path) -> None:
             step=100,
         )
     )
+    clear_stale_result("streaming_bundle_result", bundle_path, registry_path, chunk_rows)
     if not bundle_path.exists():
         st.error(f"Bundle path does not exist: {bundle_path}")
         return
@@ -303,13 +319,20 @@ def _render_streaming_import(bundle_path: Path, registry_path: Path) -> None:
                 chunk_rows=chunk_rows,
             )
     with import_column:
-        if st.button("Stream Validate & Import", width="stretch"):
+        if (
+            st.button("Stream Validate & Import", width="stretch", disabled=registry_path is None)
+            and registry_path is not None
+        ):
             imported = import_bundle_streaming_for_ui(
                 bundle_path,
                 registry_path,
                 chunk_rows=chunk_rows,
             )
             st.session_state["streaming_bundle_result"] = imported
+            if isinstance(imported, StreamingBundleImportResult) and (
+                imported.registry.created or imported.registry.idempotent
+            ):
+                st.session_state["active_registry_path"] = str(registry_path)
 
     result = st.session_state.get("streaming_bundle_result")
     if isinstance(result, ServiceError):
@@ -327,11 +350,10 @@ def _render_streaming_import(bundle_path: Path, registry_path: Path) -> None:
         return
 
     if registry_result is not None:
-        if registry_result.created or registry_result.idempotent:
-            st.success(
-                f"{registry_result.message} "
-                f"({'idempotent re-import' if registry_result.idempotent else 'newly created'})."
-            )
+        if registry_result.idempotent:
+            st.info("This bundle is already in the registry. No duplicate was created.")
+        elif registry_result.created:
+            st.success("Imported the bundle metadata.")
         else:
             st.error(registry_result.message)
     summary = validation.streaming

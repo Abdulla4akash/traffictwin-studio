@@ -138,6 +138,12 @@ def test_workspace_router_opens_preview_and_import_examples(
     ui = at.from_file("src/traffictwin/ui/workbench/app.py").run(timeout=40)
     assert not ui.exception
     assert ui.title[0].value == "Scenario workbench"
+    # A standalone image widget adds a fullscreen control before the tool finder.
+    assert not ui.sidebar.get("imgs")
+    assert any(
+        "data:image/svg+xml;base64," in node.body and 'alt=""' in node.body
+        for node in ui.sidebar.get("html")
+    )
     ui.selectbox(key="tt_example").select("infrastructure_bottleneck").run(timeout=25)
     assert not ui.exception
     assert str(ui.session_state["selected_variation_run"]).endswith("stressed_demand")

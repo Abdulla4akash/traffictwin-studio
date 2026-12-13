@@ -11,7 +11,9 @@
 - Improved tablet layouts and made long metric names and status values readable. Demo status checks each listed scenario, and a failed reset attempts to restore the original workspace.
 - Updated Scenario Builder to preview current edits, keep new runs separate from the examples and open the result directly in Replay. Synthetic generation checks existing files and stages replacements before overwriting a bundle or experiment.
 - Fixed replay playback, manual stepping, single-frame handling and imported data labels. Separated sensor and roadside charts by source and unit.
+- Browsing saved execution records leaves empty and older registries unchanged. The import screens explain invalid paths and distinguish new runs from duplicates. Changing the selected files or destination clears stale import results. TOS summary imports recheck the inspected package fingerprint.
 - Added a SUMO summary step selector, a shortcut to peak halting and a searchable trip table that distinguishes incomplete and never-departed vehicles.
+- Published the [browser demo](https://abdulla4akash.github.io/traffictwin-studio/) with six synthetic scenarios and five reports. Its files match the offline download.
 - Added an offline explorer with synchronised vehicle playback and task windows, plus self-contained HTML comparison reports. Corrected the values shown for changed inputs and kept missing measurements distinct from zero.
 - Reorganised the installation guide, example gallery and documentation index. Preserved the original handoff notes in [development history](docs/history/handoffs/README.md).
 

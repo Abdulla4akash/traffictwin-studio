@@ -28,6 +28,7 @@ from traffictwin.storage.migrations import (
     CURRENT_REGISTRY_SCHEMA_VERSION,
     RegistryMigrationResult,
     migrate_registry,
+    registry_read_snapshot,
 )
 
 
@@ -472,8 +473,14 @@ class Registry:
     def list_bundle_import_records(self) -> list[BundleImportRecord]:
         """List complete bundle-import records without changing registry state."""
 
-        self.initialize()
-        with self._connect() as conn:
+        if not self.path.exists():
+            return []
+        with registry_read_snapshot(self.path) as (conn, _):
+            # Empty and early registries may predate the import table.
+            if not conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bundle_imports'"
+            ).fetchone():
+                return []
             rows = conn.execute(
                 """
                 SELECT bundle_id, run_id, source_reference, fingerprint,

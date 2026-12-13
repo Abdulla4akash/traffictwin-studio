@@ -53,6 +53,7 @@ from traffictwin.ui.services.metrics import (
     compute_run_metrics_for_ui,
 )
 from traffictwin.ui.services.models import BundleAnalysis, ReplayBundleChoice, ServiceError
+from traffictwin.ui.services.registry import REGISTRY_ERRORS
 
 
 def validate_bundle_for_ui(
@@ -116,7 +117,7 @@ def import_bundle_streaming_for_ui(
             registry_path,
             config=StreamingCanonicalisationConfig(chunk_rows=chunk_rows),
         )
-    except (OSError, ValueError, RegistryConflictError) as exc:
+    except REGISTRY_ERRORS as exc:
         return ServiceError("Streaming bundle import could not be completed.", str(exc))
 
 
@@ -211,7 +212,7 @@ def import_sumo_for_ui(
             validation_result=analysis.validation,
             metric_config=config,
         )
-    except (OSError, ValueError, RegistryConflictError) as exc:
+    except REGISTRY_ERRORS as exc:
         return ServiceError("SUMO result package could not be imported.", str(exc))
 
 
@@ -279,3 +280,5 @@ def safe_import_bundle_for_ui(
         return import_bundle_for_ui(path, registry_path)
     except RegistryConflictError as exc:
         return ServiceError("Bundle import conflict.", str(exc))
+    except REGISTRY_ERRORS as exc:
+        return ServiceError("Bundle import could not be completed.", str(exc))

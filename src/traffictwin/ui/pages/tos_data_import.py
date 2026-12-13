@@ -13,6 +13,7 @@ from traffictwin.metrics.results import MetricStatus
 from traffictwin.provenance.serialization import trace_to_json
 from traffictwin.ui.components.badges import badge_markdown, badge_row
 from traffictwin.ui.components.cards import fingerprint_summary
+from traffictwin.ui.components.registry import clear_stale_result, registry_input
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import render_page_header
 from traffictwin.ui.services import (
@@ -45,12 +46,16 @@ def render(config: UiConfig) -> None:
         value=default_path,
         placeholder="Path to the checked-out TOS Data repository",
     )
+    if source_text != default_path:
+        st.session_state.pop("latest_tos_package_view", None)
     st.session_state["selected_tos_data_path"] = source_text
     source = Path(source_text) if source_text else None
     inspect_col, validate_col = st.columns(2)
     inspect_clicked = inspect_col.button("Inspect Package", type="primary")
     validate_clicked = validate_col.button("Deep Validate NPZ Contracts")
     if inspect_clicked or validate_clicked:
+        for key in ("latest_tos_package_view", "tos_rsu_series", "tos_task_sample"):
+            st.session_state.pop(key, None)
         if source is None or not source.is_dir():
             st.error("Select an existing TOS Data package directory.")
         else:
@@ -65,10 +70,13 @@ def render(config: UiConfig) -> None:
             with st.expander("Advanced: technical detail"):
                 st.code(view.detail)
         return
-    if not isinstance(view, TosPackageView):
+    if (
+        not isinstance(view, TosPackageView)
+        or source is None
+        or not source.is_dir()
+        or view.source_path != source.resolve()
+    ):
         st.caption("Inspect a package to view its documented runs and source arrays.")
-        return
-    if source is None:
         return
     _render_package_summary(view)
     _render_import(view, source, config)
@@ -155,21 +163,19 @@ def _render_package_summary(view: TosPackageView) -> None:
 
 def _render_import(view: TosPackageView, source: Path, config: UiConfig) -> None:
     st.subheader("Registry import")
-    registry = Path(
-        st.text_input(
-            "Registry path for TOS summaries",
-            value=str(st.session_state.get("active_registry_path", config.registry_path)),
-            key="tos_registry_path",
-        )
+    registry = registry_input(
+        config, key="tos_registry_path", label="Registry path for TOS summaries"
     )
-    st.session_state["active_registry_path"] = str(registry)
     st.caption(
         "Import registers 300 source-summary runs when the current package is complete. "
         "It does not create canonical task or infrastructure rows."
     )
-    if st.button(
-        "Import Evaluation Summaries",
-        disabled=not view.report.may_import_summaries,
+    if (
+        st.button(
+            "Import Evaluation Summaries",
+            disabled=registry is None or not view.report.may_import_summaries,
+        )
+        and registry is not None
     ):
         with st.spinner("Registering source summaries idempotently..."):
             result = import_tos_for_ui(source, registry, view.report)
@@ -179,6 +185,7 @@ def _render_import(view: TosPackageView, source: Path, config: UiConfig) -> None
                 with st.expander("Advanced: technical detail"):
                     st.code(result.detail)
         else:
+            st.session_state["active_registry_path"] = str(registry)
             st.success(
                 f"Runs created: {result.runs_created}; existing: {result.runs_existing}; "
                 f"metric collections stored: {result.metric_collections_stored}."
@@ -366,6 +373,10 @@ def _render_replay(view: TosPackageView, source: Path) -> None:
             width="stretch",
         )
     stride = max(1, (maximum + 1) // 600)
+    clear_stale_result("tos_rsu_series", view.source_path, view.report.package_fingerprint, run_key)
+    clear_stale_result(
+        "tos_task_sample", view.source_path, view.report.package_fingerprint, run_key
+    )
     if st.button("Load RSU Pressure History"):
         with st.spinner("Loading bounded source-specific RSU history..."):
             st.session_state["tos_rsu_series"] = load_tos_rsu_series_for_ui(
@@ -373,14 +384,10 @@ def _render_replay(view: TosPackageView, source: Path) -> None:
                 run_key,
                 stride=stride,
             )
-            st.session_state["tos_rsu_series_run"] = run_key
     rsu_series = st.session_state.get("tos_rsu_series")
-    if (
-        isinstance(rsu_series, ServiceError)
-        and st.session_state.get("tos_rsu_series_run") == run_key
-    ):
+    if isinstance(rsu_series, ServiceError):
         st.error(rsu_series.message)
-    elif isinstance(rsu_series, list) and st.session_state.get("tos_rsu_series_run") == run_key:
+    elif isinstance(rsu_series, list):
         _render_rsu_history(rsu_series)
     for warning in frame.warnings:
         st.caption(warning)

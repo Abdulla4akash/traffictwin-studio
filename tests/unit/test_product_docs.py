@@ -84,6 +84,17 @@ def test_studio_installation_citation_and_app_links_share_one_repository() -> No
     launch = f'uvx --python 3.12 --from "git+{REPOSITORY_URL}.git" traffictwin start'
     for path in ("README.md", "docs/demo_quickstart.md"):
         assert launch in (ROOT / path).read_text(encoding="utf-8")
+    owner, repo = urlsplit(REPOSITORY_URL).path.strip("/").split("/")
+    demo = f"https://{owner.lower()}.github.io/{repo}/"
+    for path in (
+        "README.md",
+        "docs/index.md",
+        "docs/demo_quickstart.md",
+        "docs/deployment.md",
+        "examples/README.md",
+        "deploy/README.md",
+    ):
+        assert f"]({demo})" in (ROOT / path).read_text(encoding="utf-8"), path
     issue = (ROOT / ".github/ISSUE_TEMPLATE/bug_report.md").read_text(encoding="utf-8")
     assert f"{REPOSITORY_URL}/tree/main/examples" in issue
 
