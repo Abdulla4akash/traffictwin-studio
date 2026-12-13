@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import csv
+import json
+import statistics
 import subprocess
 from importlib import import_module
 from pathlib import Path
@@ -115,6 +118,56 @@ def test_preview_uses_verified_comparisons_and_handles_missingness(starter: Path
     assert isinstance(example_pair(starter, "stressed_demand"), ServiceError)
 
 
+def test_first_comparison_guide_matches_source_rows(starter: Path) -> None:
+    """Recompute the guide readings without the app's metric and trace helpers."""
+    readme = (Path(__file__).parents[2] / "README.md").read_text(encoding="utf-8")
+    completions, latencies, queues = [], [], []
+    for name, queue_at_210, window_counts in (
+        ("baseline", 3, (7, 7)),
+        ("stressed_demand", 4, (11, 3)),
+        ("infrastructure_bottleneck", 19, (10, 4)),
+    ):
+        bundle = starter / "bundles" / name
+        with (bundle / "tasks.csv").open(encoding="utf-8", newline="") as source:
+            tasks = list(csv.DictReader(source))
+        completed = [float(row["latency_ms"]) for row in tasks if row["completed"] == "true"]
+        p95 = statistics.quantiles(completed, n=100, method="inclusive")[94]
+        metrics = starter / "exports" / f"{name}_metrics.json"
+        results = json.loads(metrics.read_text(encoding="utf-8"))["results"]
+        values = {item["metric_key"]: item["value"] for item in results}
+        assert values["task.latency.p95_ms"] == pytest.approx(p95)
+        # Replay at 150 seconds counts events in the preceding minute, excluding 90.
+        assert (
+            tuple(
+                sum(1 for row in tasks if row[key] and 90 < float(row[key]) <= 150)
+                for key in ("arrival_time", "completion_time")
+            )
+            == window_counts
+        ), name
+        with (bundle / "infra_state.csv").open(encoding="utf-8", newline="") as source:
+            samples = list(csv.DictReader(source))
+        assert [
+            int(row["queue_length"])
+            for row in samples
+            if row["rsu_id"] == "rsu-1" and float(row["timestamp"]) == 210
+        ] == [queue_at_210], name
+        peak = max(int(row["queue_length"]) for row in samples)
+        if name == "infrastructure_bottleneck":
+            assert peak == 25
+            continue
+        done, total = len(completed), len(tasks)
+        completions.append(f"{done} of {total} ({done / total:.1%})")
+        latencies.append(f"{p95:.1f} ms")
+        queues.append(f"{peak} tasks")
+
+    for label, cells in (
+        ("Tasks completed", completions),
+        ("95th percentile task latency", latencies),
+        ("Peak queue", queues),
+    ):
+        assert f"| {label} | {' | '.join(cells)} |" in readme
+
+
 def test_directory_contains_every_registered_route_once() -> None:
     from traffictwin.ui.navigation_v07 import v07_navigation_pages
 
@@ -160,6 +213,16 @@ def test_workspace_router_opens_preview_and_import_examples(
     assert ui.session_state["selected_bundle_path"] == chosen
     assert ui.text_input(key="_tt_import_path").value == chosen
     assert ui.session_state["selected_variation_run"] == chosen
+
+    # Returning to Import after inspecting a different run must drop the old form value.
+    open_workspace_tool(ui, "home", timeout=25)
+    ui.selectbox(key="tt_example").select("infrastructure_bottleneck").run(timeout=25)
+    ui.button(key="tt_preview_RUN_OVERVIEW").click().run(timeout=25)
+    assert not ui.exception and ui.title[0].value == "Run Overview"
+    open_workspace_tool(ui, "bundle-import", timeout=25)
+    inspected = str(starter / "bundles/infrastructure_bottleneck")
+    assert ui.text_input(key="_tt_import_path").value == inspected
+    assert ui.session_state["selected_bundle_path"] == inspected
 
 
 def test_mixed_input_types_are_legible_and_precise() -> None:

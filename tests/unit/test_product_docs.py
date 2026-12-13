@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tomllib
@@ -97,6 +98,12 @@ def test_studio_installation_citation_and_app_links_share_one_repository() -> No
         assert f"]({demo})" in (ROOT / path).read_text(encoding="utf-8"), path
     issue = (ROOT / ".github/ISSUE_TEMPLATE/bug_report.md").read_text(encoding="utf-8")
     assert f"{REPOSITORY_URL}/tree/main/examples" in issue
+
+
+def test_python_example_matches_documented_output(capsys: pytest.CaptureFixture[str]) -> None:
+    runpy.run_path(str(ROOT / "examples/first_comparison.py"), run_name="__main__")
+    output = capsys.readouterr().out.strip()
+    assert output and output in (ROOT / "examples/README.md").read_text(encoding="utf-8")
 
 
 def test_public_command_tree_is_fully_documented() -> None:
