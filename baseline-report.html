@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrafficTwin Run Report: run-baseline-7</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --paper:#fff; --bg:#f2f6f8; --ink:#16293d; --soft:#50657a;
+  --line:#dbe4ea; --accent:#067462; --tint:#e7f6f2;
+  --warning-bg:#fff5dc; --warning:#82470b;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --paper:#16283d; --bg:#0e1c2e; --ink:#e2edf5; --soft:#afc2d3;
+    --line:#31475d; --accent:#57ddbf; --tint:#123f43;
+    --warning-bg:#442e17; --warning:#ffda9b;
+  }
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+header {background:#102035;color:#f7fafc;border-bottom:4px solid #19b79f}
+header div,main {width:min(94%,1100px);margin:auto}
+header div {padding:2.6rem 0 2rem}
+header p {display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0;letter-spacing:.03em}
+header strong {font-weight:750;font-size:1.1rem;letter-spacing:-.03em}
+header span {color:#8aeddb;font-size:.84rem;font-weight:650;text-transform:uppercase;letter-spacing:.1em}
+h1 {margin:.65em 0 0;font-size:clamp(1.6rem,3.5vw,2.2rem);letter-spacing:-.04em;line-height:1.25}
+main {padding:1.5rem 0}
+.highlights {background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:1.25rem;margin:0 0 1.5rem}
+.highlights p {font-size:.84rem;color:var(--soft);margin:.8rem 0 0}
+table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+caption {text-align:left;font-size:1.22rem;font-weight:700;letter-spacing:-.025em}
+th,td {padding:.5rem .3rem;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child {text-align:left}
+th {font-weight:550}
+thead th {color:var(--soft);font-size:.86em}
+td:last-child {font-weight:650}
+dl {display:grid;gap:.5rem 1.5rem;grid-template-columns:auto 1fr;margin:.3rem 0 1.5rem}
+dt {color:var(--soft);font-weight:600}
+dd {margin:0}
+.warning {padding:.75rem 1.1rem;background:var(--warning-bg);color:var(--warning);border-radius:.5rem}
+.grid {display:grid;grid-template-columns:230px minmax(0,1fr);align-items:start;gap:1.3rem}
+nav {position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow-y:auto;font-size:.9rem}
+nav strong {display:block;color:var(--soft);font-size:.71rem;letter-spacing:.15em;text-transform:uppercase;margin:.6rem .7rem}
+nav a {display:block;padding:.45rem .7rem;text-decoration:none;border-radius:.4rem;color:var(--ink)}
+a {color:var(--accent)}
+nav a:hover,nav a:focus-visible {background:var(--tint);color:var(--accent)}
+section {background:var(--paper);border:1px solid var(--line);border-radius:.85rem;margin:0 0 1.1rem;padding:1.2rem 1.4rem;scroll-margin-top:1rem}
+section:target {border-color:var(--accent)}
+h2,h3 {margin:0 0 .6rem;line-height:1.3;letter-spacing:-.025em}
+h2 {font-size:1.23rem}
+h3 {font-size:1.07rem}
+ul {list-style:none;padding:0;margin:0}
+li {padding:.5rem 0;white-space:pre-wrap}
+li+li {border-top:1px solid var(--line)}
+code {font: .88em/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent)}
+dd code {color:var(--ink)}
+.analyst-annotations {border:2px solid var(--accent)}
+.analyst-annotation {border-top:1px solid var(--line);padding-top:1rem}
+.analyst-note {white-space:pre-wrap}
+footer {font-size:.86rem;color:var(--soft);margin-bottom:1rem}
+@media(max-width:760px) {
+  .grid {display:block}
+  nav {position:static;max-height:none;margin-bottom:1.4rem}
+  nav a {display:inline-block;text-decoration:underline}
+  dl {grid-template-columns:1fr;gap:0}
+  dd {margin-bottom:.6rem}
+  section {padding:1rem}
+}
+@media print {
+  :root {color-scheme:light;--paper:white;--bg:white;--ink:black;--line:#bbb;--accent:#184d47;--soft:#333}
+  body {font-size:10pt}
+  header,header span,.warning {background:white;color:black}
+  header div {padding:.5rem 0}
+  header div,main {width:100%}
+  h1 {font-size:16pt}
+  nav,footer {display:none}
+  .grid {display:block}
+  section {border:0;padding:0}
+  h2,h3 {break-after:avoid}
+  .highlights,li,dl {break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header id="top"><div>
+<p><strong>TrafficTwin</strong><span>run · Synthetic data</span></p>
+<h1>TrafficTwin Run Report: run-baseline-7</h1>
+</div></header>
+<main>
+
+<div class="highlights">
+<table><caption>Run highlights</caption>
+<thead><tr><th scope="col">Measurement</th><th scope="col">Value</th></tr></thead>
+<tbody><tr><th scope="row">Task completion</th><td>93.9%</td></tr><tr><th scope="row">P99 task latency</th><td>426 ms</td></tr><tr><th scope="row">P95 trip time</th><td>598 s</td></tr><tr><th scope="row">Peak queue</th><td>3 tasks</td></tr></tbody></table>
+<p>P99 and P95 are the 99th and 95th percentiles.</p></div>
+<dl>
+<dt>Report ID</dt><dd><code>report-run-run-baseline-7</code></dd>
+<dt>Generated at</dt><dd><time>2026-07-18T00:00:00+00:00</time></dd>
+<dt>Source</dt><dd><code>baseline</code></dd>
+</dl>
+<div class="grid">
+<nav aria-label="Report sections"><strong>Contents</strong><a href="#section-1">Report Summary</a><a href="#section-2">Run Provenance</a><a href="#section-3">Validation Results</a><a href="#section-4">Evidence Availability</a><a href="#section-5">Metrics</a><a href="#section-6">Diagnostic Hypotheses</a><a href="#section-7">Provenance Summary</a><a href="#section-8">Limitations</a><a href="#section-9">Reproduction Commands</a></nav>
+<div>
+<section id="section-1"><h2>Report Summary</h2><ul><li>TrafficTwin standalone report.</li><li>This report uses synthetic fixture data, not live or externally validated traffic data.</li><li>Run: <code>run-baseline-7</code></li><li>Bundle: <code>bundle-baseline-7</code></li></ul></section><section id="section-2"><h2>Run Provenance</h2><ul><li>Experiment: <code>exp-standalone-demo</code></li><li>Seed: <code>seed-baseline</code></li><li>Algorithm/profile: <code>synthetic-balanced</code></li><li>Checkpoint: <code>none</code></li><li>Random seed: <code>7</code></li><li>Environment: <code>synthetic</code> version <code>1.0</code></li><li>Bundle fingerprint: <code>d6b7a88794bfedaad3ceb0d7da1cce1faace3ca509e0c48d46d066a6ef773fed</code></li></ul></section><section id="section-3"><h2>Validation Results</h2><ul><li>Status: <code>accepted</code></li><li>May import: <code>True</code></li><li>Findings: <code>0</code></li><li>error: <code>0</code></li><li>fatal: <code>0</code></li><li>info: <code>0</code></li><li>warning: <code>0</code></li></ul></section><section id="section-4"><h2>Evidence Availability</h2><ul><li>Available: tasks, infrastructure, vehicles, traffic, trips, diagnosis</li><li>Unavailable: incidents</li><li>Canonical counts: incidents=0, infrastructure=22, tasks=33, traffic=11, trips=12, vehicles=220</li></ul></section><section id="section-5"><h2>Metrics</h2><ul><li>Metric version: <code>1.0</code></li><li><code>task.generated.count</code>: 33</li><li><code>task.completed.count</code>: 31</li><li><code>task.completion.rate</code>: 0.939394</li><li><code>task.incomplete.rate</code>: 0.0606061</li><li><code>task.latency.p95_ms</code>: 308.135 ms</li><li><code>task.latency.p99_ms</code>: 426.023 ms</li><li><code>task.energy.mean_per_observed_task_j</code>: 0.994194 J/task</li><li><code>task.energy.per_completed_j</code>: 0.994194 J/task</li><li><code>task.energy_delay_product.mean_j_ms</code>: 215.273 J*ms/task</li><li><code>fairness.vehicle_tier.completion_rate.max_gap</code>: 0.166667</li><li><code>fairness.vehicle_tier.completion_rate.jain</code>: 0.993127 index</li><li><code>fairness.rsu.capacity_normalised_load.max_gap</code>: 0 fraction</li><li><code>infra.load_balance.jain_capacity_normalised</code>: 1 index</li><li><code>spatial.rsu.task.count_by_target</code>: {&#x27;rsu-1&#x27;: 11, &#x27;rsu-2&#x27;: 7}</li><li><code>spatial.rsu.task.completion_rate_by_target</code>: {&#x27;rsu-1&#x27;: 1.0, &#x27;rsu-2&#x27;: 1.0}</li><li><code>spatial.rsu.task.deadline_miss.completed_observed_rate_by_target</code>: {&#x27;rsu-1&#x27;: 0.0, &#x27;rsu-2&#x27;: 0.0}</li><li><code>spatial.vehicle.observation_count_by_grid_cell</code>: {&#x27;x0:y0&#x27;: 19, &#x27;x1:y0&#x27;: 52, &#x27;x2:y0&#x27;: 77, &#x27;x3:y0&#x27;: 52, &#x27;x4:y0&#x27;: 20} observations</li><li><code>spatial.vehicle.distinct_count_by_grid_cell</code>: {&#x27;x0:y0&#x27;: 7, &#x27;x1:y0&#x27;: 15, &#x27;x2:y0&#x27;: 20, &#x27;x3:y0&#x27;: 16, &#x27;x4:y0&#x27;: 8} vehicles</li><li><code>spatial.vehicle.speed.mean_mps_by_grid_cell</code>: {&#x27;x0:y0&#x27;: 12.473684210526315, &#x27;x1:y0&#x27;: 11.826923076923077, &#x27;x2:y0&#x27;: 11.87012987012987, &#x27;x3:y0&#x27;: 11.76923076923077, &#x27;x4:y0&#x27;: 12.0} m/s</li><li><code>task.offload.rate</code>: 0.606061</li><li><code>infra.utilisation.p95</code>: 0.561 fraction</li><li><code>infra.queue_length.max</code>: 3 tasks</li><li><code>trip.duration.p95_s</code>: 598 s</li><li><code>traffic.speed.mean_mps</code>: 14 m/s</li></ul></section><section id="section-6"><h2>Diagnostic Hypotheses</h2><ul><li>Report: <code>diagnostic-b07e1f7bc22d</code></li><li>Overall readiness: <code>partially_ready</code></li><li>Triggered rules: none</li><li>Insufficient rules: R3, R5, R6</li><li>Cross-rule policy: <code>1.0</code></li><li>Cross-rule relationships: conflict=0, corroboration=0, suppression=0</li><li>Suppressed-for-action rules: none (all original results retained)</li><li><code>R0</code> not_triggered: no candidate hypothesis (confidence <code>unavailable</code>)</li><li><code>R1</code> not_triggered: no candidate hypothesis (confidence <code>unavailable</code>)</li><li><code>R2</code> not_triggered: no candidate hypothesis (confidence <code>unavailable</code>)</li><li><code>R3</code> insufficient_evidence: no candidate hypothesis (confidence <code>unavailable</code>)</li><li><code>R4</code> not_triggered: no candidate hypothesis (confidence <code>unavailable</code>)</li><li><code>R5</code> insufficient_evidence: no candidate hypothesis (confidence <code>unavailable</code>)</li><li><code>R6</code> insufficient_evidence: no candidate hypothesis (confidence <code>unavailable</code>)</li><li><code>R7</code> not_triggered: no candidate hypothesis (confidence <code>unavailable</code>)</li><li><code>R8</code> not_triggered: no candidate hypothesis (confidence <code>unavailable</code>)</li></ul></section><section id="section-7"><h2>Provenance Summary</h2><ul><li>Trace: <code>provenance-c4a3f8991a74</code></li><li>Completeness: <code>partial</code></li><li>Nodes: <code>143</code></li><li>Edges: <code>198</code></li></ul></section><section id="section-8"><h2>Limitations</h2><ul><li>Synthetic records are deterministic software fixtures, not real-world validation.</li><li>Diagnostic outputs are candidate hypotheses and do not establish root causes.</li><li>Making this report uses saved evidence without running a simulator or refreshing a feed.</li></ul></section><section id="section-9"><h2>Reproduction Commands</h2><ul><li><code>traffictwin bundle validate baseline</code></li><li><code>traffictwin metrics compute baseline</code></li><li><code>traffictwin diagnose bundle baseline</code></li><li><code>traffictwin provenance run baseline</code></li></ul></section>
+
+<footer><a href="#top">Back to top</a> · TrafficTwin · Standalone report</footer>
+</div></div>
+</main>
+</body>
+</html>

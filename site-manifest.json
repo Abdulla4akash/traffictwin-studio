@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "site_type": "traffictwin_synthetic_static_site",
+  "generated_at": "2026-07-18T00:00:00Z",
+  "package_version": "0.7.0",
+  "synthetic": true,
+  "live_data": false,
+  "external_integration": false,
+  "licence_status": "Licence not yet specified.",
+  "scenarios": [
+    "baseline",
+    "stressed_demand",
+    "under_offloading",
+    "infrastructure_bottleneck",
+    "mixed_fault",
+    "partial_evidence"
+  ],
+  "artifacts": [
+    {
+      "path": "index.html",
+      "sha256": "f7026c9cecf4c9886109b19bf8701897cce3f54fdd3ecf3113bc4950316f5a39"
+    },
+    {
+      "path": "baseline-report.html",
+      "sha256": "45fdf1765d55b50ff7cb982c97dbb65660d3e8ae180a9e87cd66ef0cb28453e6"
+    },
+    {
+      "path": "comparison.html",
+      "sha256": "087e23dec27c82d648677916bcac7fd52a7b434660a494ec3ca44e3821da2808"
+    },
+    {
+      "path": "infrastructure-bottleneck-diagnostics.html",
+      "sha256": "335a5a3190c707b08494333a20baee38f6174588e3ebae27df49dc00ef45b788"
+    },
+    {
+      "path": "stressed-report.html",
+      "sha256": "5bcb065820460588d4ce48406290bf60dea54ba7dcbb1d19864a18dfc5b779e4"
+    },
+    {
+      "path": "under-offloading-diagnostics.html",
+      "sha256": "db5b580e2b193ee24a27e345a0d81fe0db2f93d58ac91e39f5c1ae9f84c82e3e"
+    }
+  ],
+  "warnings": [
+    "This site contains deterministic synthetic fixtures only.",
+    "It is not live Manchester data or external VEC/SUMO validation.",
+    "The repository licence has not yet been specified."
+  ]
+}

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrafficTwin Comparison: run-baseline-7 vs run-stressed_demand-7</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --paper:#fff; --bg:#f2f6f8; --ink:#16293d; --soft:#50657a;
+  --line:#dbe4ea; --accent:#067462; --tint:#e7f6f2;
+  --warning-bg:#fff5dc; --warning:#82470b;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --paper:#16283d; --bg:#0e1c2e; --ink:#e2edf5; --soft:#afc2d3;
+    --line:#31475d; --accent:#57ddbf; --tint:#123f43;
+    --warning-bg:#442e17; --warning:#ffda9b;
+  }
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+header {background:#102035;color:#f7fafc;border-bottom:4px solid #19b79f}
+header div,main {width:min(94%,1100px);margin:auto}
+header div {padding:2.6rem 0 2rem}
+header p {display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0;letter-spacing:.03em}
+header strong {font-weight:750;font-size:1.1rem;letter-spacing:-.03em}
+header span {color:#8aeddb;font-size:.84rem;font-weight:650;text-transform:uppercase;letter-spacing:.1em}
+h1 {margin:.65em 0 0;font-size:clamp(1.6rem,3.5vw,2.2rem);letter-spacing:-.04em;line-height:1.25}
+main {padding:1.5rem 0}
+.highlights {background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:1.25rem;margin:0 0 1.5rem}
+.highlights p {font-size:.84rem;color:var(--soft);margin:.8rem 0 0}
+table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+caption {text-align:left;font-size:1.22rem;font-weight:700;letter-spacing:-.025em}
+th,td {padding:.5rem .3rem;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child {text-align:left}
+th {font-weight:550}
+thead th {color:var(--soft);font-size:.86em}
+td:last-child {font-weight:650}
+dl {display:grid;gap:.5rem 1.5rem;grid-template-columns:auto 1fr;margin:.3rem 0 1.5rem}
+dt {color:var(--soft);font-weight:600}
+dd {margin:0}
+.warning {padding:.75rem 1.1rem;background:var(--warning-bg);color:var(--warning);border-radius:.5rem}
+.grid {display:grid;grid-template-columns:230px minmax(0,1fr);align-items:start;gap:1.3rem}
+nav {position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow-y:auto;font-size:.9rem}
+nav strong {display:block;color:var(--soft);font-size:.71rem;letter-spacing:.15em;text-transform:uppercase;margin:.6rem .7rem}
+nav a {display:block;padding:.45rem .7rem;text-decoration:none;border-radius:.4rem;color:var(--ink)}
+a {color:var(--accent)}
+nav a:hover,nav a:focus-visible {background:var(--tint);color:var(--accent)}
+section {background:var(--paper);border:1px solid var(--line);border-radius:.85rem;margin:0 0 1.1rem;padding:1.2rem 1.4rem;scroll-margin-top:1rem}
+section:target {border-color:var(--accent)}
+h2,h3 {margin:0 0 .6rem;line-height:1.3;letter-spacing:-.025em}
+h2 {font-size:1.23rem}
+h3 {font-size:1.07rem}
+ul {list-style:none;padding:0;margin:0}
+li {padding:.5rem 0;white-space:pre-wrap}
+li+li {border-top:1px solid var(--line)}
+code {font: .88em/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent)}
+dd code {color:var(--ink)}
+.analyst-annotations {border:2px solid var(--accent)}
+.analyst-annotation {border-top:1px solid var(--line);padding-top:1rem}
+.analyst-note {white-space:pre-wrap}
+footer {font-size:.86rem;color:var(--soft);margin-bottom:1rem}
+@media(max-width:760px) {
+  .grid {display:block}
+  nav {position:static;max-height:none;margin-bottom:1.4rem}
+  nav a {display:inline-block;text-decoration:underline}
+  dl {grid-template-columns:1fr;gap:0}
+  dd {margin-bottom:.6rem}
+  section {padding:1rem}
+}
+@media print {
+  :root {color-scheme:light;--paper:white;--bg:white;--ink:black;--line:#bbb;--accent:#184d47;--soft:#333}
+  body {font-size:10pt}
+  header,header span,.warning {background:white;color:black}
+  header div {padding:.5rem 0}
+  header div,main {width:100%}
+  h1 {font-size:16pt}
+  nav,footer {display:none}
+  .grid {display:block}
+  section {border:0;padding:0}
+  h2,h3 {break-after:avoid}
+  .highlights,li,dl {break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header id="top"><div>
+<p><strong>TrafficTwin</strong><span>comparison · Synthetic data</span></p>
+<h1>TrafficTwin Comparison: run-baseline-7 vs run-stressed_demand-7</h1>
+</div></header>
+<main>
+
+<div class="highlights">
+<table><caption>Run comparison</caption>
+<thead><tr><th scope="col">Measurement</th><th scope="col">Baseline</th><th scope="col">Variation</th><th scope="col">Change</th></tr></thead>
+<tbody><tr><th scope="row">Task completion</th><td>93.9%</td><td>22.2%</td><td>-71.72 pp</td></tr><tr><th scope="row">P99 task latency</th><td>426 ms</td><td>462.8 ms</td><td>+36.8 ms</td></tr><tr><th scope="row">P95 trip time</th><td>598 s</td><td>1231.1 s</td><td>+633.1 s</td></tr><tr><th scope="row">Peak queue</th><td>3 tasks</td><td>4 tasks</td><td>+1 task</td></tr></tbody></table>
+<p>P99 and P95 are the 99th and 95th percentiles. Change is variation minus baseline. Rates use percentage points (pp).</p></div>
+<dl>
+<dt>Report ID</dt><dd><code>report-compare-run-baseline-7-vs-run-stressed_demand-7</code></dd>
+<dt>Generated at</dt><dd><time>2026-07-18T00:00:00+00:00</time></dd>
+<dt>Source</dt><dd><code>baseline vs stressed_demand</code></dd>
+</dl>
+<div class="grid">
+<nav aria-label="Report sections"><strong>Contents</strong><a href="#section-1">Report Summary</a><a href="#section-2">Compatibility</a><a href="#section-3">Changed Seed Parameters</a><a href="#section-4">Metric Deltas</a><a href="#section-5">Limitations</a><a href="#section-6">Reproduction Commands</a></nav>
+<div>
+<section id="section-1"><h2>Report Summary</h2><ul><li>Deltas are calculated as variation minus baseline.</li><li>Synthetic examples demonstrate software behaviour. Differences between runs do not establish cause.</li></ul></section><section id="section-2"><h2>Compatibility</h2><ul><li>Baseline: <code>run-baseline-7</code></li><li>Variation: <code>run-stressed_demand-7</code></li><li>Warnings: none</li></ul></section><section id="section-3"><h2>Changed Seed Parameters</h2><ul><li><code>demand.multiplier</code>: <code>1.0</code> -&gt; <code>1.65</code></li><li><code>infrastructure.rsu_capacity_mode</code>: <code>standard</code> -&gt; <code>reduced</code></li><li><code>preset_id</code>: <code>baseline</code> -&gt; <code>stressed_demand</code></li><li><code>traffic.demand_profile</code>: <code>None</code> -&gt; <code>synthetic_event_profile</code></li><li><code>traffic.duration_min</code>: <code>None</code> -&gt; <code>1.0</code></li><li><code>traffic.event_demand_multiplier</code>: <code>None</code> -&gt; <code>1.0</code></li><li><code>traffic.event_type</code>: <code>None</code> -&gt; <code>synthetic_congestion_pulse</code></li><li><code>traffic.location</code>: <code>None</code> -&gt; <code>synthetic-corridor-a</code></li><li><code>workload.birth_rate_multiplier</code>: <code>1.0999999999999999</code> -&gt; <code>1.7999999999999998</code></li></ul></section><section id="section-4"><h2>Metric Deltas</h2><ul><li><code>fairness.rsu.capacity_normalised_load.max_gap</code>: baseline=0, variation=0, delta=0, direction=<code>unchanged</code>, unit=<code>fraction</code></li><li><code>fairness.vehicle_tier.completion_rate.jain</code>: baseline=0.993127, variation=0.617284, delta=-0.375843, direction=<code>decreased</code>, unit=<code>index</code></li><li><code>fairness.vehicle_tier.completion_rate.max_gap</code>: baseline=0.166667, variation=0.5, delta=0.333333, direction=<code>increased</code>, unit=<code>ratio</code></li><li><code>infra.load_balance.jain_capacity_normalised</code>: baseline=1, variation=1, delta=0, direction=<code>unchanged</code>, unit=<code>index</code></li><li><code>infra.queue_length.max</code>: baseline=3, variation=4, delta=1, direction=<code>increased</code>, unit=<code>tasks</code></li><li><code>infra.utilisation.p95</code>: baseline=0.561, variation=0.751, delta=0.19, direction=<code>increased</code>, unit=<code>fraction</code></li><li><code>task.completion.rate</code>: baseline=0.939394, variation=0.222222, delta=-0.717172, direction=<code>decreased</code>, unit=<code>ratio</code></li><li><code>task.energy.mean_per_observed_task_j</code>: baseline=0.994194, variation=1.33708, delta=0.34289, direction=<code>increased</code>, unit=<code>J/task</code></li><li><code>task.energy.per_completed_j</code>: baseline=0.994194, variation=1.33708, delta=0.34289, direction=<code>increased</code>, unit=<code>J/task</code></li><li><code>task.energy_delay_product.mean_j_ms</code>: baseline=215.273, variation=503.51, delta=288.238, direction=<code>increased</code>, unit=<code>J*ms/task</code></li><li><code>task.incomplete.rate</code>: baseline=0.0606061, variation=0.777778, delta=0.717172, direction=<code>increased</code>, unit=<code>ratio</code></li><li><code>task.latency.p99_ms</code>: baseline=426.023, variation=462.802, delta=36.7784, direction=<code>increased</code>, unit=<code>ms</code></li><li><code>traffic.speed.mean_mps</code>: baseline=14, variation=7.79064, delta=-6.20936, direction=<code>decreased</code>, unit=<code>m/s</code></li><li><code>trip.duration.p95_s</code>: baseline=598, variation=1231.11, delta=633.106, direction=<code>increased</code>, unit=<code>s</code></li><li>Unavailable comparisons: <code>13</code></li></ul></section><section id="section-5"><h2>Limitations</h2><ul><li>Synthetic records are deterministic software fixtures, not real-world validation.</li><li>Diagnostic outputs are candidate hypotheses and do not establish root causes.</li><li>Making this report uses saved evidence without running a simulator or refreshing a feed.</li></ul></section><section id="section-6"><h2>Reproduction Commands</h2><ul><li><code>traffictwin compare baseline stressed_demand</code></li></ul></section>
+
+<footer><a href="#top">Back to top</a> · TrafficTwin · Standalone report</footer>
+</div></div>
+</main>
+</body>
+</html>
