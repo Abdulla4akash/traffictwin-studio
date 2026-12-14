@@ -79,6 +79,7 @@ def test_demo_server_failure_and_no_inherited_providers(
     plan = launch_workspace(starter, dry_run=True, port=8667, headless=True)
     assert plan.command[-2:] == ["--server.port", "8667"]
     assert "127.0.0.1" in plan.command and "--server.headless" in plan.command
+    assert plan.command[plan.command.index("--browser.gatherUsageStats") + 1] == "false"
     for key in ("BODS_API_KEY", "NATIONAL_HIGHWAYS_API_KEY", "TRAFFICTWIN_TOS_DATA_PATH"):
         monkeypatch.setenv(key, "unused-local-test")
     with patch(

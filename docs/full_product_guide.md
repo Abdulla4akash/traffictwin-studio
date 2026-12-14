@@ -904,31 +904,19 @@ Real evaluation may begin only after the relevant approval and consent process.
 National Highways strategic-road closures, imposed temporary restrictions, and digital sign
 status. This is a bounded v0.7 workflow; it does not change the immutable `v0.6.0` tag.
 
-Create an isolated v0.7 workspace once:
+Keep private provider data in a separate v0.7 workspace. For a new workspace, follow
+[workspace creation](v07_durable_workspace.md). For an existing one, follow the
+[operator instructions](v07_usage.md#5-connect-an-existing-v07-workspace) to inspect its
+marker, check the launch plan and confirm its fingerprint. Keep credentials in the local
+process environment. The [real-workspace launcher](v07_real_workspace_run.md) uses loopback
+port 8502 and can run alongside the synthetic demo on port 8501.
 
-```bash
-uv run python - <<'PY'
-from traffictwin.release import initialise_v07_workspace
-
-initialise_v07_workspace("/absolute/path/to/workspace-v0.7")
-PY
-```
-
-Then start the UI with credentials supplied only through the local process environment:
-
-```bash
-export TRAFFICTWIN_WORKSPACE_PATH='/absolute/path/to/workspace-v0.7'
-export BODS_API_KEY='your-BODS-key'
-export NATIONAL_HIGHWAYS_API_KEY='your-National-Highways-key'
-uv run streamlit run src/traffictwin/ui/app.py
-```
-
-Open **Manchester Operations**. Choose **Live vehicles** to submit one scoped BODS request. After
-the first configured app session, one server-lifetime worker automatically makes the three bounded
-National Highways requests—closures/incidents, imposed temporary speed restrictions and VMS
-status—every five minutes. **Latest available** and **Live vehicles** show its status and retain a
-manual planned/unplanned fallback. Ordinary page reruns are local; a 30-second local watcher only
-rerenders when the worker publishes a new receipt.
+Open **Manchester Operations**. With the relevant credentials configured, the default
+refresh intervals are one minute for BODS bus positions and five minutes for National
+Highways closures, temporary speed restrictions and digital signs. Review the source times
+in **Live vehicles** and **Latest available**. The page checks for updated snapshots every
+30 seconds without making a provider request on each rerun. See the operator instructions
+to change intervals, disable automatic refresh or use the manual controls.
 
 The workspace retains private immutable source snapshots and bounded aggregate refresh history.
 Expand **Metadata-only live status** to download a local JSON summary of source state, timestamps,

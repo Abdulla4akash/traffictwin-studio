@@ -107,6 +107,15 @@ def test_studio_installation_citation_and_app_links_share_one_repository() -> No
     assert f"{REPOSITORY_URL}/tree/main/examples" in issue
 
 
+def test_streamlit_usage_statistics_are_off_in_checkout_and_installed_workbench() -> None:
+    # The original ui/app.py command reads the checkout config. The installed
+    # workbench must also be self-contained when launched from a different folder.
+    for base in (ROOT, ROOT / "src/traffictwin/ui/workbench"):
+        config = base / ".streamlit/config.toml"
+        settings = tomllib.loads(config.read_text(encoding="utf-8"))
+        assert settings["browser"]["gatherUsageStats"] is False, config
+
+
 def test_python_example_matches_documented_output(capsys: pytest.CaptureFixture[str]) -> None:
     runpy.run_path(str(ROOT / "examples/first_comparison.py"), run_name="__main__")
     output = capsys.readouterr().out.strip()

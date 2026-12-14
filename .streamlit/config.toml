@@ -1,0 +1,4 @@
+# Keep direct Streamlit launches from this checkout private. The Studio
+# entry point also carries this preference and its theme in the wheel.
+[browser]
+gatherUsageStats = false
