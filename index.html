@@ -93,6 +93,9 @@ dd {margin-top:.12rem;font-weight:630;font-variant-numeric:tabular-nums}
 details {border-top:1px solid var(--line)}
 details:first-of-type {margin-top:1.2rem}
 summary {padding:.9rem 0;font-weight:600}
+#rerun ol {padding-left:1.35rem;margin:0;max-width:75ch;overflow-wrap:anywhere}
+#rerun li+li {margin-top:.6rem}
+#rerun code {font-size:.95em;background:var(--tint);color:var(--ink);border-radius:.25rem;padding:.1em .2em}
 .scroll {overflow-x:auto}
 table {width:100%;border-collapse:collapse;font-size:.88rem;text-align:left}
 th,td {padding:.7rem .6rem;border-bottom:1px solid var(--line);min-width:8rem;text-align:right;font-variant-numeric:tabular-nums}
@@ -335,6 +338,14 @@ footer a {flex-shrink:0}
       <a href="under-offloading-diagnostics.html">Under-offloading diagnostics</a>
       <a href="infrastructure-bottleneck-diagnostics.html">Bottleneck diagnostics</a>
     </div>
+    <details id="rerun">
+      <summary>Rerun these reports locally</summary>
+      <ol>
+        <li>Install <a href="https://github.com/Abdulla4akash/traffictwin-studio" rel="noreferrer">TrafficTwin Studio from GitHub</a> and activate your Python environment.</li>
+        <li>In a fresh folder, run <code>traffictwin start --prepare-only</code> to create the example runs.</li>
+        <li>Run <code>cd .traffictwin-demo/bundles</code>. Open a report above and try its <strong>Reproduction Commands</strong> from this folder.</li>
+      </ol>
+    </details>
   </section>
 </main>
 <footer class="wrap">
@@ -389,7 +400,12 @@ function row(id, field, ...cells) {
   byId(id).append(tr);
 }
 const metric = (scenario, key) => scenario.metrics.find(item => item.key === key);
-const number = (value, digits = 1) => value.toLocaleString("en-GB", {maximumFractionDigits: digits});
+function number(value, digits = 1) {
+  if (value === 0) return "0";
+  // Keep small measured changes distinguishable from an exact zero.
+  if (Math.abs(value) < 0.5 * 10 ** -digits) return String(Number(value.toPrecision(3)));
+  return value.toLocaleString("en-GB", {maximumFractionDigits: digits});
+}
 function format(item, delta = false) {
   const value = delta ? current.deltas[item?.key] : item?.value;
   if (!Number.isFinite(value)) return "Unavailable";
