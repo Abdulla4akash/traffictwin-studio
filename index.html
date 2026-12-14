@@ -32,6 +32,7 @@ header {background:#102035;color:white}
 nav {flex-wrap:wrap;gap:1.5rem;margin-left:auto}
 a {color:var(--accent);font-weight:600;text-underline-offset:.25em}
 nav a {color:#f2f6fa;text-decoration:none;font-size:.91rem}
+nav a:last-child {color:#adf2df}
 a:hover {text-decoration:underline}
 .hero {justify-content:space-between;gap:1.3rem;padding:2rem 0 1.5rem}
 h1,h2,h3,p,dl,dd {margin:0}
@@ -64,10 +65,10 @@ select,summary,button,input {cursor:pointer}
 .stat .count::before {content:" · "}
 .stat b {font-weight:600;color:var(--ink)}
 .panels {grid-template-columns:minmax(0,1.85fr) minmax(19rem,1fr)}
-.trace {display:grid;grid-template-columns:auto 1fr;align-items:center;align-content:start;gap:1rem}
-.trace h2 {margin-right:auto}
-.trace>div,.trace>#missing {grid-column:1/-1;min-width:0}
-#signals {border:0;padding:.22rem;margin:0;justify-self:end;gap:.14rem;background:var(--bg);border-radius:.65rem;min-width:0}
+.trace {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:1rem}
+.trace-head {display:flex;flex-wrap:wrap;align-items:center;gap:.8rem}
+#signals {border:0;padding:.22rem;margin:0 0 0 auto;gap:.14rem;background:var(--bg);border-radius:.65rem;min-width:0}
+#compare:focus-visible,#replay:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
 button {border:1px solid transparent;background:transparent;color:var(--soft);font:inherit;font-size:.85rem;font-weight:600;border-radius:.48rem;padding:.42rem .85rem}
 button[aria-pressed=true] {background:var(--panel);color:var(--accent);border-color:var(--line);box-shadow:0 1px 3px #10203508}
 .legend {gap:1.3rem;font-size:.85rem;flex-wrap:wrap}
@@ -81,7 +82,7 @@ button[aria-pressed=true] {background:var(--panel);color:var(--accent);border-co
 input {width:100%;accent-color:var(--accent);margin:0;display:block}
 output {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.4rem;margin-top:1rem;background:var(--bg);border-radius:.6rem;padding:.65rem .8rem;font-size:.86rem;font-variant-numeric:tabular-nums}
 output span:last-child {color:var(--accent);font-weight:650}
-#warning,#missing {padding:.8rem 1rem;background:var(--tint);color:var(--ink);border-radius:.7rem;margin-bottom:1rem}
+#warning,#missing,#view-error {padding:.8rem 1rem;background:var(--tint);color:var(--ink);border-radius:.7rem;margin-bottom:1rem}
 .about {display:flex;flex-direction:column;align-items:start}
 dl {width:100%;margin:1rem 0;overflow-wrap:anywhere}
 dl div {padding:.7rem 0;border-top:1px solid var(--line)}
@@ -89,7 +90,13 @@ dt,.caption,.explain,footer {font-size:.84rem;color:var(--soft)}
 dd {margin-top:.12rem;font-weight:630;font-variant-numeric:tabular-nums}
 .about a {margin-top:auto;padding-top:.9rem;font-size:.9rem}
 .explain {margin:1.2rem .25rem}
-#evidence,#reports {margin-bottom:1rem;scroll-margin-top:1rem}
+#evidence,#reports,#local {margin-bottom:1rem;scroll-margin-top:1rem}
+.launch {display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin:1rem 0}
+#launch-command {
+  flex:1 1 37rem;padding:.9rem 1rem;border-radius:.7rem;background:var(--bg);
+  font-size:.9rem;overflow-wrap:anywhere;user-select:all;
+}
+#command-status:not(:empty) {color:var(--accent);font-weight:600;margin-bottom:.65rem}
 details {border-top:1px solid var(--line)}
 details:first-of-type {margin-top:1.2rem}
 summary {padding:.9rem 0;font-weight:600}
@@ -109,6 +116,24 @@ thead {background:var(--bg)}
 .links a:hover {background:var(--tint);border-color:var(--accent)}
 footer.wrap {margin:1.75rem auto 2.5rem;gap:1.5rem;justify-content:space-between}
 footer a {flex-shrink:0}
+dialog {
+  width:min(28rem,92vw);background:var(--panel);color:var(--ink);
+  border:1px solid var(--line);border-radius:1rem;padding:clamp(.9rem,4vw,1.6rem);
+  box-shadow:0 1rem 4rem #07152738;overflow-wrap:anywhere;
+}
+dialog::backdrop {background:#071629ab}
+dialog label {display:block;margin:1.2rem 0 .4rem;font-size:.86rem;font-weight:650}
+#share-url {
+  background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:.5rem;
+  padding:.68rem;font:inherit;cursor:text;margin-bottom:.65rem;
+}
+dialog .transport {margin-top:1rem}
+dialog button,#share-view,#share-replay {border-color:var(--line);color:var(--accent);min-height:2.5rem}
+#share-view:hover,#share-replay:hover,#close-share:hover {background:var(--tint);border-color:var(--accent)}
+#copy-link,#copy-command {background:var(--accent);color:var(--panel);border-color:transparent;min-height:2.6rem}
+#copy-command {padding-inline:1rem}
+#copy-status {margin-top:.5rem;font-size:.86rem;color:var(--accent);min-height:1.48em}
+#chart {cursor:crosshair}
 @container (max-width:61.875rem) {
   .panels {grid-template-columns:1fr}
   .stat {padding:1rem}
@@ -122,9 +147,10 @@ footer a {flex-shrink:0}
   .scope {order:2;flex-basis:100%;padding:0;border:0}
   .bar {flex-wrap:wrap;padding:.9rem 0;gap:.5rem}
   .panel {padding:1.1rem}
-  .trace {grid-template-columns:minmax(0,1fr)}
-  #signals {justify-self:stretch}
+  .trace-head {justify-content:space-between}
+  #signals {flex-basis:100%}
   button {flex:1;padding:.55rem .25rem}
+  #share-view {flex:0 0 auto;padding:.5rem .7rem}
 }
 @container (max-width:33.125rem) {
   #metrics {gap:.6rem}
@@ -143,7 +169,7 @@ footer a {flex-shrink:0}
 @media print {
   :root {color-scheme:light;--panel:#fff;--bg:#fff;--ink:black;--soft:#333;--line:#ccc;--accent:#06635a}
   header,.scope {color:black;background:white}
-  nav,.scrub,#reports {display:none}
+  nav,.scrub,#reports,#local,#share-view,#share-replay,dialog {display:none}
   .panel,#metrics {break-inside:avoid}
 }
 
@@ -170,6 +196,8 @@ footer a {flex-shrink:0}
 #vehicle-detail {font-variant-numeric:tabular-nums}
 #plane {padding:.2rem 0 .6rem}
 #plane svg {width:100%;height:198px;display:block}
+#plane g {cursor:pointer}
+#plane g:hover rect {stroke:white;stroke-width:1.6}
 #plane text {font:11px system-ui,sans-serif;fill:#bccedc}
 .window h3 {font-size:1rem;color:var(--ink);font-weight:650}
 .window table {margin:1rem 0}
@@ -188,6 +216,7 @@ footer a {flex-shrink:0}
   #incident {grid-column:1/-1}
   .controls select {grid-column:span 2;width:100%}
   .transport a {margin-left:0}
+  #share-replay {flex:0 0 auto;padding:.5rem .7rem}
   .window :is(th,td) {font-size:.8rem;padding:.65rem .25rem}
   .window {min-width:0}
   .window th {overflow-wrap:anywhere}
@@ -198,6 +227,7 @@ footer a {flex-shrink:0}
   #metrics,.controls {grid-template-columns:1fr}
   .controls select {grid-column:auto}
   .bar nav {justify-content:space-between;width:100%;gap:.5rem}
+  #share-view,#share-replay {width:100%;flex-shrink:1}
   .panel {padding:.75rem;overflow-wrap:anywhere}
   #signals {flex-direction:column;align-items:stretch}
   .controls button {white-space:normal}
@@ -228,7 +258,10 @@ footer a {flex-shrink:0}
       TrafficTwin
     </div>
     <span class="scope">Synthetic-only demonstration</span>
-    <nav aria-label="On this page"><a href="#replay">Replay</a><a href="#evidence">Data</a><a href="#reports">Reports ↓</a></nav>
+    <nav aria-label="On this page">
+      <a href="#replay">Replay</a><a href="#evidence">Data</a><a href="#reports">Reports</a>
+      <a href="#local">Run locally</a>
+    </nav>
   </div>
 </header>
 <main id="workspace" class="wrap">
@@ -240,12 +273,16 @@ footer a {flex-shrink:0}
     <label class="select">Variation<select id="scenario"></select></label>
   </div>
   <noscript><p>Enable JavaScript to select scenarios, or <a href="comparison.html">open the comparison report</a>.</p></noscript>
+  <p id="view-error" role="status" hidden>This link doesn’t match a recorded example. Choose a variation to continue.</p>
   <div id="metrics" aria-live="polite" aria-atomic="true"></div>
   <p id="warning" hidden></p>
   <div class="panels">
-    <section class="panel trace">
-      <h2>Run traces</h2>
-      <fieldset id="signals"><legend class="sr">Choose a measurement</legend></fieldset>
+    <section class="panel trace" id="compare" aria-labelledby="trace-title" tabindex="-1">
+      <div class="trace-head">
+        <h2 id="trace-title">Run traces</h2>
+        <button type="button" id="share-view" aria-haspopup="dialog" hidden>Share view</button>
+        <fieldset id="signals"><legend class="sr">Choose a measurement</legend></fieldset>
+      </div>
       <div class="legend"><span>Baseline</span><span id="series-name"></span></div>
       <div id="trace-body">
         <p class="caption" id="axis"></p>
@@ -267,10 +304,11 @@ footer a {flex-shrink:0}
     </section>
   </div>
   <p class="explain">Each roadside unit (RSU) handles computing tasks. P95 is the 95th percentile. Changes are variation minus baseline. “pp” means percentage points.</p>
-  <section class="panel" id="replay" aria-labelledby="replay-title" hidden>
+  <section class="panel" id="replay" aria-labelledby="replay-title" tabindex="-1" hidden>
     <div class="transport">
       <h2 id="replay-title">Vehicle replay</h2>
       <span id="run-name"></span>
+      <button type="button" id="share-replay" aria-haspopup="dialog">Share replay</button>
       <a href="#workspace">Change variation ↑</a>
     </div>
     <p id="missing-replay" hidden>This variation has no recorded vehicle positions. Choose a different variation to use replay.</p>
@@ -300,10 +338,10 @@ footer a {flex-shrink:0}
             <thead><tr><th>Run</th><th>Arrivals</th><th>Completions</th></tr></thead>
             <tbody id="event-counts"></tbody>
           </table>
-          <p class="caption">Counts cover the whole fleet. A completion can belong to a task that arrived earlier.</p>
+          <p class="caption">Counts cover the whole fleet and include both endpoints. A completion can belong to a task that arrived earlier.</p>
         </div>
       </div>
-      <p class="caption">Each frame shows recorded samples only. Synthetic x and y coordinates use separate scales. The speed and lane are saved fields, independent of the plotted spacing.</p>
+      <p class="caption">Select a marker or use <strong>Follow vehicle</strong> to track one vehicle. Each frame shows recorded samples only. Synthetic x and y coordinates use separate scales. The speed and lane are saved fields, independent of the plotted spacing.</p>
     </div>
   </section>
   <section class="panel" id="evidence">
@@ -338,16 +376,38 @@ footer a {flex-shrink:0}
       <a href="under-offloading-diagnostics.html">Under-offloading diagnostics</a>
       <a href="infrastructure-bottleneck-diagnostics.html">Bottleneck diagnostics</a>
     </div>
+  </section>
+  <section class="panel" id="local">
+    <h2>Run TrafficTwin locally</h2>
+    <p>Build a scenario, compare changes or inspect your own SUMO results. With Git and uv installed, run this command in the folder where you want to keep your work.</p>
+    <div class="launch">
+      <code id="launch-command" tabindex="0">uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start</code>
+      <button id="copy-command" type="button" hidden>Copy command</button>
+    </div>
+    <p id="command-status" role="status"></p>
+    <p>The first launch downloads dependencies and prepares eight synthetic runs. See <a href="https://github.com/Abdulla4akash/traffictwin-studio" rel="noreferrer">TrafficTwin Studio on GitHub</a> for installation options and examples.</p>
     <details id="rerun">
       <summary>Rerun these reports locally</summary>
       <ol>
-        <li>Install <a href="https://github.com/Abdulla4akash/traffictwin-studio" rel="noreferrer">TrafficTwin Studio from GitHub</a> and activate your Python environment.</li>
+        <li>For command-line use, install TrafficTwin in a Python environment and activate it.</li>
         <li>In a fresh folder, run <code>traffictwin start --prepare-only</code> to create the example runs.</li>
         <li>Run <code>cd .traffictwin-demo/bundles</code>. Open a report above and try its <strong>Reproduction Commands</strong> from this folder.</li>
       </ol>
     </details>
   </section>
 </main>
+<dialog id="share" aria-labelledby="share-title" aria-describedby="share-description">
+  <h2 id="share-title">Share this example</h2>
+  <p id="share-description"></p>
+  <label for="share-url">Public demo link</label>
+  <input id="share-url" type="text" readonly spellcheck="false" autocomplete="off">
+  <p class="caption">This opens the synthetic example on GitHub Pages. Your files and workspace stay on your computer.</p>
+  <div class="transport">
+    <button type="button" id="copy-link">Copy link</button>
+    <button type="button" id="close-share">Close</button>
+  </div>
+  <p id="copy-status" role="status"></p>
+</dialog>
 <footer class="wrap">
   <p>TrafficTwin · Precomputed synthetic data for software demonstration only. No live feeds or external simulator runs.</p>
   <a href="site-manifest.json">File checksums</a>
@@ -382,7 +442,8 @@ const descriptions = {
   partial_evidence: "This run lacks infrastructure, traffic and trip records. Missing measurements stay unavailable."
 };
 let current = variations[0];
-const signalNames = ["RSU load", "Traffic speed", "Queue"];
+const measures = new Map([["load", "RSU load"], ["speed", "Traffic speed"], ["queue", "Queue"]]);
+const signalNames = [...measures.values()];
 let signal = signalNames[0];
 let times = [];
 
@@ -504,7 +565,7 @@ function showChart() {
   slider.max = times.length - 1;
   const width = box.clientWidth;
   if (!width) return;
-  const chart = svg("svg", {role: "img", "aria-label": signals[signal] + " over time for both runs. Use the slider to inspect each sample."});
+  const chart = svg("svg", {role: "img", "aria-label": signals[signal] + " over time for both runs. Select a point or use the slider to inspect each sample."});
   const max = Math.max(1, ...series.flat().map(([, v]) => v).filter(Number.isFinite));
   const step = signal === "RSU load" && max <= 100 ? 25 : Math.max(1, Math.ceil(max / 4));
   const x = time => 35 + (width - 49) * (time - times[0]) / (times.at(-1) - times[0] || 1);
@@ -538,6 +599,9 @@ function showChart() {
     }
     chart.append(svg("path", {d:path,fill:"none",stroke:colour,"stroke-width":2.75,
       "stroke-linejoin":"round","stroke-dasharray":i ? "none" : "5 5"}));
+    const unit = {"RSU load":"%", "Traffic speed":" m/s", "Queue":" tasks"}[signal];
+    const reading = v => number(v, 2) + (unit === " tasks" && v === 1 ? " task" : unit);
+    const name = i ? current.name : "Baseline";
     for (const [t, v] of points) {
       if (!Number.isFinite(v)) continue;
       const radius = t === chosen ? 5.5 : 3;
@@ -545,12 +609,11 @@ function showChart() {
         : svg("rect",{x:x(t)-radius,y:y(v)-radius,width:2*radius,height:2*radius,rx:1});
       mark.setAttribute("fill",colour);
       mark.setAttribute("stroke","var(--panel)");
+      mark.append(svg("title", {}, name + " · " + number(t) + " s · " + reading(v)));
       chart.append(mark);
     }
     const v = values.get(chosen);
-    const unit = {"RSU load":"%", "Traffic speed":" m/s", "Queue":" tasks"}[signal];
-    const text = Number.isFinite(v) ? number(v, 2) + (unit === " tasks" && v === 1 ? " task" : unit) : "Unavailable";
-    output.append(element("span", (i ? current.name : "Baseline") + "  " + text));
+    output.append(element("span", name + "  " + (Number.isFinite(v) ? reading(v) : "Unavailable")));
   });
   box.replaceChildren(chart);
   const index = current.frames.findIndex(f => f.time === chosen);
@@ -589,6 +652,7 @@ function prepareReplay() {
   byId("replay").hidden = false;
   byId("run-name").textContent = current.name;
   byId("missing-replay").hidden = frames.length > 0;
+  byId("share-replay").hidden = !frames.length;
   byId("player").hidden = !frames.length;
   if (!frames.length) return;
   frameSlider.max = frames.length - 1;
@@ -655,12 +719,27 @@ function showFrame() {
       "stroke-width":3, opacity:.46, "stroke-linecap":"round"
     }));
     const marker = svg("g", {transform:"translate(" + x(v.x) + " " + y(v.y) + ")"});
-    marker.append(svg("title", {}, v.id + " · x " + v.x + " · y " + v.y));
+    marker.append(svg("title", {}, "Follow " + v.id + " · x " + v.x + " · y " + v.y));
+    marker.append(svg("circle", {r:13, fill:"transparent"}));
     if (v.id === selected) marker.append(svg("circle", {r:12,stroke:colour,fill:"none","stroke-width":1.5}));
     marker.append(svg("rect", {x:-8,y:-4,width:16,height:8,rx:3,fill:colour}));
     marker.append(svg("rect", {x:-3,y:-3,width:6,height:6,rx:1.4,fill:"#152C41"}));
     scene.append(marker);
   }
+  // Neighbouring tap targets can touch on narrow screens. Pick the closest centre.
+  scene.addEventListener("click", event => {
+    const rect = scene.getBoundingClientRect();
+    let closest;
+    let limit = 15;
+    for (const v of frame.vehicles) {
+      const distance = Math.hypot(event.clientX - rect.left - x(v.x), event.clientY - rect.top - y(v.y));
+      if (distance < limit) { closest = v; limit = distance; }
+    }
+    if (closest) {
+      byId("vehicle").value = closest.id;
+      showFrame();
+    }
+  });
   box.replaceChildren(scene);
 }
 byId("vehicle").addEventListener("change", showFrame);
@@ -678,6 +757,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 document.addEventListener("keydown", e => { if (e.key === "Escape") pause(); });
 
 function render() {
+  byId("view-error").hidden = true;
   current = variations[byId("scenario").selectedIndex];
   showMetrics();
   showInputs();
@@ -693,8 +773,10 @@ for (const label of signalNames) {
 byId("scenario").addEventListener("change", render);
 byId("see-all").addEventListener("click", () => { byId("all-inputs").open = true; });
 byId("sample").addEventListener("input", () => { pause(); showChart(); });
-byId("chart").addEventListener("pointermove", event => {
-  if (event.pointerType !== "mouse" || timer !== null || !times.length) return;
+// A deliberate tap, click or keyboard choice stays put while moving to Share.
+byId("chart").addEventListener("click", event => {
+  if (!times.length) return;
+  pause();
   const bounds = byId("chart").getBoundingClientRect();
   const position = (event.clientX - bounds.x - 35) / (bounds.width - 49);
   const time = times[0] + position * (times.at(-1) - times[0]);
@@ -705,8 +787,96 @@ byId("chart").addEventListener("pointermove", event => {
     showChart();
   }
 });
+
+// Use the public example address even from a local ZIP. Never copy the page's
+// path, query string, or a fragment supplied by someone else into the link.
+const demoAddress = "https://abdulla4akash.github.io/traffictwin-studio/";
+const share = byId("share");
+const link = byId("share-url");
+function shareView(section) {
+  pause();
+  const key = [...measures.keys()].find(id => measures.get(id) === signal);
+  const parts = [section, current.scenario_id, key];
+  const description = [current.name, signal];
+  const frame = current.frames[frameIndex()];
+  if (frame) {
+    const vehicle = byId("vehicle").value;
+    parts.push(frame.time, vehicle);
+    description.push(number(frame.time) + " s", vehicle);
+  }
+  link.value = demoAddress + "#" + parts.join("/");
+  byId("share-description").textContent = description.join(" · ");
+  byId("copy-status").textContent = "";
+  share.showModal();
+  link.select();
+  link.scrollLeft = 0;
+}
+byId("share-view").hidden = false;
+byId("share-view").addEventListener("click", () => shareView("compare"));
+byId("share-replay").addEventListener("click", () => shareView("replay"));
+byId("close-share").addEventListener("click", () => share.close());
+link.addEventListener("click", () => link.select());
+function enableCopy(button, source, status, message) {
+  const read = () => source === link ? link.value : source.textContent;
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    const text = read();
+    try {
+      await navigator.clipboard.writeText(text);
+      if (text === read()) status.textContent = message;
+    } catch {
+      if (text !== read() || (source === link && !share.open)) return;
+      source.focus();
+      if (source === link) link.select();
+      else window.getSelection().selectAllChildren(source);
+      status.textContent = "Use your device’s Copy command on the selected text.";
+    }
+  });
+}
+enableCopy(byId("copy-link"), link, byId("copy-status"), "Link copied.");
+enableCopy(byId("copy-command"), byId("launch-command"), byId("command-status"), "Command copied.");
+
+// Only exact identities in this edition of the synthetic demo can be restored.
+function readView(fragment) {
+  const parts = fragment.split("/");
+  const [section, id, key, time, vehicle] = parts;
+  const run = variations.find(item => item.scenario_id === id);
+  if (!run || !measures.has(key)) return null;
+  const measure = measures.get(key);
+  if (!run.frames.length) {
+    return section === "compare" && parts.length === 3 ? {section, id, measure} : null;
+  }
+  const index = run.frames.findIndex(frame => String(frame.time) === time);
+  if (parts.length !== 5 || index < 0 ||
+      !run.frames[index].vehicles.some(v => v.id === vehicle)) return null;
+  return {section, id, measure, index, vehicle};
+}
+function restoreView() {
+  if (share.open) share.close();
+  byId("view-error").hidden = true;
+  const fragment = location.hash.slice(1);
+  if (!/^(compare|replay)\//.test(fragment)) return;
+  const view = fragment.length <= 160 && readView(fragment);
+  if (!view) {
+    byId("view-error").hidden = false;
+    byId("workspace").scrollIntoView();
+    return;
+  }
+  byId("scenario").value = view.id;
+  signal = view.measure;
+  render();
+  if (view.index !== undefined) {
+    byId("vehicle").value = view.vehicle;
+    setFrame(view.index);
+  }
+  const panel = byId(view.section);
+  panel.focus({preventScroll:true});
+  panel.scrollIntoView({block:panel.offsetHeight < innerHeight ? "center" : "start"});
+}
 window.addEventListener("resize", showChart);
+window.addEventListener("hashchange", restoreView);
 render();
+restoreView();
 </script>
 </body>
 </html>
