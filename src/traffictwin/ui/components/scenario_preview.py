@@ -12,6 +12,8 @@ from traffictwin.demo.preview import EXAMPLE_TITLES, SIGNALS, trace_samples
 from traffictwin.metrics.comparison import ComparisonReport, ComparisonStatus, MetricComparison
 from traffictwin.metrics.results import MetricCollection, MetricStatus, MetricValue
 from traffictwin.reporting.readout import format_measurement
+from traffictwin.task_timeline import TaskTimeline
+from traffictwin.ui.components.queue_lab import render_queue_lab
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import open_run_pair
 from traffictwin.ui.services.examples import ExamplePair, example_pair
@@ -177,3 +179,4 @@ def render_scenario_preview(workspace: Path) -> None:
                     args=(pair.baseline.source_path, pair.variation.source_path, page),
                     width="stretch",
                 )
+        render_queue_lab(TaskTimeline(pair.variation.validation), None, home=True)

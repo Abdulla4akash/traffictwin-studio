@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from html import unescape
 from pathlib import Path
 from time import monotonic
 from typing import cast
@@ -9,6 +10,7 @@ from typing import cast
 import streamlit as st
 
 from traffictwin.canonical.tables import CanonicalTables
+from traffictwin.task_timeline import TaskTimeline
 from traffictwin.ui.charts import (
     active_incident_labels,
     corridor_figure,
@@ -19,7 +21,13 @@ from traffictwin.ui.charts import (
     traffic_series,
 )
 from traffictwin.ui.components.badges import badge_markdown, badge_row
+from traffictwin.ui.components.task_timeline import (
+    apply_task_seek,
+    render_task_timeline,
+    reset_task_selection,
+)
 from traffictwin.ui.components.unavailable import render_unavailable_panel
+from traffictwin.ui.components.vehicle_selection import vehicle_hit
 from traffictwin.ui.labels import DataMode, recorded_samples
 from traffictwin.ui.pages.helpers import (
     load_selected_analysis,
@@ -71,6 +79,13 @@ def render(config: UiConfig | None = None) -> None:
     with st.container(horizontal=True, vertical_alignment="center", gap="small"):
         badge_row([DataMode.HISTORICAL_REPLAY.value, mode.value])
         st.caption("Recorded samples only · not live monitoring")
+    history = TaskTimeline(analysis.validation)
+    pending_vehicle = st.session_state.pop("_replay_pick", None)
+    if pending_vehicle is not None:
+        st.session_state["replay_filter_vehicle"] = pending_vehicle
+        paused = ReplayClockState.model_validate(st.session_state["replay_clock"]).pause()
+        st.session_state["replay_clock"] = paused.model_dump(mode="json")
+    apply_task_seek(history)
     with st.expander("Replay filters", icon=":material/tune:"):
         filters = _render_filters(tables)
 
@@ -87,6 +102,7 @@ def render(config: UiConfig | None = None) -> None:
             "Time range",
             ["Vehicle samples", "All events"],
             default="Vehicle samples",
+            key="_replay_time_range",
             help="All events includes trip arrivals and tasks outside the vehicle recording.",
             label_visibility="collapsed",
         )
@@ -103,6 +119,7 @@ def render(config: UiConfig | None = None) -> None:
         # the bundle catalogue and the full-run charts remain outside the timer.
         with st.container(key="tt_player", gap="small", border=True):
             _render_player(tables, timeline, filters, scheduled=clock.playing)
+            render_task_timeline(history, filters)
 
     st.fragment(player, run_every=0.6 if clock.playing else None)()
     _render_series(tables, filters)
@@ -121,10 +138,19 @@ def _step_frame(timeline: ReplayTimeline, forward: bool) -> None:
     st.session_state["replay_clock"] = updated.model_dump(mode="json")
 
 
+def _pick_position(names: tuple[str, ...]) -> None:
+    chosen = vehicle_hit(st.session_state.get("replay_positions"), names)
+    if chosen is not None and chosen != "All":
+        st.session_state["_replay_pick"] = chosen
+
+
 def _render_player(
     tables: CanonicalTables, timeline: ReplayTimeline, filters: ReplayFilters, *, scheduled: bool
 ) -> None:
     clock = ReplayClockState.model_validate(st.session_state["replay_clock"])
+    if "_replay_pick" in st.session_state:
+        # Reapply the vehicle filter outside the fragment before building any widget.
+        st.rerun()
     now = monotonic()
     clock = timeline.tick(clock, now - st.session_state["_replay_tick"])
     st.session_state["_replay_tick"] = now
@@ -235,16 +261,24 @@ def _render_player(
                 else ""
             )
         )
+        names = tuple(unescape(name) for name in corridor.data[1].text)
         st.plotly_chart(
             corridor,
             width="stretch",
             key="replay_positions",
+            on_select=lambda: _pick_position(names),
+            selection_mode="points",
             config={"displayModeBar": False, "scrollZoom": False},
         )
         st.caption(
-            "Each dot shows the last recorded position. Hover for its time, speed and lane. "
-            "The source axes scale independently. Locations are not geographic."
+            "Select a dot to pause and follow that vehicle. Hover for its last recorded time, "
+            "speed and lane. The source axes scale independently. Locations are not geographic."
         )
+        if filters.vehicle_id is not None and st.button(
+            "Show all vehicles", key="replay_clear_pick"
+        ):
+            st.session_state["_replay_pick"] = "All"
+            st.rerun()
     elif positions:
         st.info(f"The first position for this selection is recorded at {min(positions):g} s.")
     else:
@@ -619,6 +653,8 @@ def _initialise_filter_widget(
 def _reset_filter_widgets() -> None:
     """Reset all replay-filter widgets before Streamlit reruns the page."""
 
+    reset_task_selection()
+    st.session_state.pop("_replay_pick", None)
     for key in FILTER_WIDGET_KEYS:
         st.session_state[key] = "All"
     st.session_state["replay_filters"] = ReplayFilters().model_dump(mode="json")

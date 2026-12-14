@@ -74,6 +74,7 @@ def main() -> None:
         package / "release/demo.html",
         package / "release/demo.js",
         package / "release/demo.css",
+        package / "rendering/task_timeline.css",
         EXAMPLES / "sumo/tripinfo.xml",
         EXAMPLES / "csv/external_tasks.csv",
         EXAMPLES / "synthetic_study_v1.json",
@@ -126,16 +127,37 @@ def main() -> None:
                 ui.number_input(key="_replay_jump").set_value(150.0).run(timeout=60)
                 assert not ui.exception and ui.slider(key="_replay_slider").value == 150.0
                 assert any("synthetic_congestion_pulse" in block.value for block in ui.text)
+                assert ui.selectbox(key="_task_on_clock").value == 26
+                ui.number_input(key="_replay_jump").set_value(284.661).run(timeout=60)
+                ui.toggle(key="ql_open").set_value(True).run(timeout=60)
+                assert not ui.exception and not ui.error
+                counts = {item.label: item.value for item in ui.metric}
+                assert counts["Reference on time"] == "11 / 28"
+                assert counts["Alternative on time"] == "28 / 28"
+                assert any("567.013 ms faster" in str(block.value) for block in ui.markdown)
+                ui.toggle(key="ql_branch").set_value(True).run(timeout=60)
+                assert not ui.exception and any(
+                    "Start with task-stressed_demand-0052" in t.value for t in ui.text
+                )
+                assert any(
+                    item.label == "Alternative on time" and item.value == "0 / 1"
+                    for item in ui.metric
+                )
             if page == "sumo":
                 assert any(item.label == "Import SUMO Results" for item in ui.button)
                 ui._page_hash = calc_hash("sumo")
                 ui.button(key="sumo_peak").click().run(timeout=60)
                 assert not ui.exception and ui.slider[0].value == 1743
                 assert any(item.label == "Halting" and item.value == "76" for item in ui.metric)
+                ui.toggle(key="fcd_open").set_value(True).run(timeout=60)
+                assert not ui.exception and not ui.error
+                assert len(ui.get("file_uploader")) == 2
+                assert not any(item.label == "Import SUMO Results" for item in ui.button)
             if page == "compare":
                 # Streamlit 1.58 exposes downloads only through AppTest.get.
                 assert any(
-                    item.label == "Download HTML report" for item in ui.get("download_button")
+                    getattr(item, "label", None) == "Download HTML report"
+                    for item in ui.get("download_button")
                 )
         # A fresh browser can begin on a deep link, before the root renders.
         # The explicit route overlaps the internal renderer filename.

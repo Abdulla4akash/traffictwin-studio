@@ -259,6 +259,9 @@ Keep the folder together so the five report links work.
 [Replay the incident at 150 seconds](https://abdulla4akash.github.io/traffictwin-studio/#replay/stressed_demand/load/150/veh-002)
 and follow `veh-002`. Compare task arrivals and completions over the last minute.
 **Share replay** copies the public view when you choose **Copy link**.
+[Trace an incomplete task](https://abdulla4akash.github.io/traffictwin-studio/#task/stressed_demand/queue/task-stressed_demand-0027) and
+[inspect matched queue schedules](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90).
+The [planner guide](queue_planner.md) explains the model, costs and workload cases.
 The browser demo uses six precomputed synthetic scenarios. Use the local app to import files
 or generate new runs.
 
@@ -576,6 +579,11 @@ With **Vehicle samples** selected, enter `150` in **Timestamp jump (s)**. Use **
 **Step Forward** to inspect nearby samples. Open **Replay filters** to follow a vehicle.
 Choose **Baseline** to inspect the incident-free reference. The [replay guide](user_guide.md#replay)
 explains the time controls, window counts and gaps.
+
+**Task timeline** uses the last matching arrival and adjacent source observations. The optional
+**Queue planner** applies a separate model to eligible synthetic requests. To inspect actual
+SUMO positions, open **Import SUMO → Replay SUMO trajectories** and provide matching
+[network and vehicle files](queue_planner.md#replay-sumo-trajectories).
 
 If vehicle x/y values exist, TrafficTwin draws a source-coordinate corridor plane. The axes are
 non-geographic. If coordinates do not exist, the map remains unavailable rather than being
@@ -1247,7 +1255,7 @@ the controls and [how to reopen saved work](user_guide.md#reopen-saved-work).
 | Event-Aligned Analysis | Align 2-8 compatible runs around a declared event anchor and compare before/during/after windows with explicit coverage, per-run anchor provenance, and deterministic JSON/CSV exports | Interpolate or zero-fill missing bins, accept naive timestamps, claim causal event effects, or provide a CLI |
 | Portfolio Explorer | Surface the transparent portfolio selector, challenge seed library, and descriptive held-out winner/regret/dominance evidence | Train a policy, deploy anywhere, optimise live Manchester traffic, or prove causal superiority |
 | Energy Evidence | Inspect exact energy contracts/coverage and evaluate R8 configuration | Convert units, admit partial energy, or claim statistical/hardware/causal anomaly |
-| Replay | Logical historical playback and non-geographic coordinate view | Launch simulation or show a geographic/live map |
+| Replay | Historical playback, task records and optional synthetic queue comparisons | Launch a traffic simulator or show a geographic/live map |
 | Infrastructure & Congestion | Queue, utilisation, RSU summaries, saturation | Prove infrastructure causality |
 | Fairness Evidence | Inspect evidence-gated vehicle-tier/RSU measures and evaluate selected R7 operational disparity configuration | Infer protected attributes, drop thin groups, tune post hoc, or claim causal fairness |
 | Threshold Sensitivity | Evaluate every R5/R7/R8 point in a bounded grid and explicitly exchange complete configs | Hide statuses, calibrate/recommend a threshold, lower support, or silently persist controls |

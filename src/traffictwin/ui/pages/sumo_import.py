@@ -21,6 +21,7 @@ from traffictwin.ui.components.badges import badge_markdown, badge_row
 from traffictwin.ui.components.cards import fingerprint_summary
 from traffictwin.ui.components.registry import clear_stale_result, registry_input
 from traffictwin.ui.components.sumo_inspector import render_network, render_trips
+from traffictwin.ui.components.sumo_recording import show_recording_viewer
 from traffictwin.ui.components.validation import render_validation_report
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import render_page_header
@@ -195,6 +196,8 @@ def render(config: UiConfig) -> None:
     """Render SUMO result validation, summary replay, metrics, and import controls."""
 
     render_page_header(UiPage.SUMO_IMPORT)
+    if show_recording_viewer():
+        return
     st.caption(
         "Inspect completed SUMO 1.27 tripinfo and summary XML with their checksums. "
         "Reading a results folder requires no SUMO installation."

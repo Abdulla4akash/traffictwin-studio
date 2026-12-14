@@ -2,13 +2,15 @@
 
 **Compare traffic and edge-computing scenarios, then follow a result back to its source.**
 
-TrafficTwin Studio is a local research workbench for traffic and vehicular edge computing (VEC). Open a pair of runs, replay events, inspect roadside queues and export a report with the inputs behind each comparison.
+TrafficTwin Studio is a local research workbench for traffic and vehicular edge computing (VEC). Follow a computing request from a vehicle to a roadside unit, compare offloading policies and see which upgrades meet your deadline target within budget.
 
-[**Try TrafficTwin**](https://abdulla4akash.github.io/traffictwin-studio/) · [Offline demo](examples/TrafficTwin-demo.zip?raw=true) · [First comparison](docs/demo_quickstart.md) · [Examples](examples/README.md) · [User guide](docs/user_guide.md) · [CLI](docs/reference/generated/command_index.md) · [Python API](docs/api_reference.md) · [All documentation](docs/index.md)
+[**Try TrafficTwin**](https://abdulla4akash.github.io/traffictwin-studio/) · [Compare queue plans](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90) · [Offline demo](examples/TrafficTwin-demo.zip?raw=true) · [First comparison](docs/demo_quickstart.md) · [Examples](examples/README.md) · [User guide](docs/user_guide.md) · [CLI](docs/reference/generated/command_index.md) · [Python API](docs/api_reference.md) · [All documentation](docs/index.md)
 
 ![The TrafficTwin workbench comparing baseline and stressed demand. The chart shows roadside load over five minutes and a table shows completion, latency, trip time and queue length.](docs/images/workbench.png)
 
 [Replay the incident at 150 seconds](https://abdulla4akash.github.io/traffictwin-studio/#replay/stressed_demand/load/150/veh-002). The stressed run shows 11 arrivals and 3 completions in the last minute. The baseline shows 7 of each. Select a vehicle to follow it, then choose **Share replay** to send someone the same frame.
+
+[Inspect a task that never finished](https://abdulla4akash.github.io/traffictwin-studio/#task/stressed_demand/queue/task-stressed_demand-0027). The timeline shows the nearest vehicle and queue samples, the deadline and the recorded reason. Then [test a roadside upgrade](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90) on the same set of requests. The [queue planner](docs/queue_planner.md) shows how upload, waiting, computing and return times change in a separate synthetic model.
 
 The [live demo](https://abdulla4akash.github.io/traffictwin-studio/) uses six synthetic scenarios and five reports. To use it offline, extract the [demo ZIP](examples/TrafficTwin-demo.zip?raw=true) and open `TrafficTwin-demo/index.html`.
 
@@ -49,6 +51,8 @@ These deterministic examples demonstrate the software. Several inputs change tog
 | Goal | Where to start |
 | --- | --- |
 | Follow individual vehicles through an incident | [Replay example](examples/README.md#replay-a-congestion-incident) |
+| Test offloading and roadside capacity | [Compare matched tasks under a budget](docs/queue_planner.md#plan-under-a-budget) |
+| Select vehicles on a SUMO lane map | [Replay network and floating car data](docs/queue_planner.md#replay-sumo-trajectories) |
 | Create a new synthetic run | [Scenario Builder](examples/README.md#create-your-own-run) |
 | Change demand, incidents or infrastructure | [What-If Studio](docs/user_guide.md#what-if-studio) |
 | Continue after a restart | [Reopen saved runs and comparisons](docs/user_guide.md#reopen-saved-work) |

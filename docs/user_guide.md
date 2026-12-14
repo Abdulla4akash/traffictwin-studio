@@ -302,6 +302,8 @@ Open **Import SUMO**. The [packaged example](../src/traffictwin/resources/exampl
 
 For your own SUMO 1.27.x output, point the page at a directory with `sumo-source.yaml`, `tripinfo.xml` and `summary.xml`. Review the [output contract and licence fields](integration/sumo_output_adapter.md). Floating car data (FCD) is outside this mapping.
 
+For a lane map, turn on **Replay SUMO trajectories**. Supply a matching network and vehicle-only FCD recording, confirm the coordinate system and select a vehicle. Pause a frame to model a hypothetical burst of requests. This separate viewer leaves the registry unchanged. See [file requirements and the six-vehicle walk-through](queue_planner.md#replay-sumo-trajectories).
+
 **Run the controlled SUMO example** is optional. It requires a supported local SUMO 1.27.x executable, a new output directory and explicit confirmation. Only the `synthetic_square_smoke` preset is available. The [controlled run guide](integration/sumo_controlled_execution.md) explains the input checks, execution and receipt. Importing completed files never starts the simulator.
 
 ## TOS Data Import
@@ -442,6 +444,10 @@ Use **Home → Replay variation** or choose **Replay** in the sidebar. Confirm t
 3. Expand **Replay filters** and select a vehicle to follow its recorded path. Search the vehicle list, use **Previous** and **Next**, or choose from the first 20 shortcuts. Filter tasks by class, infrastructure by roadside unit (RSU), or incidents by type. The window counts cover the preceding 60 seconds, including both endpoints. A dash means the stream has no records.
 4. Choose **All events** to include later trip arrivals and task events. At 800 seconds the last position sample is still at 300 seconds. Hover on a dot for that vehicle’s own sample time. The chart never predicts a new position. Its x and y axes use independent scales.
 5. Inspect the full-run tabs below the player. Traffic sensors and RSUs have separate traces. Counts, speed, utilisation and queue length have their own units.
+
+Select a vehicle on the plot to pause and follow its latest task. In **Task timeline** choose a different task to seek to its arrival. An incomplete task and a completed task with measured late latency have different outcomes. **Download task record** preserves the source rows and timing information. [Inspect a task in the browser](https://abdulla4akash.github.io/traffictwin-studio/#task/stressed_demand/queue/task-stressed_demand-0027).
+
+With a synthetic run paused, turn on **Compare queue plans** to compare identical workloads, inspect queue delays and test choices under a budget. [Read the queue planner guide](queue_planner.md) for timing assumptions, limits and how to check saved comparisons.
 
 Changing datasets resets the clock and filters. A single timestamp opens as a still frame. Runs without position data can still show traffic, infrastructure or task records. See the [illustrated example](../examples/README.md#replay-a-congestion-incident).
 

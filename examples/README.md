@@ -5,6 +5,9 @@ Start with a question. Each exercise is self-contained. All examples use synthet
 | Question | Example | Requires |
 | --- | --- | --- |
 | What changes when demand rises? | [Try TrafficTwin](https://abdulla4akash.github.io/traffictwin-studio/) · [Offline ZIP](TrafficTwin-demo.zip?raw=true) | A browser |
+| Where did a task spend its time? | [Task record](https://abdulla4akash.github.io/traffictwin-studio/#task/stressed_demand/queue/task-stressed_demand-0027) · [Modeled queue comparison](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90) | A browser |
+| How far does a fixed budget go? | [Compare queue plans](../docs/queue_planner.md#plan-under-a-budget) | A browser or local app |
+| Can I follow vehicles on SUMO lanes? | [Replay a small recording](../docs/queue_planner.md#replay-sumo-trajectories) | The local app and a network/FCD pair |
 | Can I reproduce the numbers in Python? | [First comparison](first_comparison.py) | TrafficTwin |
 | What happened during an incident? | [Replay a congestion incident](#replay-a-congestion-incident) | The local app |
 | Can I build my own run? | [Create and replay a 13-vehicle scenario](#create-your-own-run) | The local app |
@@ -49,6 +52,12 @@ Change in completion: -71.72 percentage points
 ![Traffic replay paused at 150 seconds with the synthetic incident, recorded vehicle positions and six window counts](../docs/images/replay.png)
 
 Open **Replay filters** and choose `veh-002` to see one path. Choose **Clear** and press **Play** to continue with all vehicles. [The replay guide](../docs/user_guide.md#replay) explains how to inspect later trip events and interpret gaps.
+
+## Compare two schedules
+
+Open [a modeled 500 ms deadline](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90). Read the timing bars for the same vehicle and request. Both plans spend 60 ms uploading and 10 ms returning the result. The reference takes 849.145 ms in total. Doubling roadside speed lowers the total to 282.132 ms. Expand **Stage times in milliseconds** to check the difference.
+
+Choose **View task record**. The original run finished this task on time. The planner compresses arrival gaps by 100 to examine a separate stress case. [Follow the full walkthrough](../docs/queue_planner.md) to change the budget, start an upgrade later and verify the downloaded schedules.
 
 ## Create your own run
 

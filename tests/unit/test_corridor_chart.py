@@ -3,6 +3,23 @@ from __future__ import annotations
 from traffictwin.canonical.records import IncidentRecord, VehicleStateRecord
 from traffictwin.canonical.tables import CanonicalTables
 from traffictwin.ui.charts import corridor_figure, corridor_snapshot_rows
+from traffictwin.ui.components.vehicle_selection import vehicle_hit
+
+
+def test_only_the_displayed_vehicle_marker_can_select_a_vehicle() -> None:
+    names = ("veh-1", "veh-2")
+    point = {"curve_number": 1, "point_index": 1, "text": "other-source"}
+    assert vehicle_hit({"selection": {"points": [point]}}, names) == "veh-2"
+    for event in (None, {}, {"selection": True}, {"selection": {"points": ["bad"]}}):
+        assert vehicle_hit(event, names) is None
+    for bad in (
+        {"curve_number": 0},
+        {"point_index": True},
+        {"point_index": -1},
+        {"point_index": 2},
+        {"curve_number": True},
+    ):
+        assert vehicle_hit({"selection": {"points": [{**point, **bad}]}}, names) is None
 
 
 def test_corridor_figure_uses_only_coordinate_history_up_to_replay_time() -> None:

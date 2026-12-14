@@ -64,6 +64,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "traffictwin.release" = ["demo.html", "demo.css", "demo.js"]
+"traffictwin.rendering" = ["task_timeline.css"]
 "traffictwin.reporting" = ["report.css"]
 "traffictwin.ui" = ["workspace.css"]
 "traffictwin.ui.workbench" = [".streamlit/config.toml"]

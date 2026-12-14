@@ -12,6 +12,12 @@ Run `uv run --locked traffictwin start` from a checkout or follow the [installat
 4. Download the HTML report from **Summary**. Return to Home and try **Partial evidence**. A gap in the evidence must stay visible.
 5. In the installed app, open **Import SUMO**. The packaged XML demonstrates validation without running a simulator. Use **What-If Studio** for a new synthetic pair.
 
+## Follow one request
+
+1. [Open task 27](https://abdulla4akash.github.io/traffictwin-studio/#task/stressed_demand/queue/task-stressed_demand-0027). Check the 145.174 s arrival and the 250 ms deadline. Point out the incomplete status and the two sampled queue lengths. The task’s actual waiting time is unknown.
+2. [Open the modeled upgrade](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90). This example compares two synthetic schedules for task 52 under compressed arrivals. The reference misses its deadline and the alternative meets it. Compare the waiting and computation segments.
+3. Switch to **Local when feasible** and then **Variation 4**. The success count drops from 28 of 28 to 19 of 28. Show how the budget test checks every workload case. [Reproduce the result locally](queue_planner.md#compare-the-same-requests).
+
 ## Full demonstration setup
 
 The extended walkthrough uses the larger multi-policy workspace. Create it in a separate directory. Stop the first server with **Ctrl+C** if it is still using port 8501.

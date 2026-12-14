@@ -21,7 +21,7 @@
     </div>
     <span class="scope">Synthetic-only demonstration</span>
     <nav aria-label="On this page">
-      <a href="#replay">Replay</a><a href="#evidence">Data</a><a href="#reports">Reports</a>
+      <a href="#replay">Replay</a><a href="#task">Tasks</a><a href="#plan">Plans</a><a href="#evidence">Data</a><a href="#reports">Reports</a>
       <a href="#local">Run locally</a>
     </nav>
   </div>
@@ -104,6 +104,74 @@
         </div>
       </div>
       <p class="caption">Select a marker or use <strong>Follow vehicle</strong> to track one vehicle. Each frame shows recorded samples only. Synthetic x and y coordinates use separate scales. The speed and lane are saved fields, independent of the plotted spacing.</p>
+    </div>
+  </section>
+  <section class="panel" id="task" tabindex="-1" aria-labelledby="task-title">
+    <div class="transport">
+      <h2 id="task-title">Task timeline</h2>
+      <button type="button" id="share-task" aria-haspopup="dialog">Share task</button>
+      <a href="#replay">Back to vehicle replay ↑</a>
+    </div>
+    <p class="caption">Follow a vehicle above or choose any task to inspect its full record. The timeline includes the samples on either side of arrival.</p>
+    <div class="task-actions">
+      <label class="select">Outcome<select id="task-outcome"></select></label>
+      <label class="select">Task in this run<select id="task-choice"></select></label>
+      <button type="button" id="task-back">Previous task</button>
+      <button type="button" id="task-next">Next task</button>
+    </div>
+    <p class="caption" id="task-context"></p>
+    <div id="task-history" class="tt-history"></div>
+    <a href="#plan" id="task-plan" hidden>Compare this request in the queue model ↓</a>
+  </section>
+  <section class="panel" id="plan" tabindex="-1" aria-labelledby="plan-title">
+    <div class="transport">
+      <h2 id="plan-title">Queue planner</h2>
+      <span class="model-badge">Synthetic model</span>
+      <button type="button" id="share-plan" aria-haspopup="dialog">Share plan</button>
+      <a href="#workspace">Change variation ↑</a>
+    </div>
+    <p class="caption" id="plan-context"></p>
+    <div id="plan-body">
+      <div class="plan-goals">
+        <label>Budget <strong id="budget-label"></strong><input id="budget" type="range" min="0" step="1" value="10"></label>
+        <label>On-time target <strong id="target-label"></strong><input id="target" type="range" min="1" max="100" step="1" value="90"></label>
+        <div id="plan-best" role="status"></div>
+      </div>
+      <p class="caption">A plan qualifies if it fits the budget and reaches the target in all five cases. The four variations change each request’s work by up to 20% identically across plans. Rejections count against the target.</p>
+      <div class="plan-choices">
+        <label class="select">Alternative plan<select id="plan-choice"></select></label>
+        <label class="select">Workload case<select id="plan-case"></select></label>
+      </div>
+      <div id="plan-results" aria-live="polite"></div>
+      <p class="caption" id="plan-effect"></p>
+      <div class="plan-pick">
+        <label class="select">Inspect a matched task<select id="plan-task"></select></label>
+        <a href="#task" id="plan-record">View task record ↑</a>
+      </div>
+      <p class="caption" id="plan-origin"></p>
+      <h3 id="plan-explanation">Modeled service times</h3>
+      <div class="stage-legend"><span>Upload</span><span>Wait</span><span>Compute</span><span>Return</span></div>
+      <div id="plan-bars"></div>
+      <p class="caption" id="plan-due"></p>
+      <details>
+        <summary>Stage times in milliseconds</summary>
+        <div class="scroll" tabindex="0" role="region" aria-label="Stage times in milliseconds">
+          <table><thead><tr><th>Schedule</th><th>Upload</th><th>Wait</th><th>Compute</th><th>Return</th><th>Total</th></tr></thead><tbody id="plan-times"></tbody></table>
+        </div>
+      </details>
+      <details>
+        <summary>All plans and costs</summary>
+        <div class="scroll" tabindex="0" role="region" aria-label="Tested plans and costs">
+          <table><thead><tr><th>Plan</th><th>Credits</th><th>Nominal</th><th>Lowest</th><th>In budget</th><th>Meets target</th></tr></thead><tbody id="plan-costs"></tbody></table>
+        </div>
+        <p class="caption">Nominal uses the supplied work cycles. Lowest is the smallest on-time count across the five cases.</p>
+      </details>
+      <details>
+        <summary>Model assumptions</summary>
+        <p id="plan-scope"></p>
+        <p id="plan-settings"></p>
+        <p>These are precomputed schedules. To try other rates or start a change partway through a run, <a href="#local">run TrafficTwin locally</a> and choose <strong>Compare queue plans</strong> in Replay.</p>
+      </details>
     </div>
   </section>
   <section class="panel" id="evidence">

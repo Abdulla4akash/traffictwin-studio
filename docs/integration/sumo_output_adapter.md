@@ -5,7 +5,9 @@ TrafficTwin implements v0.5 capability `ING-01` as an import-only adapter for Ec
 trip records, computes existing deterministic trip metrics, offers a source-specific summary
 view, and imports accepted run metadata and metrics idempotently into SQLite.
 
-The adapter itself does **not** launch SUMO. FCD is not mapped.
+The adapter reads completed files. It does not launch SUMO or map floating car data (FCD) to canonical records.
+
+For a lane map and a frame-by-frame view, choose **Import SUMO → Replay SUMO trajectories**. This [separate viewer](../queue_planner.md#replay-sumo-trajectories) reads an XML network and a matching vehicle-only FCD export in the app session. It never imports those files, changes the registry or associates a recorded vehicle with a computing task.
 
 A separate bounded extension, the
 [controlled one-click SUMO execution workflow](sumo_controlled_execution.md) (ADR-053), can

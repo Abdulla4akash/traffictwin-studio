@@ -6,6 +6,8 @@ Start with a synthetic example. You can inspect the numbers, change the scenario
 
 [Open the live demo](https://abdulla4akash.github.io/traffictwin-studio/) or [download the offline demo](../examples/TrafficTwin-demo.zip?raw=true), extract it and open `TrafficTwin-demo/index.html`. Pick a variation and move the time slider. For **Stressed demand**, choose **Replay → Jump to incident → Next** to compare task events at 150 s. The baseline and five variations include precomputed metrics, input changes and diagnostic rule status. Keep the HTML files together so the report links work. The interactive charts use local JavaScript. You can read the five reports with scripts disabled.
 
+[Follow one incomplete task](https://abdulla4akash.github.io/traffictwin-studio/#task/stressed_demand/queue/task-stressed_demand-0027) or [try the queue planner](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90). Set the budget to five credits and keep the target at 90%. In this synthetic stress test, no listed plan qualifies. Raise the budget to ten credits to see which upgrade qualifies in every workload case. The [queue guide](queue_planner.md) explains the model and its limits.
+
 For a new scenario or your own files, install the app below.
 
 ## Install and launch

@@ -14,7 +14,9 @@ Changes to `main` leave the public demo untouched. To verify a refresh, rebuild 
 
 Choose **Share view** beside **Run traces** or **Share replay** next to the replay title. Playback pauses while you copy the link. If clipboard access is unavailable, copy the selected address manually. For example, [this incident link](https://abdulla4akash.github.io/traffictwin-studio/#replay/stressed_demand/load/150/veh-002) opens the stressed run at 150 seconds and follows `veh-002`.
 
-Both buttons create a link to the public synthetic demo, even when used offline or on a separate deployment. Only the section, variation and measurement appear after the `#`, plus the recorded time and vehicle when available. The link omits the current address, local paths and query parameters. A recipient needs a network connection to open the public link. For a fully offline demonstration, share the ZIP.
+Choose **Share task** for [a task record](https://abdulla4akash.github.io/traffictwin-studio/#task/stressed_demand/queue/task-stressed_demand-0027) or **Share plan** for [a queue comparison](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90). The planner uses precomputed schedules, with a budget and target that filter the choices. The [model guide](queue_planner.md) describes the workload cases.
+
+All four buttons create links to the public synthetic demo, even when used offline or on a separate deployment. The fragment contains the section, variation and measurement. A replay can add a recorded time and vehicle. A task link adds its ID. A plan adds the task ID, plan index, workload case, budget and target. The link omits the current address, local paths and query parameters. A recipient needs a network connection to open the public link. For a fully offline demonstration, share the ZIP.
 
 ## Offline explorer
 

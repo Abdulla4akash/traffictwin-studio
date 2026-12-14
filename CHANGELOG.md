@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Linked the replay clock, vehicle selector, source observations and task records. Added shareable task links to the public and offline demos.
+- Added a [queue planner](docs/queue_planner.md) with matched requests, explicit assumptions, budget and target checks, workload sensitivity cases, per-task timing bars and reproducible downloads.
+- Added a session-only SUMO network and floating car data viewer. Select a vehicle or model a hypothetical simultaneous burst of requests without changing the import registry.
+
 - TrafficTwin Studio now has its own [repository](https://github.com/Abdulla4akash/traffictwin-studio). The `traffictwin` command, import name and workspace format are unchanged.
 - Added `traffictwin start` with eight local synthetic examples, workspace checks and a server-free preparation option. The full demonstration remains available.
 - Grouped terminal help by task and added `--version`, `-h` and `python -m traffictwin`. The [command index](docs/reference/generated/command_index.md) follows the registered CLI.

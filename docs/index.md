@@ -11,6 +11,8 @@ TrafficTwin lets you compare two runs, inspect the inputs behind a change and tr
 | Open the app for the first time | [Install and start](demo_quickstart.md) | [Walk through the app](user_guide.md) |
 | Explore without a server | [Python example](../examples/first_comparison.py) | [Offline HTML demonstration](deployment.md) |
 | Create a variation | [What-If Studio](user_guide.md#what-if-studio) | [Synthetic model and assumptions](synthetic_data_model.md) |
+| Investigate a deadline | [Read a task](queue_planner.md#read-a-task-record) | [Test changes under a budget](queue_planner.md#plan-under-a-budget) |
+| Follow vehicles on a lane map | [SUMO recording viewer](queue_planner.md#replay-sumo-trajectories) | [Model assumptions](queue_planner.md#model-and-limits) |
 | Compare runs from a simulator | [SUMO output adapter](integration/sumo_output_adapter.md) | [Controlled SUMO example](integration/sumo_controlled_execution.md) |
 | Import files from another tool | [Data contract](data_contract.md) | [Validation and import](user_guide.md#bundle-import--validation) |
 | Interpret results | [Metric catalogue](metrics_catalogue.md) | [Diagnostic rules](diagnostic_report_spec.md) |

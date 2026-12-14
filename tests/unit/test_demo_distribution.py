@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import ZipFile
@@ -12,8 +13,12 @@ from zipfile import ZipFile
 import pytest
 
 from traffictwin.demo.workspace import initialise_workspace
+from traffictwin.ingestion.bundle import validate_bundle
 from traffictwin.release.deployment import _site_document, stage_synthetic_demo_site
+from traffictwin.rendering.task_timeline import trace_card
 from traffictwin.resources import EXAMPLES
+from traffictwin.synthetic.queue_lab import CASES, QueueSettings, compare_plans, explain_change
+from traffictwin.task_timeline import TaskTimeline
 from traffictwin.ui.source_links import REPOSITORY_URL
 
 
@@ -66,6 +71,7 @@ def test_shared_demo_links_identify_real_samples_in_the_download() -> None:
         "docs/deployment.md",
         "docs/full_product_guide.md",
         "docs/user_guide.md",
+        "docs/queue_planner.md",
     )
     guides = {path: (root / path).read_text(encoding="utf-8") for path in docs}
     for path, guide in guides.items():
@@ -78,11 +84,34 @@ def test_shared_demo_links_identify_real_samples_in_the_download() -> None:
     assert "replay/stressed_demand/load/150/veh-002" in views
     assert "compare/infrastructure_bottleneck/queue/210/veh-001" in views
     assert "compare/partial_evidence/queue" in views
+    assert "task/stressed_demand/queue/task-stressed_demand-0027" in views
+    assert "plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90" in views
     for view in views:
         section, scenario, key, *sample = view.split("/")
-        assert section in {"compare", "replay"}
+        assert section in {"compare", "replay", "task", "plan"}
         run = variants[scenario]
         signal = {"load": "RSU load", "speed": "Traffic speed", "queue": "Queue"}[key]
+        if section in {"task", "plan"}:
+            assert len(sample) == (1 if section == "task" else 5)
+            (task,) = [t for t in run["tasks"] if t["id"] == sample[0]]
+            if view == "task/stressed_demand/queue/task-stressed_demand-0027":
+                assert task["time"] == 145.174 and task["vehicle"] == "veh-007"
+                assert task["card"]["outcome"] == "Incomplete"
+            if section == "plan":
+                planner = run["planner"]
+                (i,) = [j for j, o in enumerate(planner["offers"]) if o["task"] == task["id"]]
+                assert all(re.fullmatch(r"0|[1-9][0-9]{0,2}", s) for s in sample[1:])
+                plan, case, credits, target = map(int, sample[1:])
+                assert 1 <= plan < len(planner["plans"]) and case in CASES
+                assert 0 <= credits <= max(20, max(p["cost"] for p in planner["plans"]))
+                assert 1 <= target <= 100
+                if view == "plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90":
+                    a, b = (planner["plans"][p]["cases"][case]["events"][i] for p in (0, plan))
+                    assert task["card"]["outcome"] == "On time"
+                    assert a["status"] == "Late" and b["status"] == "On time"
+                    assert a["stages_us"] == [60_000, 487_478, 291_667, 10_000]
+                    assert b["stages_us"] == [60_000, 66_298, 145_834, 10_000]
+            continue
         if not run["frames"]:
             assert section == "compare" and not sample and not run["traces"][signal]
             continue
@@ -121,6 +150,48 @@ def test_static_demo_uses_exact_inputs_and_keeps_previous_site_on_failure(tmp_pa
     }
     assert baseline["frames"][5]["arrivals"] == baseline["frames"][5]["completions"] == 7
     assert not partial["frames"]
+    for run in payload["scenarios"]:
+        validated = validate_bundle(workspace / "bundles" / run["scenario_id"])
+        history = TaskTimeline(validated)
+        assert run["fingerprint"] == history.fingerprint
+        assert len(run["tasks"]) == len(history.tasks)
+        for i, embedded in enumerate(run["tasks"]):
+            trace = history.trace(i)
+            assert embedded == {
+                "id": trace.task_id,
+                "vehicle": trace.vehicle_id,
+                "time": trace.arrival_s,
+                "card": json.loads(json.dumps(asdict(trace_card(trace)))),
+            }
+        planner = run["planner"]
+        if run is partial:
+            assert planner is None
+            continue
+        report = compare_plans(history, QueueSettings())
+        assert planner["settings"] == report.settings.model_dump()
+        assert planner["offers"] == [asdict(job) for job in report.workload]
+        assert planner["excluded"] == len(history.tasks) - len(report.workload)
+        for which, (row, result) in enumerate(zip(planner["plans"], report.plans, strict=True)):
+            assert row["cost"] == result.cost and row["title"] == result.plan.title
+            assert row["minimum"] == min(result.successes)
+            assert len(row["cases"]) == len(CASES)
+            for case, view in enumerate(row["cases"]):
+                pair = report.match(which, case)
+                assert view == {
+                    "on_time": result.successes[case],
+                    "gained": len(pair.gained),
+                    "lost": len(pair.lost),
+                    "rejected": pair.rejected,
+                    "events": [
+                        {
+                            "path": e.path,
+                            "status": e.status,
+                            "stages_us": list(e.stages()),
+                            "explanation": explain_change(pair.reference[j], e),
+                        }
+                        for j, e in enumerate(pair.alternative)
+                    ],
+                }
     assert partial["traces"]["RSU load"] == []
     assert "infra.queue_length.max" not in partial["deltas"]
     assert "private project" not in index

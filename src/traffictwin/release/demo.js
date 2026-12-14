@@ -1,5 +1,5 @@
 "use strict";
-// Every value, delta and trace comes from TrafficTwin. This page only formats them.
+// The explorer uses fixed synthetic values and precomputed scenario schedules.
 const byId = id => document.getElementById(id);
 const {scenarios: [baseline, ...variations], signals} = JSON.parse(byId("payload").textContent);
 const metrics = [
@@ -234,12 +234,19 @@ function setFrame(index) {
 function prepareReplay() {
   pause();
   const frames = current.frames;
+  taskPin = null;
+  taskFilter.replaceChildren(new Option("All outcomes", ""),
+    ...[...new Set(current.tasks.map(t => t.card.outcome))].map(value => new Option(value, value)));
+  prepareTasks();
   byId("replay").hidden = false;
   byId("run-name").textContent = current.name;
   byId("missing-replay").hidden = frames.length > 0;
   byId("share-replay").hidden = !frames.length;
   byId("player").hidden = !frames.length;
-  if (!frames.length) return;
+  if (!frames.length) {
+    drawTask(taskList[0]);
+    return;
+  }
   frameSlider.max = frames.length - 1;
   const vehicles = frames.flatMap(f => f.vehicles);
   const selected = byId("vehicle");
@@ -263,6 +270,8 @@ function showFrame() {
   const frame = current.frames[i];
   const selected = byId("vehicle").value;
   const vehicle = frame.vehicles.find(v => v.id === selected);
+  if (taskPin && (taskPin.time !== frame.time || taskPin.task.vehicle !== selected)) taskPin = null;
+  drawTask(taskPin?.task ?? taskList.findLast(t => t.vehicle === selected && t.time <= frame.time));
   byId("previous").disabled = i === 0;
   byId("next").disabled = i === current.frames.length - 1;
   if (byId("next").disabled || timer === null) pause();
@@ -341,11 +350,227 @@ byId("incident").addEventListener("click", () => { pause(); setFrame(firstIncide
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") pause(); });
 
+// Cards are built by the same Python service as the full app. Selecting a task
+// moves the replay to a recorded frame, never a made-up position at task time.
+const taskChoice = byId("task-choice");
+const taskFilter = byId("task-outcome");
+let taskList = [];
+let taskPin = null;
+function prepareTasks() {
+  taskList = current.tasks.filter(t => !taskFilter.value || t.card.outcome === taskFilter.value);
+  const prompt = new Option("Choose a task", "");
+  prompt.disabled = true;
+  taskChoice.replaceChildren(prompt, ...taskList.map(t =>
+    new Option(t.vehicle + " · " + number(t.time, 3) + " s · " + t.card.outcome, t.id)));
+}
+function drawTask(task) {
+  const i = taskList.indexOf(task);
+  const ctx = byId("task-context");
+  const history = byId("task-history");
+  const time = current.frames[frameIndex()]?.time;
+  taskChoice.value = task?.id ?? "";
+  const modeled = task && current.planner?.offers.some(o => o.task === task.id);
+  byId("task-plan").hidden = !modeled;
+  if (current.planner) {
+    if (modeled) planTask.value = task.id;
+    drawPlan();
+  }
+  byId("task-back").disabled = i <= 0;
+  byId("task-next").disabled = i + 1 >= taskList.length;
+  byId("share-task").disabled = !task;
+  if (!task) {
+    history.replaceChildren();
+    ctx.textContent = current.name + " · No matching arrival yet for " + byId("vehicle").value +
+      ". Choose a task from the full run or advance the replay.";
+    return;
+  }
+  ctx.textContent = current.name + " · " + (i + 1) + " of " + taskList.length +
+    " matching tasks · " + (time === undefined ? "Vehicle samples unavailable" :
+      "Vehicle frame at " + number(time, 3) + " s");
+  history.dataset.outcome = task.card.outcome;
+  const header = element("div");
+  header.append(element("strong", task.card.title), element("span", task.card.outcome));
+  const list = element("ol");
+  for (const item of task.card.entries) {
+    const li = element("li", undefined, "tt-" + item.kind);
+    li.append(element("span", item.time), element("strong", item.label), element("span", item.detail));
+    list.append(li);
+  }
+  history.replaceChildren(header, list, element("p", task.card.note));
+}
+function selectTask(task) {
+  pause();
+  const index = current.frames.findIndex(f => f.time >= task.time && f.vehicles.some(v => v.id === task.vehicle));
+  if (index < 0) {
+    drawTask(task);
+    return;
+  }
+  byId("vehicle").value = task.vehicle;
+  taskPin = {task, time:current.frames[index].time};
+  setFrame(index);
+}
+taskFilter.addEventListener("change", () => {
+  prepareTasks();
+  selectTask(taskList[0]);
+});
+taskChoice.addEventListener("change", () => selectTask(taskList[taskChoice.selectedIndex - 1]));
+byId("task-back").addEventListener("click", () => selectTask(taskList[taskChoice.selectedIndex - 2]));
+byId("task-next").addEventListener("click", () => selectTask(taskList[taskChoice.selectedIndex]));
+
+// All schedules and case counts come from the Python queue model. The two
+// sliders filter the fixed menu. Changing a budget never changes a schedule.
+const planChoice = byId("plan-choice");
+const planCase = byId("plan-case");
+const planTask = byId("plan-task");
+const budget = byId("budget");
+const target = byId("target");
+const maxCredits = model => Math.max(20, ...model.plans.map(p => p.cost));
+function preparePlans() {
+  const model = current.planner;
+  byId("plan-body").hidden = !model;
+  byId("share-plan").hidden = !model;
+  if (!model) {
+    byId("plan-context").textContent = "This example lacks the exact roadside targets needed to compare queues. Try Stressed demand.";
+    return;
+  }
+  const {plans, settings, offers, excluded} = model;
+  budget.max = maxCredits(model);
+  budget.value = settings.budget;
+  target.value = settings.target_percent;
+  byId("plan-context").textContent = current.name + " · " + offers.length +
+    (offers.length === 1 ? " infrastructure request" : " infrastructure requests") +
+    ", " + excluded + " other tasks excluded. This stress test divides arrival gaps by " +
+    settings.pace + ". Deadlines stay fixed. The queues start empty.";
+  byId("plan-scope").textContent = model.scope;
+  byId("plan-settings").textContent = "Each RSU processes " + settings.server_mcycles_s +
+    " million cycles/s in upload order, with " + settings.waiting_spaces +
+    " waiting spaces. Uploads run at " + settings.uplink_mbps + " Mbit/s and returns take " +
+    settings.return_ms + " ms. An upgrade adds the original speed for " + settings.block_cost +
+    " credits per RSU. For " + settings.local_cost + " credits, vehicles can process requests locally at " +
+    settings.vehicle_mcycles_s + " million cycles/s if their nominal local queue and workload fit the deadline.";
+  planChoice.replaceChildren(...plans.slice(1).map((p, i) => new Option(p.title, i + 1)));
+  planChoice.value = "2";
+  planCase.replaceChildren(...plans[0].cases.map((_, i) => new Option(i ? "Variation " + i : "Nominal", i)));
+  planTask.replaceChildren(...offers.map(o => new Option(
+    o.vehicle + " · " + number(o.arrival_s, 3) + " s · " + o.target, o.task)));
+  const saved = plans[2].cases[0].events.findIndex((e, i) =>
+    e.status === "On time" && plans[0].cases[0].events[i].status !== "On time");
+  planTask.selectedIndex = Math.max(0, saved);
+  drawPlan();
+}
+
+function drawPlan() {
+  if (!current.planner) return;
+  const {plans, offers} = current.planner;
+  const total = offers.length;
+  const within = p => p.cost <= Number(budget.value);
+  const meets = p => p.minimum * 100 >= Number(target.value) * total;
+  byId("budget-label").textContent = budget.value + " credits";
+  byId("target-label").textContent = target.value + "%";
+  budget.setAttribute("aria-valuetext", budget.value + " credits");
+  target.setAttribute("aria-valuetext", target.value + "%");
+  const shortlist = plans.filter(p => within(p) && meets(p));
+  const cost = Math.min(...shortlist.map(p => p.cost));
+  const best = byId("plan-best");
+  if (shortlist.length) {
+    best.replaceChildren(element("strong", "Lowest qualifying cost · " + cost + " credits"),
+      element("span", shortlist.filter(p => p.cost === cost).map(p => p.title).join(" · ")));
+    const first = plans.findIndex(p => p.cost === cost && meets(p));
+    if (first > 0 && (plans[planChoice.value].cost !== cost || !meets(plans[planChoice.value]))) {
+      const button = element("button", "Inspect lowest-cost plan");
+      button.type = "button";
+      button.addEventListener("click", () => {
+        pause();
+        planChoice.value = first;
+        drawPlan();
+        planChoice.focus();
+      });
+      best.append(button);
+    }
+  } else {
+    best.textContent = "No tested plan meets the target in every case within this budget.";
+  }
+  const fraction = n => n + " / " + total;
+  byId("plan-costs").replaceChildren();
+  for (const p of plans) {
+    row("plan-costs", p.title, p.cost, fraction(p.cases[0].on_time), fraction(p.minimum),
+      within(p) ? "Yes" : "No", meets(p) ? "Yes" : "No");
+  }
+  const selected = plans[planChoice.value];
+  const ref = plans[0].cases[planCase.value];
+  const trial = selected.cases[planCase.value];
+  function stat(title, value) {
+    const item = element("span", title);
+    item.append(element("strong", value));
+    return item;
+  }
+  byId("plan-results").replaceChildren(
+    stat("Reference on time", fraction(ref.on_time)), stat("Alternative on time", fraction(trial.on_time)),
+    stat("Plan cost", selected.cost + " credits"));
+  byId("plan-effect").textContent = [
+    within(selected) ? "Within budget" : "Over budget",
+    meets(selected) ? "Meets target in every case" : "Below target in at least one case",
+    "Newly on time " + trial.gained, "No longer on time " + trial.lost, "Rejected by alternative " + trial.rejected,
+  ].join(" · ");
+  const i = planTask.selectedIndex;
+  const job = offers[i];
+  const original = current.tasks.find(t => t.id === job.task);
+  byId("plan-origin").textContent = (job.task === taskChoice.value ?
+    "Task in timeline" : "Different task from timeline") + " · " + job.task +
+    " · " + number(job.size_bytes) + " bytes · " + number(job.cycles) + " nominal cycles" +
+    " · Original outcome “" + original.card.outcome + "”";
+  byId("plan-explanation").textContent = trial.events[i].explanation;
+  const deadline = job.deadline_ms * 1000;
+  const reference = ref.events[i];
+  const alternative = trial.events[i];
+  const elapsed = e => e.stages_us.reduce((s, t) => s + (t ?? 0), 0);
+  const scale = Math.max(deadline, elapsed(reference), elapsed(alternative));
+  const ms = us => us === null ? "—" : number(us / 1000, 3);
+  const bars = byId("plan-bars");
+  bars.replaceChildren();
+  byId("plan-times").replaceChildren();
+  for (const [name, event] of [["Reference", reference], ["Alternative", alternative]]) {
+    const stages = event.stages_us;
+    const path = event.path === "vehicle" ? "On vehicle" : job.target;
+    const complete = event.status !== "Rejected";
+    const time = complete ? ms(elapsed(event)) : "—";
+    const label = [name, path, event.status];
+    if (complete) label.push(time + " ms");
+    const track = element("div", undefined, "stage-track");
+    track.setAttribute("aria-hidden", "true");
+    for (const stage of stages) {
+      const part = element("i");
+      part.style.width = (stage ?? 0) * 100 / scale + "%";
+      track.append(part);
+    }
+    const line = element("b");
+    line.style.left = "calc(" + (deadline * 100 / scale) + "% - 1px)";
+    track.append(line);
+    bars.append(element("div", label.join(" · ")), track);
+    row("plan-times", name, ...stages.map(ms), time);
+  }
+  byId("plan-due").textContent = "The line marks the " + ms(deadline) +
+    " ms deadline. A rejected job stops at upload. A dash means the stage did not occur.";
+}
+
+function showPlanTask() {
+  taskFilter.value = "";
+  prepareTasks();
+  selectTask(current.tasks.find(t => t.id === planTask.value));
+}
+for (const control of [planChoice, planCase, budget, target]) {
+  control.addEventListener("input", () => { pause(); drawPlan(); });
+}
+planTask.addEventListener("change", showPlanTask);
+byId("plan-record").addEventListener("click", showPlanTask);
+byId("task-plan").addEventListener("click", pause);
+
 function render() {
   byId("view-error").hidden = true;
   current = variations[byId("scenario").selectedIndex];
   showMetrics();
   showInputs();
+  preparePlans();
   prepareReplay();
   showChart();
 }
@@ -384,7 +609,17 @@ function shareView(section) {
   const parts = [section, current.scenario_id, key];
   const description = [current.name, signal];
   const frame = current.frames[frameIndex()];
-  if (frame) {
+  if (section === "plan") {
+    if (!current.planner) return;
+    parts.push(planTask.value, planChoice.value, planCase.value, budget.value, target.value);
+    description.push(planTask.value, current.planner.plans[planChoice.value].title,
+      planCase.selectedOptions[0].text, budget.value + " credits", target.value + "% target");
+  } else if (section === "task") {
+    const task = current.tasks.find(t => t.id === taskChoice.value);
+    if (!task) return;
+    parts.push(task.id);
+    description.push(task.card.title);
+  } else if (frame) {
     const vehicle = byId("vehicle").value;
     parts.push(frame.time, vehicle);
     description.push(number(frame.time) + " s", vehicle);
@@ -399,6 +634,8 @@ function shareView(section) {
 byId("share-view").hidden = false;
 byId("share-view").addEventListener("click", () => shareView("compare"));
 byId("share-replay").addEventListener("click", () => shareView("replay"));
+byId("share-plan").addEventListener("click", () => shareView("plan"));
+byId("share-task").addEventListener("click", () => shareView("task"));
 byId("close-share").addEventListener("click", () => share.close());
 link.addEventListener("click", () => link.select());
 function enableCopy(button, source, status, message) {
@@ -428,6 +665,21 @@ function readView(fragment) {
   const run = variations.find(item => item.scenario_id === id);
   if (!run || !measures.has(key)) return null;
   const measure = measures.get(key);
+  if (section === "plan") {
+    const task = run.tasks.find(t => t.id === time);
+    const model = run.planner;
+    const [plan, workload, credits, goal] = parts.slice(4);
+    if (!model || !task || !model.offers.some(o => o.task === task.id) || parts.length !== 8 ||
+        !parts.slice(4).every(x => /^(0|[1-9]\d{0,2})$/.test(x)) ||
+        Number(plan) < 1 || !model.plans[plan]?.cases[workload] ||
+        Number(credits) > maxCredits(model) || Number(goal) < 1 || Number(goal) > 100) return null;
+    return {section, id, measure, task, plan, workload, credits, goal};
+  }
+  if (section === "task") {
+    const task = run.tasks.find(t => t.id === time);
+    return parts.length === 4 && task ? {section, id, measure, task} : null;
+  }
+  if (section !== "compare" && section !== "replay") return null;
   if (!run.frames.length) {
     return section === "compare" && parts.length === 3 ? {section, id, measure} : null;
   }
@@ -440,7 +692,7 @@ function restoreView() {
   if (share.open) share.close();
   byId("view-error").hidden = true;
   const fragment = location.hash.slice(1);
-  if (!/^(compare|replay)\//.test(fragment)) return;
+  if (!/^(compare|replay|task|plan)\//.test(fragment)) return;
   const view = fragment.length <= 160 && readView(fragment);
   if (!view) {
     byId("view-error").hidden = false;
@@ -450,6 +702,14 @@ function restoreView() {
   byId("scenario").value = view.id;
   signal = view.measure;
   render();
+  if (view.task) selectTask(view.task);
+  if (view.section === "plan") {
+    planChoice.value = view.plan;
+    planCase.value = view.workload;
+    budget.value = view.credits;
+    target.value = view.goal;
+    drawPlan();
+  }
   if (view.index !== undefined) {
     byId("vehicle").value = view.vehicle;
     setFrame(view.index);

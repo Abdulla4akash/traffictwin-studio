@@ -1,0 +1,43 @@
+.tt-history {
+  container-type:inline-size;
+  font-size:.93rem;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+  line-height:1.5;
+  --tt-border:color-mix(in srgb,currentColor 17%,transparent);
+  --tt-faint:color-mix(in srgb,currentColor 4%,transparent);
+}
+.tt-history > div {display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap;justify-content:space-between}
+.tt-history > div > span {font-weight:650;border-radius:1rem;background:var(--tt-faint);padding:.2rem .8rem;border:1px solid var(--tt-border)}
+.tt-history:is([data-outcome="Late"],[data-outcome="Incomplete"]) > div > span {
+  background:color-mix(in srgb,#e39b23 18%,transparent);
+  border:1px solid color-mix(in srgb,#e39b23 55%,transparent);
+}
+.tt-history > ol {list-style:none;margin:.65rem 0;padding:0}
+.tt-history > ol > li {
+  position:relative;display:grid;grid-template-columns:7.6rem minmax(7.6rem,1fr) minmax(0,3fr);
+  padding:.38rem 0 .38rem 1.75rem;gap:.12rem .65rem;
+  margin:0;border-radius:.38rem;--mark:#7790ac;
+}
+.tt-history li > * {min-width:0}
+.tt-history > ol > li::before {
+  position:absolute;content:"";left:.79rem;top:0;bottom:0;width:1px;background:var(--tt-border)
+}
+.tt-history > ol > li:first-child::before {top:1.05rem}
+.tt-history > ol > li:last-child::before {bottom:calc(100% - 1.05rem)}
+.tt-history > ol > li::after {
+  position:absolute;content:"";left:.52rem;top:.8rem;width:.57rem;height:.57rem;
+  border-radius:50%;background:var(--mark)
+}
+.tt-history > ol > .tt-arrival,.tt-history > ol > .tt-completion {background:var(--tt-faint);--mark:#139984}
+.tt-history > ol > .tt-deadline {--mark:#d48016}
+.tt-history > ol > .tt-deadline::after {border-radius:1px;transform:rotate(45deg)}
+.tt-history > ol > .tt-queue {--mark:#8a7dc5}
+.tt-history > p {font-size:.88rem;line-height:1.48;color:inherit;margin:.5rem 0 0}
+@container (width < 39rem) {
+  .tt-history > ol > li {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .tt-history > ol > li > :last-child {grid-column:1/-1}
+}
+@container (width < 21rem) {
+  .tt-history > ol > li {grid-template-columns:minmax(0,1fr)}
+}

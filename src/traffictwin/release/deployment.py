@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,6 +22,9 @@ from traffictwin.metrics.comparison import ComparisonStatus, compare_metric_coll
 from traffictwin.metrics.engine import compute_metrics_for_bundle
 from traffictwin.metrics.results import MetricCollection, MetricStatus
 from traffictwin.release.metadata import current_release_metadata
+from traffictwin.release.queue_preview import queue_preview
+from traffictwin.rendering.task_timeline import STYLES as TIMELINE_STYLES
+from traffictwin.rendering.task_timeline import trace_card
 from traffictwin.reporting.builder import (
     build_comparison_report,
     build_diagnostics_report,
@@ -31,6 +35,7 @@ from traffictwin.reporting.html import report_to_html
 from traffictwin.rules.engine import evaluate_rules
 from traffictwin.synthetic.bundles import DETERMINISTIC_CREATED_AT, write_synthetic_bundle
 from traffictwin.synthetic.scenarios import preset_config
+from traffictwin.task_timeline import TaskTimeline
 from traffictwin.ui.state import active_incident_labels, replay_window_counts
 
 Clock = Callable[[], datetime]
@@ -236,11 +241,22 @@ def _scenario_payload(
                 "reasons": [reason.value for reason in metric.reason_codes],
             }
         )
+    history = TaskTimeline(bundle)
     payload: dict[str, object] = {
         "scenario_id": scenario_id,
         "name": EXAMPLE_TITLES.get(scenario_id, "Baseline"),
         "traces": {key: trace_samples(bundle.canonical, key) for key in SIGNALS},
         "frames": _vehicle_frames(bundle.canonical),
+        "planner": None if scenario_id == "partial_evidence" else queue_preview(history),
+        "tasks": [
+            {
+                "id": task.task_id,
+                "vehicle": task.vehicle_id,
+                "time": task.arrival_time_s,
+                "card": asdict(trace_card(history.trace(index))),
+            }
+            for index, task in enumerate(history.tasks)
+        ],
         "run_id": bundle.manifest.run.run_id,
         "algorithm": bundle.manifest.run.algorithm,
         "random_seed": bundle.manifest.run.random_seed,
@@ -298,7 +314,8 @@ def _site_document(scenarios: list[dict[str, object]]) -> str:
     template = Path(__file__).with_name("demo.html").read_text(encoding="utf-8")
     return (
         template.replace(
-            "__TRAFFICTWIN_STYLES__", Path(__file__).with_name("demo.css").read_text("utf-8")
+            "__TRAFFICTWIN_STYLES__",
+            Path(__file__).with_name("demo.css").read_text("utf-8") + "\n" + TIMELINE_STYLES,
         )
         .replace("__TRAFFICTWIN_SCRIPT__", Path(__file__).with_name("demo.js").read_text("utf-8"))
         .replace("__TRAFFICTWIN_DATA__", payload)
