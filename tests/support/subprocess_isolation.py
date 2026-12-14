@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import os
 import select
+import sys
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -94,20 +95,31 @@ def posix_spawn_run(
     try:
         if cwd_str is not None:
             os.chdir(cwd_str)
-        # posix_spawn expects argv[0] as path, and argv list including program.
-        # Use posix_spawnp to search PATH if needed, but we have absolute path via sys.executable.
-        # Use posix_spawn with setsid=True to isolate.
-        pid = os.posix_spawn(
-            cmd[0],
-            cmd,
-            env_dict if env_dict is not None else os.environ,
-            file_actions=file_actions,
-            setsid=True,
-        )
+        child_env = env_dict if env_dict is not None else os.environ
+        try:
+            pid = os.posix_spawn(cmd[0], cmd, child_env, file_actions=file_actions, setsid=True)
+        except NotImplementedError as exc:
+            if "setsid" not in str(exc):
+                raise
+            # Some portable CPython builds support posix_spawn but lack its
+            # setsid flag. Start a clean interpreter without site hooks and
+            # create the session there, before replacing it with the probe.
+            # The parent never forks and the child keeps its PID and pipes.
+            bootstrap = "import os, sys\nos.setsid()\nos.execv(sys.argv[1], sys.argv[1:])"
+            pid = os.posix_spawn(
+                sys.executable,
+                [sys.executable, "-I", "-S", "-c", bootstrap, *cmd],
+                child_env,
+                file_actions=file_actions,
+            )
     finally:
         if orig_cwd is not None:
             with contextlib.suppress(OSError):
                 os.chdir(orig_cwd)
+        if pid is None:
+            for fd in (r_out, r_err):
+                with contextlib.suppress(OSError):
+                    os.close(fd)
         # Close child-side fds in parent.
         with contextlib.suppress(OSError):
             os.close(devnull_fd)
@@ -144,8 +156,9 @@ def posix_spawn_run(
     while open_fds or returncode is None:
         # Check timeout.
         if timeout is not None and (time.monotonic() - start) > timeout:
-            with contextlib.suppress(OSError):
-                os.kill(pid, 9)
+            if returncode is None:
+                with contextlib.suppress(OSError):
+                    os.kill(pid, 9)
             # Drain what we have.
             for fd in list(open_fds):
                 try:
@@ -160,6 +173,8 @@ def posix_spawn_run(
                     os.close(fd)
                 open_fds.discard(fd)
             # Reap child.
+            if returncode is not None:
+                break
             try:
                 _, status = os.waitpid(pid, 0)
                 if os.WIFEXITED(status):
@@ -172,19 +187,15 @@ def posix_spawn_run(
                 returncode = -1
             break
 
-        # Check if child exited (non-blocking).
-        try:
-            pid_result, status = os.waitpid(pid, os.WNOHANG)
-            if pid_result == pid:
-                if os.WIFEXITED(status):
-                    returncode = os.WEXITSTATUS(status)
-                elif os.WIFSIGNALED(status):
-                    returncode = -os.WTERMSIG(status)
-                else:
-                    returncode = -1
-                # Child exited, but still need to drain pipes.
-        except ChildProcessError:
-            returncode = -1
+        # A child can exit before the last buffered bytes have been read.
+        # Reaping it again would overwrite a valid exit status with -1.
+        if returncode is None:
+            try:
+                pid_result, status = os.waitpid(pid, os.WNOHANG)
+                if pid_result == pid:
+                    returncode = os.waitstatus_to_exitcode(status)
+            except ChildProcessError:
+                returncode = -1
 
         # Use select to wait for data with short timeout.
         if open_fds:

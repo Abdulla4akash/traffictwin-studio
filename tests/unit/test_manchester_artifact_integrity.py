@@ -87,13 +87,18 @@ def test_missing_artifact_is_refused(tmp_path: Path) -> None:
 
 
 def test_durable_build_location_is_accepted() -> None:
-    refuse_ephemeral_dependency(Path.cwd() / "data" / "network-build" / "gm.net.xml")
+    # This is a path-policy check. The checkout itself can run under /tmp.
+    # No file is created, and the actual refusal rule is exercised below.
+    refuse_ephemeral_dependency(Path("/srv/traffictwin/data/network-build/gm.net.xml"))
 
 
 def test_ephemeral_build_locations_are_refused() -> None:
-    """pytest's own tmp_path is ephemeral too, which is exactly the point."""
+    """Refuse ephemeral roots regardless of the checkout path."""
 
     ephemeral = (
+        "/tmp/traffictwin/data/network-build/gm.net.xml",  # noqa: S108 - refusal fixture
+        "/var/folders/job/network.net.xml",
+        "/srv/traffictwin/scratchpad/network.net.xml",
         "/tmp/gmfinal/network.net.xml",  # noqa: S108 - refusal fixture, never written
         "/private/tmp/session/scratchpad/net",  # noqa: S108 - refusal fixture
     )
