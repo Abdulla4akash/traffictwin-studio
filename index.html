@@ -19,8 +19,9 @@
 * {box-sizing:border-box}
 [hidden] {display:none!important}
 :focus-visible {outline:3px solid #d99323;outline-offset:4px}
-body {margin:0;background:var(--bg);color:var(--ink);font:15px/1.48 system-ui,sans-serif}
-.wrap {width:min(1144px,92vw);margin:auto}
+/* Let the layout respond to the reader's text size as well as the window width. */
+body {margin:0;background:var(--bg);color:var(--ink);font:.9375rem/1.48 system-ui,sans-serif;container-type:inline-size}
+.wrap {width:min(71.5rem,92vw);margin:auto}
 .sr,.skip:not(:focus) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .skip:focus {display:block;padding:.75rem}
 header {background:#102035;color:white}
@@ -28,7 +29,7 @@ header {background:#102035;color:white}
 .bar {min-height:4.65rem;gap:1.25rem}
 .wordmark {gap:.67rem;font-size:1.3rem;font-weight:750;letter-spacing:-.04em}
 .scope {font-size:.84rem;color:#a9f1e2;border-left:1px solid #486079;padding-left:1.25rem}
-nav {gap:1.5rem;margin-left:auto}
+nav {flex-wrap:wrap;gap:1.5rem;margin-left:auto}
 a {color:var(--accent);font-weight:600;text-underline-offset:.25em}
 nav a {color:#f2f6fa;text-decoration:none;font-size:.91rem}
 a:hover {text-decoration:underline}
@@ -40,10 +41,10 @@ h2 {font-size:1.2rem}
 h3 {font-size:.88rem;color:var(--soft);font-weight:580}
 p,.caption {color:var(--soft)}
 h1+p,h2+p {margin-top:.5rem}
-.select {display:grid;gap:.35rem;font-size:.84rem;font-weight:600;color:var(--soft)}
+.select {display:grid;grid-template-columns:minmax(0,1fr);flex-shrink:0;gap:.35rem;font-size:.84rem;font-weight:600;color:var(--soft)}
 select {
   font:600 .95rem system-ui,sans-serif;min-height:2.8rem;border:1px solid var(--line);
-  border-radius:.65rem;background:var(--panel);color:var(--ink);padding:0 1rem;width:18rem;
+  border-radius:.65rem;background:var(--panel);color:var(--ink);padding:0 1rem;width:18rem;min-width:0;
 }
 select,summary,button,input {cursor:pointer}
 #metrics,.panels {display:grid;gap:1rem;margin-bottom:1rem}
@@ -105,12 +106,12 @@ thead {background:var(--bg)}
 .links a:hover {background:var(--tint);border-color:var(--accent)}
 footer.wrap {margin:1.75rem auto 2.5rem;gap:1.5rem;justify-content:space-between}
 footer a {flex-shrink:0}
-@media(max-width:990px) {
+@container (max-width:61.875rem) {
   .panels {grid-template-columns:1fr}
   .stat {padding:1rem}
   dl {display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem}
 }
-@media(max-width:760px) {
+@container (max-width:47.5rem) {
   #metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
   .hero,footer.wrap {flex-direction:column;align-items:stretch;gap:1rem}
   .hero {padding:1.4rem 0}
@@ -118,11 +119,11 @@ footer a {flex-shrink:0}
   .scope {order:2;flex-basis:100%;padding:0;border:0}
   .bar {flex-wrap:wrap;padding:.9rem 0;gap:.5rem}
   .panel {padding:1.1rem}
-  .trace {grid-template-columns:1fr}
+  .trace {grid-template-columns:minmax(0,1fr)}
   #signals {justify-self:stretch}
   button {flex:1;padding:.55rem .25rem}
 }
-@media(max-width:530px) {
+@container (max-width:33.125rem) {
   #metrics {gap:.6rem}
   .stat {padding:.85rem .7rem}
   h3,.stat p,.stat span {font-size:.78rem}
@@ -133,7 +134,7 @@ footer a {flex-shrink:0}
   dl {grid-template-columns:1fr;gap:0}
   .legend {gap:.55rem}
   .links a {width:100%}
-  output {display:grid;gap:.2rem}
+  output {display:grid;grid-template-columns:minmax(0,1fr);gap:.2rem}
   nav {gap:1rem}
 }
 @media print {
@@ -172,21 +173,38 @@ footer a {flex-shrink:0}
 .window :is(th,td) {min-width:0;padding:.75rem .45rem;font-size:.85rem}
 .window td {font-weight:650;font-size:1.03rem}
 .window tr:last-child td {color:var(--accent)}
-@media(max-width:990px) {
-  .replay-body {grid-template-columns:1fr}
+@container (max-width:61.875rem) {
+  .replay-body {grid-template-columns:minmax(0,1fr)}
   .controls label {margin-left:0}
   .controls select {flex:1}
 }
-@media(max-width:530px) {
+@container (max-width:33.125rem) {
   .controls {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}
   .controls #play {min-width:0}
   .controls label {line-height:1.25}
   #incident {grid-column:1/-1}
-  .controls select {grid-column:span 2}
+  .controls select {grid-column:span 2;width:100%}
   .transport a {margin-left:0}
   .window :is(th,td) {font-size:.8rem;padding:.65rem .25rem}
   .window {min-width:0}
   .window th {overflow-wrap:anywhere}
+}
+/* Stack the event counts when a three-column table would split words. */
+@container (max-width:19rem) {
+  #scenario {appearance:base-select;white-space:normal;padding:.5rem;overflow-wrap:anywhere}
+  #metrics,.controls {grid-template-columns:1fr}
+  .controls select {grid-column:auto}
+  .bar nav {justify-content:space-between;width:100%;gap:.5rem}
+  .panel {padding:.75rem;overflow-wrap:anywhere}
+  #signals {flex-direction:column;align-items:stretch}
+  .controls button {white-space:normal}
+  .window thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .window :is(table,tbody,tbody tr,tbody th) {display:block}
+  .window tbody th {font-weight:650;background:var(--bg)}
+  .window td {display:flex;justify-content:space-between;gap:.5rem}
+  .window td::before {font-size:.8rem;font-weight:500;color:var(--soft)}
+  .window td:nth-child(2)::before {content:"Arrivals" / ""}
+  .window td:nth-child(3)::before {content:"Completions" / ""}
 }
 @media print {
   .transport a,.controls,.track input,.track span {display:none}

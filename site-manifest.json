@@ -18,7 +18,7 @@
   "artifacts": [
     {
       "path": "index.html",
-      "sha256": "f7026c9cecf4c9886109b19bf8701897cce3f54fdd3ecf3113bc4950316f5a39"
+      "sha256": "5255c1826a758bf5159d85a7231dd4019e90825320f2b9ec58933d1e0d27d2d6"
     },
     {
       "path": "baseline-report.html",
