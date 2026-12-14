@@ -24,7 +24,7 @@ The starter uses local files and needs no credentials. Follow the [operator guid
 
 Changing a preview alone leaves your working pair intact. The sidebar keeps common tools in view. Type part of a name in **Find a tool**, or open **All tools** and filter by category. On a narrow screen, open the sidebar first.
 
-The [first comparison walkthrough](demo_quickstart.md#read-the-first-result) explains the completion counts and the limits of this example. For an install-free tour, [download the offline explorer](../examples/TrafficTwin-demo.zip?raw=true), extract it and open `index.html`.
+The [first comparison walkthrough](demo_quickstart.md#read-the-first-result) explains the completion counts and the limits of this example. For an install-free tour, [download the offline explorer](../examples/TrafficTwin-demo.zip?raw=true), extract it and open `TrafficTwin-demo/index.html`.
 
 ## Reopen saved work
 

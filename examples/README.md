@@ -15,7 +15,7 @@ Start with a question. Each exercise is self-contained. All examples use synthet
 
 ## Explore in a browser
 
-[Open the demo](https://abdulla4akash.github.io/traffictwin-studio/) or extract [TrafficTwin-demo.zip](TrafficTwin-demo.zip?raw=true) and open `index.html`. Select **Infrastructure bottleneck** and switch the trace to **Queue**. At 210 seconds, the sample at `rsu-1` shows 19 waiting tasks, against three in the baseline. The peak for the whole run is 25. Switch to **Partial evidence** to see how missing samples are handled.
+[Open the demo](https://abdulla4akash.github.io/traffictwin-studio/) or extract [TrafficTwin-demo.zip](TrafficTwin-demo.zip?raw=true) and open `TrafficTwin-demo/index.html`. Select **Infrastructure bottleneck** and switch the trace to **Queue**. At 210 seconds, the sample at `rsu-1` shows 19 waiting tasks, against three in the baseline. The peak for the whole run is 25. Switch to **Partial evidence** to see how missing samples are handled.
 
 [![TrafficTwin offline explorer showing stressed demand, metric changes and an interactive roadside load chart](../docs/images/offline-demo.png)](https://abdulla4akash.github.io/traffictwin-studio/)
 

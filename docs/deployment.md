@@ -18,7 +18,7 @@ Both buttons create a link to the public synthetic demo, even when used offline 
 
 ## Offline explorer
 
-[Download the demo ZIP](../examples/TrafficTwin-demo.zip?raw=true), extract the folder and open `index.html`. Keep the reports beside the page. No server, account or network connection is required.
+[Download the demo ZIP](../examples/TrafficTwin-demo.zip?raw=true), extract the folder and open `TrafficTwin-demo/index.html`. Keep the reports beside the page. No server, account or network connection is required.
 
 ![The offline explorer with a stressed-demand comparison, sampled chart, time control and readings for both runs.](images/offline-demo.png)
 

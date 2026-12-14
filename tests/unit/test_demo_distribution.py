@@ -50,19 +50,30 @@ def test_shared_demo_links_identify_real_samples_in_the_download() -> None:
     root = Path(__file__).parents[2]
     owner, repo = urlsplit(REPOSITORY_URL).path.strip("/").split("/")
     public = f"https://{owner.lower()}.github.io/{repo}/"
+    entry = "TrafficTwin-demo/index.html"
     with ZipFile(root / "examples/TrafficTwin-demo.zip") as archive:
-        html = archive.read("TrafficTwin-demo/index.html").decode()
+        html = archive.read(entry).decode()
     assert f'const demoAddress = "{public}"' in html
     assert "location.href" not in html and "location.search" not in html
     payload = json.loads(html.split('id="payload">', 1)[1].split("</script>", 1)[0])
     variants = {run["scenario_id"]: run for run in payload["scenarios"][1:]}
-    docs = ("README.md", "examples/README.md", "docs/deployment.md")
+    docs = (
+        "README.md",
+        "deploy/README.md",
+        "examples/README.md",
+        "docs/demo_quickstart.md",
+        "docs/demo_script.md",
+        "docs/deployment.md",
+        "docs/full_product_guide.md",
+        "docs/user_guide.md",
+    )
+    guides = {path: (root / path).read_text(encoding="utf-8") for path in docs}
+    for path, guide in guides.items():
+        assert f"`{entry}`" in guide, path
     views = {
         fragment
-        for path in docs
-        for fragment in re.findall(
-            re.escape(public) + r"#([^)]+)", (root / path).read_text(encoding="utf-8")
-        )
+        for guide in guides.values()
+        for fragment in re.findall(re.escape(public) + r"#([^)]+)", guide)
     }
     assert "replay/stressed_demand/load/150/veh-002" in views
     assert "compare/infrastructure_bottleneck/queue/210/veh-001" in views

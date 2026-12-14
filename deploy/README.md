@@ -1,6 +1,6 @@
 # TrafficTwin Deployment Targets
 
-For an install-free preview, [try TrafficTwin on GitHub Pages](https://abdulla4akash.github.io/traffictwin-studio/) or [download the offline explorer](../examples/TrafficTwin-demo.zip?raw=true), extract it and open `index.html`. The [deployment guide](../docs/deployment.md) explains how to prepare and check the files.
+For an install-free preview, [try TrafficTwin on GitHub Pages](https://abdulla4akash.github.io/traffictwin-studio/) or [download the offline explorer](../examples/TrafficTwin-demo.zip?raw=true), extract it and open `TrafficTwin-demo/index.html`. The [deployment guide](../docs/deployment.md) explains how to prepare and check the files.
 
 ## Netlify Static Demonstration
 

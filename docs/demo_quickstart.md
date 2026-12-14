@@ -4,7 +4,7 @@ Start with a synthetic example. You can inspect the numbers, change the scenario
 
 ## Try it without installing anything
 
-[Open the live demo](https://abdulla4akash.github.io/traffictwin-studio/) or [download the offline demo](../examples/TrafficTwin-demo.zip?raw=true), extract it and open `index.html`. Pick a variation and move the time slider. For **Stressed demand**, try **Replay → Jump to incident** and step forward to compare task events at 150 s. The baseline and five variations include precomputed metrics, input changes and diagnostic rule status. Keep the HTML files together so the report links work. The interactive charts use local JavaScript. You can read the five reports with scripts disabled.
+[Open the live demo](https://abdulla4akash.github.io/traffictwin-studio/) or [download the offline demo](../examples/TrafficTwin-demo.zip?raw=true), extract it and open `TrafficTwin-demo/index.html`. Pick a variation and move the time slider. For **Stressed demand**, choose **Replay → Jump to incident → Next** to compare task events at 150 s. The baseline and five variations include precomputed metrics, input changes and diagnostic rule status. Keep the HTML files together so the report links work. The interactive charts use local JavaScript. You can read the five reports with scripts disabled.
 
 For a new scenario or your own files, install the app below.
 

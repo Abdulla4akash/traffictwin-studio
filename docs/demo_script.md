@@ -4,7 +4,7 @@ This supervisor-ready demonstration uses repository synthetic fixtures only. It 
 
 ## Short demonstration
 
-Run `uv run --locked traffictwin start` from a checkout or follow the [installation guide](demo_quickstart.md). If you only need to discuss results, extract the [offline ZIP](../examples/TrafficTwin-demo.zip?raw=true) and open `index.html` instead.
+Run `uv run --locked traffictwin start` from a checkout or follow the [installation guide](demo_quickstart.md). If you only need to discuss results, extract the [offline ZIP](../examples/TrafficTwin-demo.zip?raw=true) and open `TrafficTwin-demo/index.html` instead.
 
 1. Leave **Stressed demand** selected and switch to **Queue**. At 210 seconds, three tasks are waiting at the first roadside unit in the baseline and four in the variation.
 2. Read out the completion counts for the full runs, 31 of 33 and 12 of 54. Compare the denominators as well as the rates.

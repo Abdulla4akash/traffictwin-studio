@@ -1,8 +1,12 @@
-# TrafficTwin Complete Product And Usage Guide
+# TrafficTwin Studio complete product guide
 
-This is the single starting point for using TrafficTwin as a software demonstration, research
-instrument, historical-results analyser, or dissertation evidence generator. It consolidates the
-normal workflow and links to the detailed contracts where exact schemas or command options matter.
+[Try TrafficTwin](https://abdulla4akash.github.io/traffictwin-studio/) · [Install the app](#installation) · [First comparison](demo_quickstart.md) · [Examples](../examples/README.md) · [User guide](user_guide.md) · [Command index](reference/generated/command_index.md)
+
+Use this guide to select a workflow, check its input requirements and interpret its outputs.
+Start with **Stressed demand** to compare two runs. To inspect an existing simulation, jump to
+[SUMO output import](#option-h-inspect-and-import-existing-sumo-outputs). To design an example of
+your own, try [Scenario Builder](../examples/README.md#create-your-own-run) or
+[What-If Studio](user_guide.md#what-if-studio).
 
 TrafficTwin is an **import-first replay-and-scenario research prototype** for urban traffic and
 vehicular edge-computing analysis. It validates historical run artifacts, converts supported input
@@ -10,14 +14,13 @@ to canonical records, calculates deterministic metrics, compares scenarios, eval
 evidence-linked diagnostic hypotheses, and traces outputs back to their source rows. It also
 provides deterministic synthetic scenarios when external data or simulators are unavailable.
 
-TrafficTwin exposes one exact Randy/VEC evaluator through conditional request-preflight-gated
-foreground execution. The v0.7 release line also provides explicit, bounded,
-private BODS bus-position and National Highways operational refreshes for Manchester Operations.
-When explicitly configured, process-local workers run while Streamlit is active, with manual
-fallbacks and source-time stale classification. These are bounded snapshot workflows, not
-continuous city traffic monitoring. The
-product does not provide a general Randy/SUMO launcher, background job service, or any claim that
-synthetic outputs are real-world predictions. Unsupported functions remain visibly unavailable.
+The optional [controlled SUMO example](integration/sumo_controlled_execution.md) and
+[Randy/VEC evaluator](integration/vec_interface.md) each check a specific request before
+running in the foreground. Neither accepts arbitrary simulation commands.
+[Manchester Operations](v07_usage.md) can refresh private BODS bus positions and National
+Highways operational snapshots. Configured workers run while Streamlit is active. The app
+supports manual refresh and assesses freshness using the source time. These sources have
+limited coverage. Synthetic examples cannot predict real traffic.
 
 ## Contents
 
@@ -118,14 +121,14 @@ not be used to make safety-critical or public-infrastructure decisions.
 | Structured report diffing | Implemented | Typed metric/rule/comparison snapshots only; rendering and annotations excluded; descriptive and non-causal |
 | One-page executive summary | Implemented | Deterministic bounded index into one typed report; all warnings/limitations retained; PDF overflow refused |
 | Read-only TOS Results Workbench | Implemented, partial | Imported historical simulation results with source-specific semantics |
-| SUMO 1.27 tripinfo/summary import | Implemented, bounded | Synthetic/public or declared completed outputs; FCD and launch unavailable |
+| SUMO 1.27.x tripinfo/summary import | Implemented, bounded | Reads completed files without starting SUMO. Floating car data (FCD) is outside this mapping. |
 | Read-only environment doctor | Implemented | Runtime/dependency versions, optional integrations, capability blockers, workspace/registry/cache integrity, and advisory permissions; no repair or launcher path |
 | RO-Crate research object | Implemented for accepted ordinary generic bundles | Permission-aware deterministic attached archive with CFF citation, checksums, typed evidence, and offline verification; SUMO/TOS unsupported in v1 |
 | General external-source contract | Implemented for reviewed SUMO/TOS references | Exact fail-closed discovery and deterministic inspection expose different semantics, provenance, conversion, and blockers without false equivalence or dynamic adapter code |
 | VEC snapshot/preprocess/evaluate workbench | Implemented, conditional | Exact pinned sources and typed requests only; foreground execution requires accepted request-specific preflight |
 | Public synthetic static site | Implemented | Precomputed synthetic values only |
 | Full Randy/VEC canonical conversion | Partial | Occupancy/task/trip source joins and admitted metrics exist, but unsupported canonical completion/energy/infrastructure/fairness fields stay unavailable |
-| Direct Randy/VEC or SUMO launch | Adapter-specific | Exact VEC foreground evaluation is conditional; generic/SUMO launch remains unsupported |
+| Controlled execution | Adapter-specific | The exact VEC evaluator and one synthetic SUMO preset each require their own successful preflight. |
 | Near-live or true-live traffic | Unsupported | Imported file recency is not live operation |
 | Real participant evaluation | Not performed | Requires ethics and supervisory approval first |
 | LLM diagnosis or recommendations | Not implemented | The available prose renderer only restates computed findings |
@@ -174,12 +177,33 @@ Important design rules:
 
 ### Requirements
 
-- Python 3.11 or newer;
-- Git for source management;
-- a modern browser for Streamlit;
-- optional Docker for the container deployment;
-- optional NumPy/TOS dependencies for Randy's external package;
-- optional Chromium for the automated browser regression audit.
+The public and offline demos need only a browser. The local app requires Python 3.11 or newer.
+The project tests Python 3.11 and 3.12. The first installation needs internet access.
+
+### Launch the local app
+
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git installed, run this
+command in a writable folder where you want to keep your workspace.
+
+```bash
+uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start
+```
+
+From a source checkout, use the locked dependencies in the folder containing `pyproject.toml`.
+
+```bash
+uv run --locked --python 3.12 traffictwin start
+```
+
+Either command prepares eight scenarios, three comparisons and four reports in
+`.traffictwin-demo/`. Open [127.0.0.1:8501](http://127.0.0.1:8501) if the browser does not open.
+Leave the terminal open while you work. Press **Ctrl+C** to stop the server. Run the same
+command from the same folder to reopen your work. See [installation options](demo_quickstart.md#install-and-launch)
+for pip and Windows PowerShell.
+
+Commands beginning with `traffictwin` below assume an activated Python environment.
+In a source checkout with uv, prefix those commands with `uv run --locked`.
+Examples that refer to `.demo/` use the [full demonstration](standalone_demo.md#choose-the-size).
 
 ### Editable development installation
 
@@ -218,21 +242,30 @@ python -m playwright install chromium
 
 ```bash
 docker build -t traffictwin:0.7.0 .
-docker run --rm -p 8501:8501 traffictwin:0.7.0
+docker run --rm -p 127.0.0.1:8501:8501 traffictwin:0.7.0
 ```
 
-Open `http://localhost:8501`. The container contains a synthetic workspace only.
+Open [127.0.0.1:8501](http://127.0.0.1:8501). The container includes a synthetic starter
+workspace. Download your reports before stopping this disposable container.
 
 ## Fastest Ways To Start
 
 ### Option A: use the public synthetic demonstration
 
-Open <https://traffictwin-research-demo.netlify.app>.
+Open the [live demo](https://abdulla4akash.github.io/traffictwin-studio/) or extract the
+[offline ZIP](../examples/TrafficTwin-demo.zip?raw=true) and open `TrafficTwin-demo/index.html`.
+Keep the folder together so the five report links work.
 
-Use this when you need a quick shareable overview. It contains precomputed synthetic scenarios. It
-is not the full Streamlit application and cannot import bundles or run new analyses.
+[Replay the incident at 150 seconds](https://abdulla4akash.github.io/traffictwin-studio/#replay/stressed_demand/load/150/veh-002)
+and follow `veh-002`. Compare task arrivals and completions over the last minute.
+**Share replay** copies the public view when you choose **Copy link**.
+The browser demo uses six precomputed synthetic scenarios. Use the local app to import files
+or generate new runs.
 
 ### Option B: launch the complete standalone product
+
+For a first visit, follow the [starter walkthrough](demo_quickstart.md#read-the-first-result).
+For multi-policy examples, initialise the 62-scenario demonstration in a separate directory.
 
 ```bash
 traffictwin demo initialise .demo
@@ -240,9 +273,9 @@ traffictwin demo status .demo
 traffictwin demo launch .demo
 ```
 
-The workspace contains validated synthetic bundles, a SQLite registry, reports, and exports. Open
-**Guided Demo**, choose **Standalone synthetic**, and select **Start guided workflow**. TrafficTwin
-then opens each real task page and keeps the current instruction and evidence boundary visible.
+The workspace contains validated synthetic bundles, a SQLite registry, reports and exports.
+Open **Guided Demo** and choose **Start Synthetic Demo** for a short tour. For the manual
+workflow, choose **Standalone synthetic** and select **Start guided workflow**.
 
 ### Option C: analyse one existing bundle from the CLI
 
@@ -310,21 +343,26 @@ identity mappings, private paths, or third-party SUMO assets. See the
 
 ### Option H: inspect and import existing SUMO outputs
 
+Choose **Import SUMO** to inspect the [supplied example](../examples/README.md#inspect-completed-sumo-output)
+without installing SUMO. To use the same files from a source checkout, run the commands below.
+The first three inspect the data contract and results. The final command writes to the
+full demonstration's registry. Omit it for a read-only preview.
+
 ```bash
 traffictwin integration sumo contract
-traffictwin integration sumo validate tests/fixtures/sumo/square_public
-traffictwin integration sumo metrics tests/fixtures/sumo/square_public
-traffictwin integration sumo import tests/fixtures/sumo/square_public \
+traffictwin integration sumo validate src/traffictwin/resources/examples/sumo
+traffictwin integration sumo metrics src/traffictwin/resources/examples/sumo
+traffictwin integration sumo import src/traffictwin/resources/examples/sumo \
   --registry .demo/registry.sqlite
 ```
 
-This accepts checksummed SUMO 1.27 tripinfo/summary results only. It does not install or launch
-SUMO, and summary occupancy is not relabelled as canonical traffic count.
+The [import contract](integration/sumo_output_adapter.md) accepts checksummed SUMO 1.27.x
+tripinfo and summary results. The running vehicle count measures network occupancy.
+Use a separate traffic counter to measure flow. The optional
+[controlled example](integration/sumo_controlled_execution.md) runs a single synthetic preset
+and requires a supported local SUMO executable and explicit confirmation.
 
-This is read-only historical-result inspection. Do not describe it as direct execution, a standard
-TrafficTwin bundle, or live data.
-
-### Option G: infer and confirm external CSV mappings
+### Option I: infer and confirm external CSV mappings
 
 ```bash
 traffictwin manifest infer raw-csv-directory \
@@ -533,11 +571,11 @@ and trip-duration statistics. Availability depends on source evidence.
 
 **Use when:** explaining what happened over simulation or recorded time.
 
-Open **Replay**, choose a validated **Replay dataset**, and use play, pause, resume, restart, step,
-scrubber, speed, timestamp jump, and evidence filters. Each dataset option states its distinct
-vehicle count and incident-record count. The standalone demo initially chooses **Stressed Demand**
-so both the Vehicle and Incident filters are immediately usable; **Baseline** remains available as
-the incident-free reference.
+On **Home**, choose **Stressed demand → Replay variation**. Check the **Replay dataset**.
+With **Vehicle samples** selected, enter `150` in **Timestamp jump (s)**. Use **Step Back** and
+**Step Forward** to inspect nearby samples. Open **Replay filters** to follow a vehicle.
+Choose **Baseline** to inspect the incident-free reference. The [replay guide](user_guide.md#replay)
+explains the time controls, window counts and gaps.
 
 If vehicle x/y values exist, TrafficTwin draws a source-coordinate corridor plane. The axes are
 non-geographic. If coordinates do not exist, the map remains unavailable rather than being
@@ -839,13 +877,13 @@ screenshot checklist. Keep it private until permission to share Randy-derived va
 ### UC18: Stage a public-safe synthetic dashboard
 
 ```bash
-traffictwin demo initialise .netlify-demo
-traffictwin release stage-demo-site .netlify-demo --output public
+traffictwin start --prepare-only
+traffictwin release stage-demo-site .traffictwin-demo --output public
 ```
 
-Open `public/index.html` or deploy the directory with the included Netlify configuration. The
-staged site contains precomputed synthetic output, not SQLite, raw bundles, TOS data, or Python
-execution.
+Open `public/index.html`. Staging prepares a local copy of the synthetic explorer. See
+[sharing and deployment](deployment.md) for offline distribution, file checks and GitHub Pages.
+Keep registries, raw bundles, private reports and source data out of public deployments.
 
 ### UC19: Analyse a labelled synthetic mock evaluation dataset
 
@@ -1185,18 +1223,15 @@ unavailable or unknown. Do not rank conversion labels or infer cross-source comp
 
 ## Streamlit UI Reference
 
-Launch directly:
-
-```bash
-streamlit run src/traffictwin/ui/app.py
-```
-
-For a configured standalone workspace, prefer `traffictwin demo launch .demo`.
+Use `traffictwin start` for the starter or `traffictwin demo launch .demo` for the full
+demonstration. **Find a tool** searches the sidebar. Choose **All tools** to browse by category.
+The table summarises common tasks. The [user guide](user_guide.md#home-and-navigation) explains
+the controls and [how to reopen saved work](user_guide.md#reopen-saved-work).
 
 | Page | Primary purpose | Does not do |
 |---|---|---|
-| Home | Status, registry counts, capabilities, limitations, entry actions | Calculate results or launch simulators |
-| Guided Demo | Persistently route users through real synthetic and imported-TOS task pages, auto-advancing on supported successful actions | Create a second analysis pipeline, make scientific choices, or treat skips as completion |
+| Home | Preview a pair, inspect traces, open a comparison, replay a variation or reopen saved work | Change the active pair on preview alone |
+| Guided Demo | Take a short tour or work through the synthetic or imported-TOS tasks | Make scientific choices or treat skips as completion |
 | Experiment Manager | Browse seeds, experiments, runs, metrics, evidence, reports, tracking | Modify result data or execute runs |
 | Reports | Search/download/regenerate reports, export fingerprinted LaTeX/static figures, manage typed append-only analyst history, compare saved structured report JSON, and render bounded one-page executive summaries | Regenerate automatically, edit/delete annotation history, parse rendered prose as evidence, calculate scientific values in the page, or hide caveats to fit |
 | Search | Deterministic read-only lexical search over six labelled registry/report categories with bounded snippets and path redaction | Search raw rows/the web, rank scientific importance, or mutate an index |
@@ -1206,7 +1241,7 @@ For a configured standalone workspace, prefer `traffictwin demo launch .demo`.
 | Scenario Builder | Author deterministic synthetic generator configurations, including bounded audited EXP-03 observation noise/dropout | Model real traffic/sensor physics or run SUMO |
 | Manifest Inference Wizard | Suggest, review/edit, and confirm external CSV mappings | Import or analyse an unconfirmed draft |
 | Bundle Import & Validation | Validate/register one bundle, a failure-isolated explicit batch, or one opt-in chunked large bundle | Accept rejected evidence silently, hide outcomes, or imply streamed rows are final before validation |
-| SUMO Output Import | Validate/import declared SUMO 1.27 tripinfo and summary outputs | Launch SUMO or infer FCD/traffic-flow semantics |
+| Import SUMO | Inspect and register completed SUMO 1.27.x output or explicitly run the supported synthetic example | Run arbitrary SUMO configurations or infer traffic flow from occupancy |
 | TOS Data Import | Inspect and optionally register external source summaries | Canonicalise the full package or modify it |
 | Comparison | Describe baseline-versus-variation metric deltas | Infer causality automatically |
 | What-If Studio | Generate a deterministic synthetic baseline/intervention pair through the local generator and register it for Compare | Run SUMO/VEC/provider feeds, forecast live traffic, or promote synthetic input to observed evidence |
@@ -1467,22 +1502,22 @@ Recommended citation discipline:
 
 ### Static synthetic deployment
 
-The Netlify-compatible site contains only precomputed synthetic output. It is suitable for a public
-software demonstration.
+The public [GitHub Pages demo](https://abdulla4akash.github.io/traffictwin-studio/) serves the
+extracted example archive. To stage a local copy, use a fresh output folder.
 
 ```bash
-traffictwin release stage-demo-site .demo --output public
+traffictwin start --prepare-only
+traffictwin release stage-demo-site .traffictwin-demo --output public
 ```
+
+Open `public/index.html`. Review the [deployment guide](deployment.md#github-pages) before
+publishing a separate copy.
 
 ### Complete Streamlit deployment
 
-Use the root Dockerfile for the full standalone UI. The container initializes a synthetic
-workspace and exposes port 8501.
-
-```bash
-docker build -t traffictwin:0.7.0 .
-docker run --rm -p 8501:8501 traffictwin:0.7.0
-```
+Follow the [container instructions](#container-build) to run the app on this computer.
+Keep the port bound to `127.0.0.1`. The app can read and write local files and has no
+authentication layer.
 
 ### TOS-derived output
 
@@ -1564,7 +1599,8 @@ python -m pip install -e ".[dev]"
 
 ### The UI does not show the demo workspace
 
-Launch with the wrapper so the required environment variables are set:
+Return to the directory where you first ran `traffictwin start` and repeat that command.
+For a full demonstration in `.demo/`, check its status before launching it.
 
 ```bash
 traffictwin demo status .demo
@@ -1638,9 +1674,11 @@ the calculated values. Report content and calculation remain separate.
 
 ### “I need a five-minute overview”
 
-1. Open the public synthetic site.
-2. Switch between baseline, stressed demand, under-offloading, and bottleneck scenarios.
-3. Read the limitations banner.
+1. Open [Stressed demand at 150 seconds](https://abdulla4akash.github.io/traffictwin-studio/#replay/stressed_demand/load/150/veh-002).
+2. Compare the task events in the last minute with the baseline.
+3. Inspect [the bottleneck queue at 210 seconds](https://abdulla4akash.github.io/traffictwin-studio/#compare/infrastructure_bottleneck/queue/210/veh-001).
+4. Switch to [Partial evidence](https://abdulla4akash.github.io/traffictwin-studio/#compare/partial_evidence/queue).
+   The missing queue measurement stays unavailable.
 
 ### “I need to demonstrate the complete dissertation artifact”
 

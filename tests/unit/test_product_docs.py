@@ -37,6 +37,7 @@ GUIDES = [
     "docs/security_and_privacy.md",
     "docs/limitations_and_future_work.md",
     "docs/demo_quickstart.md",
+    "docs/full_product_guide.md",
     "docs/cross_rule_reasoning.md",
     "docs/demo_script.md",
     "docs/demo_checklist.md",
@@ -84,8 +85,10 @@ def test_studio_installation_citation_and_app_links_share_one_repository() -> No
     assert project["urls"]["Documentation"] == f"{SOURCE_BASE}docs/index.md"
     assert project["urls"]["Changelog"] == f"{SOURCE_BASE}CHANGELOG.md"
     launch = f'uvx --python 3.12 --from "git+{REPOSITORY_URL}.git" traffictwin start'
-    for path in ("README.md", "docs/demo_quickstart.md"):
-        assert launch in (ROOT / path).read_text(encoding="utf-8")
+    for path in ("README.md", "docs/demo_quickstart.md", "docs/full_product_guide.md"):
+        instructions = (ROOT / path).read_text(encoding="utf-8")
+        assert launch in instructions, path
+        assert "uv run --locked --python 3.12 traffictwin start" in instructions, path
     explorer = (ROOT / "src/traffictwin/release/demo.html").read_text(encoding="utf-8")
     assert f'<code id="launch-command" tabindex="0">{launch}</code>' in explorer
     owner, repo = urlsplit(REPOSITORY_URL).path.strip("/").split("/")
@@ -94,6 +97,7 @@ def test_studio_installation_citation_and_app_links_share_one_repository() -> No
         "README.md",
         "docs/index.md",
         "docs/demo_quickstart.md",
+        "docs/full_product_guide.md",
         "docs/deployment.md",
         "examples/README.md",
         "deploy/README.md",

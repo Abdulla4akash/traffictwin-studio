@@ -10,7 +10,7 @@ TrafficTwin Studio is a local research workbench for traffic and vehicular edge 
 
 [Replay the incident at 150 seconds](https://abdulla4akash.github.io/traffictwin-studio/#replay/stressed_demand/load/150/veh-002). The stressed run shows 11 arrivals and 3 completions in the last minute. The baseline shows 7 of each. Select a vehicle to follow it, then choose **Share replay** to send someone the same frame.
 
-The [live demo](https://abdulla4akash.github.io/traffictwin-studio/) uses six synthetic scenarios and five reports. To use it offline, extract the [demo ZIP](examples/TrafficTwin-demo.zip?raw=true) and open `index.html`.
+The [live demo](https://abdulla4akash.github.io/traffictwin-studio/) uses six synthetic scenarios and five reports. To use it offline, extract the [demo ZIP](examples/TrafficTwin-demo.zip?raw=true) and open `TrafficTwin-demo/index.html`.
 
 ## Start locally
 
