@@ -13,10 +13,12 @@ from __future__ import annotations
 
 from copy import deepcopy
 from importlib import import_module
+from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from traffictwin.ingestion.bundle import validate_bundle
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation_v07 import page_script_for
 from traffictwin.ui.state import default_session_state
@@ -49,6 +51,16 @@ def _initial_state() -> dict[str, object]:
     return state
 
 
+def _assert_variation_identity(app: AppTest) -> None:
+    """Check the concise caption and the exact path and digest in Advanced."""
+    fingerprint = validate_bundle(_VARIATION_BUNDLE).fingerprint
+    assert fingerprint
+    caption = f"Bundle: {Path(_VARIATION_BUNDLE).name} | Fingerprint: `{fingerprint[:12]}…`"
+    assert any(caption in str(item.value) for item in app.caption)
+    detail = f"bundle_path: {_VARIATION_BUNDLE}\nfingerprint: {fingerprint}"
+    assert any(str(item.value) == detail for item in app.code)
+
+
 def test_bundle_selection_survives_group_navigation() -> None:
     # Build & run group: choose a different bundle on the import page.
     app = _run_page(UiPage.BUNDLE_IMPORT, _initial_state())
@@ -62,8 +74,7 @@ def test_bundle_selection_survives_group_navigation() -> None:
     # Analyse group: the selection stays authoritative without re-selection.
     app = _run_page(UiPage.RUN_OVERVIEW, _carried_state(app))
     assert str(app.session_state["selected_bundle_path"]) == _VARIATION_BUNDLE
-    captions = "\n".join(str(item.value) for item in app.caption)
-    assert _VARIATION_BUNDLE in captions
+    _assert_variation_identity(app)
 
 
 def test_analysis_state_remains_available_after_switching_groups() -> None:
@@ -123,5 +134,4 @@ def test_legacy_compatibility_router_preserves_cross_page_state(
     app.run(timeout=25)
     assert not app.exception
     assert str(app.session_state["selected_bundle_path"]) == _VARIATION_BUNDLE
-    captions = "\n".join(str(item.value) for item in app.caption)
-    assert _VARIATION_BUNDLE in captions
+    _assert_variation_identity(app)

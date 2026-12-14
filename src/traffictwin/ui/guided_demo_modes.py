@@ -128,33 +128,38 @@ def assess_synthetic_demo(*, workspace: Path | None, registry: Path) -> Syntheti
                 "synthetic demo."
             ),
         )
-    if not workspace_status(workspace).valid_workspace:
+    status = workspace_status(workspace)
+    bundles = workspace / "bundles"
+    baseline = bundles / SYNTHETIC_DEMO_BASELINE_SCENARIO
+    variation = bundles / SYNTHETIC_DEMO_VARIATION_SCENARIO
+    # A missing manifest also invalidates the workspace. Give a specific
+    # recovery hint only after the workspace marker has been recognised.
+    if status.scenario_count:
+        missing = [
+            path.name
+            for path in (baseline, variation)
+            if bundles.is_symlink()
+            or path.is_symlink()
+            or (path / "manifest.yaml").is_symlink()
+            or not (path / "manifest.yaml").is_file()
+        ]
+        if missing:
+            return SyntheticDemoAssessment(
+                status="unavailable",
+                reason="bundles_missing",
+                message=(
+                    f"Missing or linked demo examples: {', '.join(missing)}. "
+                    "Keep this workspace for inspection. Prepare a fresh example with "
+                    "`traffictwin start my-example`."
+                ),
+                workspace=workspace,
+                registry=registry,
+            )
+    if not status.valid_workspace:
         return SyntheticDemoAssessment(
             status="unavailable",
             reason="workspace_invalid",
             message="The configured demo workspace failed its validity check.",
-        )
-    baseline = workspace / "bundles" / SYNTHETIC_DEMO_BASELINE_SCENARIO
-    variation = workspace / "bundles" / SYNTHETIC_DEMO_VARIATION_SCENARIO
-    missing = [
-        name
-        for name, path in (
-            (SYNTHETIC_DEMO_BASELINE_SCENARIO, baseline),
-            (SYNTHETIC_DEMO_VARIATION_SCENARIO, variation),
-        )
-        if not (path / "manifest.yaml").is_file()
-    ]
-    if missing:
-        return SyntheticDemoAssessment(
-            status="unavailable",
-            reason="bundles_missing",
-            message=(
-                "The demo workspace does not contain the deterministic preset "
-                f"pair ({', '.join(missing)} absent). Re-initialise the demo "
-                "workspace to restore it."
-            ),
-            workspace=workspace,
-            registry=registry,
         )
     return SyntheticDemoAssessment(
         status="ready",

@@ -1,5 +1,7 @@
 # TrafficTwin Architecture
 
+> This document covers v0.6. See the [current architecture](architecture_current_release.md) for the integrated release and the [first comparison](demo_quickstart.md) for installation.
+
 This document describes the architecture implemented through the immutable v0.6 release, including
 the standalone platform, Provenance Explorer, evidence-gated TOS/VEC integration, request-specific
 foreground VEC execution, and controlled synthetic SUMO execution. It is grounded in the current

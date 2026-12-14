@@ -1,6 +1,8 @@
 # Security And Privacy
 
-TrafficTwin is a local research prototype. The current threat model is limited to safe local handling of imported bundles and metadata.
+TrafficTwin is a local research prototype. Keep the app bound to your computer and use a separate directory for each workspace. Before sharing a report, check its run identifiers, file references and source permissions.
+
+The [public demo](deployment.md) contains six synthetic scenarios and five reports. It runs in the browser without a connection to your local workspace. The GitHub link in the report library opens the source repository when selected.
 
 ## ZIP Handling
 
@@ -263,7 +265,7 @@ Formal user evaluation data should be handled according to ethics approval, anon
 
 ## Current Threat-Model Limitations
 
-The Netlify build consumes only repository-generated synthetic workspace outputs. It does not read
+The optional Netlify build consumes only repository-generated synthetic workspace outputs. It does not read
 the external TOS package, copy raw bundles, or publish SQLite state. The staged site embeds escaped,
 finite JSON and receives restrictive response headers through `netlify.toml`.
 
@@ -281,7 +283,7 @@ grant permission to publish source-derived results. Public hosting remains block
 - The project is not hardened for hostile multi-user deployment.
 - Streamlit is intended for local research demonstration.
 - JSON fingerprints support reproducibility, not adversarial tamper-proofing.
-- External simulator execution is not implemented.
+- Importing completed results never starts a simulator. The [controlled SUMO preset](integration/sumo_controlled_execution.md) and [VEC evaluator](integration/vec_one_click_execution.md) each require an explicit request and their own preflight. Only run these workflows with trusted local inputs and runtimes.
 
 OPS-04 research objects use an explicit raw-evidence disclosure policy. `embed` copies exact raw
 bytes and is permitted for imported evidence only after the caller declares confirmed permission,

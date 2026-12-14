@@ -374,3 +374,28 @@ class TestTheHistoricalDemo:
             assert HISTORICAL_TOUR_STAGES[expected_index].title in _markdown_text(app)
         assert "Interpretation" in _markdown_text(app)
         assert "not synthetic" in _caption_text(app)
+
+
+def test_guided_metrics_mark_partial_evidence_on_both_sides() -> None:
+    app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
+    view = app_test.from_string("""
+from types import SimpleNamespace
+from traffictwin.ui.consequence_lenses import ConsequenceMetricRow
+from traffictwin.ui.pages.guided_demo import _baseline_metric, _consequence_metric
+
+row = ConsequenceMetricRow(
+    metric_key="task.completion.rate", label="Task completion", domain="vec", unit="ratio",
+    baseline=0.6, variation=0.4, absolute_delta=-0.2, status="partial", direction="lower",
+)
+report = SimpleNamespace(
+    traffic_summary=SimpleNamespace(rows=[]), vec_summary=SimpleNamespace(rows=[row]),
+)
+_baseline_metric(report, row.metric_key)
+_consequence_metric(report, row.metric_key)
+""").run(timeout=20)
+    assert not view.exception
+    assert [(item.label, item.value) for item in view.metric] == [
+        ("Task completion (partial evidence)", "60.0%"),
+        ("Task completion (partial evidence)", "40.0%"),
+    ]
+    assert view.metric[1].delta == "-20.00 pp"

@@ -82,6 +82,18 @@ uv run --locked traffictwin report compare .traffictwin-demo/bundles/baseline .t
 
 Open `.traffictwin-demo/reports/first-comparison.html` locally. The workspace also contains a SQLite registry, YAML seeds, run bundles, four initial reports and three saved comparison files. The [Python example](../examples/first_comparison.py) needs no persistent workspace.
 
+## Rerun a shared report
+
+The five reports in the [scenario explorer](https://abdulla4akash.github.io/traffictwin-studio/) include **Reproduction Commands**. They use scenario names relative to the workspace’s `bundles` folder. With TrafficTwin installed in an activated Python environment, start in a fresh directory and try the comparison.
+
+```bash
+traffictwin start --prepare-only
+cd .traffictwin-demo/bundles
+traffictwin compare baseline stressed_demand
+```
+
+You can now run the other commands printed in the reports. If you chose a custom workspace, use its `bundles` folder instead. The static download contains the reports and the explorer. The local app supplies the run bundles.
+
 ## Explore the research tools
 
 Choose **Find a tool → Evidence Matrix** to inspect study coverage. The installed app carries a fixed set of public reference records for seven tools, including the matrix and **Decision Audit**. They work offline. The app reads the records from its installation or the source tree it was started from. Files with matching names in your working folder cannot replace the installed records. A prediction from **What-If Composer** is a draft for exploration. It does not run a study.

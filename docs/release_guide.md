@@ -4,7 +4,7 @@ TrafficTwin `0.7.0` is the current research-prototype package identity on `main`
 import-first analysis baseline, audited Randy/VEC integration, bounded Manchester source workflows,
 the task-oriented UI and the additive Meeting 3 platform surfaces.
 
-The immutable `v0.6.0` tag remains the frozen comparison baseline. Version `0.7.0` does not imply
+The [original `v0.6.0` tag](https://github.com/Abdulla4akash/traffictwin/tree/v0.6.0) remains the frozen comparison baseline. Version `0.7.0` does not imply
 production readiness, complete Manchester telemetry, public deployment or acceptance of a
 capability whose evidence gate remains open. Consult `docs/implementation-status.md` before making
 any operational or scientific claim.

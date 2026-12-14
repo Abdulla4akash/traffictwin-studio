@@ -15,3 +15,17 @@ docs/research_directions_v2.md -text
 # Installed and offline archives are checked byte for byte.
 examples/TrafficTwin-demo.zip binary
 src/traffictwin/resources/studio_records.zip binary
+# Verify frozen research files against their original bytes on CRLF checkouts.
+docs/quality/immutable_research_archives_2026-09-09.json -text
+docs/dissertation/complete_draft_2026-09-07/** -text
+docs/dissertation/empirical_extension_2026-09-08/** -text
+docs/dissertation/examiner_revision_2026-09-11/** -text
+docs/dissertation/followups_2026-09-15/** -text
+docs/dissertation/gap_closure_2026-09-08/** -text
+docs/dissertation/joint_confirmation_2026-09-08/** -text
+docs/dissertation/production_mechanism_2026-09-08/** -text
+docs/dissertation/substantive_revision_2026-09-07/** -text
+docs/evaluation/common_target_mechanism_audit_2026-09-07/** -text
+docs/evaluation/e3a_csf3_2026-09-11/** -text
+docs/evaluation/vec_followup_2026-09-07/** -text
+docs/research/three_traces_2026-09-16/** -text

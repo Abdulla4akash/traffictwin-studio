@@ -124,6 +124,53 @@ def test_interrupted_first_creation_can_be_retried(
     assert workspace_status(root).valid_workspace
 
 
+def test_interrupted_setup_preserves_supplied_directory_and_explains_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from traffictwin.demo import workspace as demo
+
+    root = tmp_path / "supplied"
+    root.mkdir()
+    directory = root.stat()
+
+    def stop(workspace: Path) -> int:
+        (workspace / "notes.txt").write_text("keep this")
+        raise OSError("stopped before reporting")
+
+    with monkeypatch.context() as context:
+        context.setattr(demo, "_write_report_outputs", stop)
+        result = CliRunner().invoke(app, ["start", str(root), "--prepare-only"])
+    assert result.exit_code == 1
+    assert "stopped before reporting" in result.output
+    assert "traffictwin start my-example" in result.output
+    assert root.stat().st_ino == directory.st_ino
+    assert root.stat().st_mode == directory.st_mode
+    with pytest.raises(FileExistsError, match="fresh directory"):
+        initialise_workspace(root, starter=True)
+    assert (root / "notes.txt").read_text() == "keep this"
+    assert not (root / "workspace.yaml").exists()
+
+
+def test_workspace_created_during_initialisation_is_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "race"
+    exists = Path.exists
+
+    def concurrent_creation(path: Path) -> bool:
+        present = exists(path)
+        if path == root and not present:
+            root.mkdir()
+            (root / "notes.txt").write_text("other process")
+        return present
+
+    monkeypatch.setattr(Path, "exists", concurrent_creation)
+    with pytest.raises(FileExistsError):
+        initialise_workspace(root, starter=True)
+    assert list(root.iterdir()) == [root / "notes.txt"]
+    assert (root / "notes.txt").read_text() == "other process"
+
+
 @pytest.mark.parametrize("failure", [KeyboardInterrupt(), OSError("write interrupted")])
 def test_reset_restores_original_workspace_on_interruption(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: BaseException

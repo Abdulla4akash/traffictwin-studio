@@ -6,6 +6,7 @@ stays runnable offline without ever faking a decode.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -577,10 +578,24 @@ class TestNoRawArtifactIsTracked:
 
     def test_no_tracked_file_is_implausibly_large(self) -> None:
         repository = Path(__file__).resolve().parents[2]
+        # Keep the cap on every file except this one compact results archive.
+        # Pin its exact path and identity from the immutable research manifest.
+        receipt = (
+            "docs/dissertation/gap_closure_2026-09-08/verification/results/KERNEL_RESULTS.json"
+        )
+        digest = "86890025181122f6bda1157bb9fa3c68b13715551b9dfcae8b5f1e0d1b7db689"
+        files = self._tracked_files()
+        assert receipt in files
+        archive = repository / receipt
+        assert not archive.is_symlink() and archive.stat().st_size == 8_564_874
+        with archive.open("rb") as stream:
+            assert hashlib.file_digest(stream, "sha256").hexdigest() == digest
         oversized = [
             (name, (repository / name).stat().st_size)
-            for name in self._tracked_files()
-            if (repository / name).is_file() and (repository / name).stat().st_size > 8_000_000
+            for name in files
+            if name != receipt
+            and (repository / name).is_file()
+            and (repository / name).stat().st_size > 8_000_000
         ]
         assert not oversized, f"unexpectedly large tracked files: {oversized}"
 

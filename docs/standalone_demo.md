@@ -76,6 +76,7 @@ The launcher sets:
 - `TRAFFICTWIN_WORKSPACE_PATH=.demo`
 - `TRAFFICTWIN_REGISTRY_PATH=.demo/registry.sqlite`
 - `TRAFFICTWIN_FIXTURE_PATH=.demo/bundles`
+- `TRAFFICTWIN_GROUPED_NAVIGATION_LOCK=1`
 
 and starts the [packaged Streamlit app](../src/traffictwin/ui/workbench/app.py).
 

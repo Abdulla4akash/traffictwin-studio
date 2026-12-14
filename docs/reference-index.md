@@ -2,18 +2,14 @@
 
 Use the [documentation home](index.md) for installation and common workflows. This catalogue includes design history and archived research. Dated documents describe the software at that time.
 
-## Complete dissertation draft — 7 September 2026
-
-- [Complete revised TrafficTwin dissertation and checks](dissertation/complete_draft_2026-09-07/README.md)
-- [Editable full manuscript](dissertation/complete_draft_2026-09-07/TrafficTwin_Dissertation.md)
-- [Review PDF](dissertation/complete_draft_2026-09-07/TrafficTwin_Dissertation.pdf)
-
-This whole-report revision uses evidence baseline `04f3b6a`; the historical August manuscript and original experimental artifacts remain preserved. The earlier September results integration is supporting material, not an extra chapter to append to the complete draft.
-
 ## Getting Started
 
+- [Install Studio and run a comparison](demo_quickstart.md)
+- [Examples and replay walkthrough](../examples/README.md)
+- [Using the workbench](user_guide.md)
+- [Integration limits](limitations_and_future_work.md#current-limitations)
+- [Historical development notes](history/handoffs/README.md)
 - [Earlier feature matrix](https://github.com/Abdulla4akash/traffictwin/blob/613b1e98c0bf79d30005973a29cb1ee5564eb18a/README.md#feature-matrix) and [command examples](https://github.com/Abdulla4akash/traffictwin/blob/613b1e98c0bf79d30005973a29cb1ee5564eb18a/README.md#cli-examples) from the previous README
-
 - [Root README](../README.md)
 - [Repository owner project guide](project_guide.md)
 - [v0.7 local usage: synthetic demo and existing real workspace](v07_usage.md)
@@ -508,6 +504,14 @@ This whole-report revision uses evidence baseline `04f3b6a`; the historical Augu
 - [Batch ingestion implementation benchmark](evaluation/batch_ingestion_benchmark.md)
 - [Streaming ingestion implementation benchmark](evaluation/streaming_ingestion_benchmark.md)
 - [Canonical-cache implementation benchmark](evaluation/canonical_cache_benchmark.md)
+
+## Complete dissertation draft — 7 September 2026
+
+- [Complete revised TrafficTwin dissertation and checks](dissertation/complete_draft_2026-09-07/README.md)
+- [Editable full manuscript](dissertation/complete_draft_2026-09-07/TrafficTwin_Dissertation.md)
+- [Review PDF](dissertation/complete_draft_2026-09-07/TrafficTwin_Dissertation.pdf)
+
+This whole-report revision uses evidence baseline `04f3b6a`; the historical August manuscript and original experimental artifacts remain preserved. The earlier September results integration is supporting material, not an extra chapter to append to the complete draft.
 
 ## Dissertation Support
 

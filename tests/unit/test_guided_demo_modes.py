@@ -87,6 +87,26 @@ class TestTheSyntheticGate:
         )
         assert assessment.status == "unavailable"
         assert assessment.reason == "bundles_missing"
+        assert "stressed_demand" in assessment.message
+        assert "traffictwin start my-example" in assessment.message
+        assert assessment.baseline_bundle is assessment.variation_bundle is None
+
+    def test_unmarked_directory_does_not_suggest_a_missing_pair(self, tmp_path: Path) -> None:
+        assessment = assess_synthetic_demo(
+            workspace=tmp_path, registry=tmp_path / "registry.sqlite"
+        )
+        assert assessment.status == "unavailable" and assessment.reason == "workspace_invalid"
+        assert not list(tmp_path.iterdir())
+
+    def test_missing_seed_is_a_workspace_failure(self, tmp_path: Path) -> None:
+        workspace = tmp_path / "demo"
+        initialise_workspace(workspace, starter=True)
+        (workspace / "bundles" / "baseline" / "seed.yaml").unlink()
+        assessment = assess_synthetic_demo(
+            workspace=workspace, registry=workspace / "registry.sqlite"
+        )
+        assert assessment.status == "unavailable" and assessment.reason == "workspace_invalid"
+        assert assessment.baseline_bundle is assessment.variation_bundle is None
 
 
 class TestTheLiveBusGate:

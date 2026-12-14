@@ -1,15 +1,20 @@
 # Limitations And Future Work
 
-This document separates deliberate scope boundaries from evidence gaps.
-
 ## Current Limitations
 
-- The prototype is import-first and synthetic-demo ready.
-- It does not run external simulators.
-- It does not ingest live, near-live, or real Manchester data.
-- It includes a read-only TOS Data result reader and a bounded public SUMO tripinfo/summary adapter,
-  not a full Randy/VEC converter, FCD adapter, or simulator launcher.
-- OPS-05 standardises discovery and disclosure for those two reviewed external adapters only. It
+| Workflow | What you can use | Where the evidence stops |
+| --- | --- | --- |
+| [Starter and full demo](standalone_demo.md) | Generated run bundles and precomputed examples | These illustrate software behaviour. They do not measure traffic in a city. |
+| [SUMO imports](integration/sumo_output_adapter.md) | Completed `tripinfo.xml` and `summary.xml` files | Opening results does not start a simulator. The adapter does not map FCD trajectories. |
+| [Controlled SUMO execution](integration/sumo_controlled_execution.md) | One bundled synthetic preset with a compatible local SUMO installation and a successful preflight | You cannot supply arbitrary simulator commands or networks. |
+| [TOS results](integration/tos_data_adapter.md) and [VEC execution](integration/vec_one_click_execution.md) | A read-only result adapter and a separate, request-specific evaluator workflow | The evaluator requires the audited inputs and runtime. Source-specific outcomes retain their definitions. |
+| [Manchester workspaces](v07_usage.md) | Accepted observations, static infrastructure and optional source-specific context | Bus positions describe buses. Signal locations provide no phases or queues. Strategic-road feeds cover only their network. |
+
+The [release record](quality/final_release_status_20260815.md) separates software readiness from scientific evidence. E3 has no research results. Missing measurements stay unavailable.
+
+### Interpreting individual features
+
+- OPS-05 standardises discovery and disclosure for TOS and SUMO result imports. It
   does not make their schemas, conversion profiles, metrics, permissions, or scientific evidence
   equivalent and does not dynamically load third-party adapters.
 - The manifest wizard covers the six existing generic CSV kinds only. It does not learn arbitrary
@@ -161,8 +166,7 @@ software-verification evidence.
 
 ## External Integration Blockers
 
-Phase 6 found evaluation summaries, instrumented arrays, and source code, but a full adapter is
-blocked by:
+The Phase 6 audit recorded the gaps below in the original TOS results package. These findings apply to that snapshot. The [later VEC evidence chain](integration/vec_end_to_end_research_artifact.md) and [controlled evaluator](integration/vec_one_click_execution.md) have separate contracts.
 
 - no persistent per-vehicle identifier or vehicle-tier output in the inspected arrays;
 - no eventual physical-completion field compatible with canonical `TaskRecord.completed`;
@@ -235,7 +239,7 @@ See [integration/randy_gap_analysis.md](integration/randy_gap_analysis.md).
 8. Add canonical row storage if real data volume justifies it.
 9. Add materialised contributing-record references for selected aggregate metrics if supervisor or
    viva feedback requires deeper audit trails.
-10. Consider direct launch only after a safe headless execution contract exists.
+10. Require a reviewed execution contract before adding any further simulator presets.
 11. Add report themes or dissertation-specific LaTeX layout helpers only if the submission
     workflow needs them; keep all scientific values in the typed source artifacts.
 12. Add a new external-source reference adapter only after its immutable fixture, field/unit/

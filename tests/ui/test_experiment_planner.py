@@ -9,6 +9,7 @@ from pathlib import Path
 
 import yaml
 from pytest import MonkeyPatch
+from tests.support.workspace_navigation import open_workspace_tool
 from tests.unit.test_registry import make_seed
 
 from traffictwin.storage.registry import Registry
@@ -164,14 +165,22 @@ def test_streamlit_home_renders_workspace_planner_actions(
     _planner_registry(registry_path)
     monkeypatch.setenv("TRAFFICTWIN_WORKSPACE_PATH", str(workspace))
     monkeypatch.setenv("TRAFFICTWIN_REGISTRY_PATH", str(registry_path))
-    # The planner quick actions belong to the complete v0.6 home, which stays
-    # reachable through the explicit legacy compatibility route.
+    # Supported workspace launches always open the grouped router, even if an
+    # old shell requested the legacy layout. The planner must still be reachable.
     monkeypatch.setenv("TRAFFICTWIN_V07_NAVIGATION", "legacy")
-
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
-    app = app_test.from_file("src/traffictwin/ui/app.py")
-    app.run(timeout=10)
+    grouped = app_test.from_file("src/traffictwin/ui/workbench/app.py").run(timeout=20)
+    assert not grouped.exception
+    open_workspace_tool(grouped, "experiment-planner", timeout=20)
+    assert grouped.title[0].value == "Experiment Planner"
 
+    # Exercise the compatibility Home renderer directly, without asking the
+    # supported entry point to bypass its workspace navigation lock.
+    app = app_test.from_file(f"src/traffictwin/ui/{page_script_for(UiPage.HOME)}")
+    for key, value in deepcopy(default_session_state(load_ui_config())).items():
+        app.session_state[key] = value
+    app.session_state["_v07_navigation_active"] = False
+    app.run(timeout=20)
     assert not app.exception
     # The contract this pins is reachability: the legacy v0.6 home offers the
     # planner from both its workflow row and its quick actions. It previously

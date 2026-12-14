@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 
-def _render_with_mock() -> object:
+def _render_with_mock() -> None:
     # Import inside test to avoid top-level Streamlit side effects during collection
     from traffictwin.ui.pages.manchester_twin import render
 
@@ -18,33 +18,36 @@ def _render_with_mock() -> object:
         patch("streamlit.subheader"),
         patch(
             "streamlit.columns",
-            return_value=[patch("streamlit.metric").start() for _ in range(4)],
+            side_effect=lambda count: [MagicMock() for _ in range(count)],
         ),
         patch("streamlit.dataframe"),
-        patch("streamlit.metric"),
+        patch("streamlit.metric") as metric,
         patch("streamlit.markdown"),
         patch("streamlit.info"),
         patch("traffictwin.ui.pages.manchester_twin.badge_row"),
     ):
         render()
-    return True
+        metric.assert_called_once()
+        assert metric.call_args.args[0] == "Synthetic comparison standing"
 
 
 def test_page_renders_without_subprocess_or_network() -> None:
+    import streamlit as st
+
+    # A leaked Streamlit patch hides metrics on every page rendered later.
+    original_metric = st.metric
     with (
         patch("subprocess.run") as mock_run,
         patch("subprocess.Popen") as mock_popen,
-        patch("socket.socket"),
-        patch("urllib.request.urlopen"),
+        patch("socket.socket") as mock_socket,
+        patch("urllib.request.urlopen") as mock_urlopen,
     ):
-        # Also patch socket at top-level import location if any
-        import contextlib
-
-        with contextlib.suppress(Exception):
-            _render_with_mock()
+        _render_with_mock()
         mock_run.assert_not_called()
         mock_popen.assert_not_called()
-        # socket/urlopen may not be imported, so they should not have been called either
+        mock_socket.assert_not_called()
+        mock_urlopen.assert_not_called()
+    assert st.metric is original_metric
 
 
 def test_page_contains_synthetic_and_provider_blocked_labels() -> None:

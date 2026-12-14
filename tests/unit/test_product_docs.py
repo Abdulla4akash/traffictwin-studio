@@ -37,6 +37,7 @@ GUIDES = [
     "docs/security_and_privacy.md",
     "docs/limitations_and_future_work.md",
     "docs/demo_quickstart.md",
+    "docs/cross_rule_reasoning.md",
     "docs/demo_script.md",
     "docs/demo_checklist.md",
     "deploy/README.md",

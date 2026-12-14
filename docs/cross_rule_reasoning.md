@@ -37,13 +37,13 @@ simultaneous trigger, shared word, or shared evidence domain does not create a r
 
 ## Streamlit Usage
 
-Start TrafficTwin:
+Use the [installation guide](demo_quickstart.md) or start the app from a source checkout.
 
 ```bash
-uv run streamlit run src/traffictwin/ui/app.py
+uv run --locked --python 3.12 traffictwin start
 ```
 
-Open **Diagnostics & Evidence**, then find **Cross-Rule Relationships**. The section shows:
+On **Home**, select **Inspect variation**. Choose **Find a tool → Diagnostics & Evidence** and scroll to **Cross-rule relationships**. The section includes the following details.
 
 - conflict, corroboration, suppression, and retained-result counts;
 - every activated relationship and exact shared key;

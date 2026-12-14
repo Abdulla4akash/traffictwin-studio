@@ -11,6 +11,7 @@ import pytest
 from traffictwin.demo.workspace import initialise_workspace
 from traffictwin.release.deployment import _site_document, stage_synthetic_demo_site
 from traffictwin.resources import EXAMPLES
+from traffictwin.ui.source_links import REPOSITORY_URL
 
 
 def test_packaged_examples_preserve_original_sources() -> None:
@@ -35,6 +36,10 @@ def test_offline_view_stays_local_and_cannot_close_the_data_tag() -> None:
     assert "<script>alert" not in html
     assert "src=" not in html and "fetch(" not in html and "innerHTML" not in html
     assert "__TRAFFICTWIN_" not in html
+    assert html.count('href="https:') == 1
+    assert f'<a href="{REPOSITORY_URL}" rel="noreferrer">' in html
+    assert "traffictwin start --prepare-only" in html
+    assert "cd .traffictwin-demo/bundles" in html
     assert "\\u003c/script\\u003e" in html
 
 

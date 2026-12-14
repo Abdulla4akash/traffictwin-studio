@@ -24,6 +24,7 @@ These files preserve the original session prompts, decisions and handoffs. They 
 
 ## Feedback and handoffs
 
+- [Supervisor demo plan from the original checkout](supervisor_demo_plan.md)
 - [CLAUDE UI FEEDBACK AND SUGGESTIONS](CLAUDE_UI_FEEDBACK_AND_SUGGESTIONS.md)
 - [CODEX GPU TRACK BRIEF](CODEX_GPU_TRACK_BRIEF.md)
 - [CODEX INTEGRATION HANDOFF](CODEX_INTEGRATION_HANDOFF.md)

@@ -557,12 +557,18 @@ def _lens_row(report: ConsequenceLensReport, metric_key: str) -> ConsequenceMetr
     return None
 
 
+def _metric_label(row: ConsequenceMetricRow) -> str:
+    return f"{row.label} (partial evidence)" if row.status == "partial" else row.label
+
+
 def _baseline_metric(report: ConsequenceLensReport, metric_key: str) -> None:
     row = _lens_row(report, metric_key)
     if row is None or row.status not in {"available", "partial"}:
         st.metric(label=metric_key, value="unavailable", border=True)
         return
-    st.metric(label=row.label, value=format_measurement(row.baseline, row.unit), border=True)
+    st.metric(
+        label=_metric_label(row), value=format_measurement(row.baseline, row.unit), border=True
+    )
 
 
 def _consequence_metric(report: ConsequenceLensReport, metric_key: str) -> None:
@@ -574,7 +580,7 @@ def _consequence_metric(report: ConsequenceLensReport, metric_key: str) -> None:
     if row.absolute_delta is not None:
         delta = format_measurement(row.absolute_delta, row.unit, change=True)
     st.metric(
-        label=row.label,
+        label=_metric_label(row),
         value=format_measurement(row.variation, row.unit),
         delta=delta,
         delta_color="off",

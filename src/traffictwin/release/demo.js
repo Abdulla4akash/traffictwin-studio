@@ -45,7 +45,12 @@ function row(id, field, ...cells) {
   byId(id).append(tr);
 }
 const metric = (scenario, key) => scenario.metrics.find(item => item.key === key);
-const number = (value, digits = 1) => value.toLocaleString("en-GB", {maximumFractionDigits: digits});
+function number(value, digits = 1) {
+  if (value === 0) return "0";
+  // Keep small measured changes distinguishable from an exact zero.
+  if (Math.abs(value) < 0.5 * 10 ** -digits) return String(Number(value.toPrecision(3)));
+  return value.toLocaleString("en-GB", {maximumFractionDigits: digits});
+}
 function format(item, delta = false) {
   const value = delta ? current.deltas[item?.key] : item?.value;
   if (!Number.isFinite(value)) return "Unavailable";

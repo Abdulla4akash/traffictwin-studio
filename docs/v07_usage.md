@@ -11,7 +11,7 @@ contains no Manchester evidence. A structurally valid v0.7 workspace is only a s
 marker does not prove that any source artifact, mapping, calibration, baseline or comparison has
 been accepted.
 
-The immutable `v0.6.0` tag remains available as the frozen baseline. The `main` branch and package
+The [original `v0.6.0` tag](https://github.com/Abdulla4akash/traffictwin/tree/v0.6.0) remains available as the frozen baseline. The `main` branch and package
 metadata now identify `v0.7.0`. These instructions do not accept a capability, create evidence or
 authorise source acquisition.
 

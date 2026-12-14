@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 import streamlit as st
 
@@ -134,7 +136,9 @@ def test_action_completion_switches_to_next_registered_page(
 
     redirect_pending_v07_page(UiPage.EXPERIMENT_PLANNER)
 
-    assert switched == [page_script_for(UiPage.BUNDLE_IMPORT)]
+    expected = Path("src/traffictwin/ui") / page_script_for(UiPage.BUNDLE_IMPORT)
+    assert expected.is_file()
+    assert switched == [str(expected.resolve())]
     assert V07_PENDING_PAGE_KEY not in state
     assert GUIDED_LEGACY_PENDING_PAGE_KEY not in state
 

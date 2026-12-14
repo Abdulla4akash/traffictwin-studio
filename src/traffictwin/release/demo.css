@@ -86,6 +86,9 @@ dd {margin-top:.12rem;font-weight:630;font-variant-numeric:tabular-nums}
 details {border-top:1px solid var(--line)}
 details:first-of-type {margin-top:1.2rem}
 summary {padding:.9rem 0;font-weight:600}
+#rerun ol {padding-left:1.35rem;margin:0;max-width:75ch;overflow-wrap:anywhere}
+#rerun li+li {margin-top:.6rem}
+#rerun code {font-size:.95em;background:var(--tint);color:var(--ink);border-radius:.25rem;padding:.1em .2em}
 .scroll {overflow-x:auto}
 table {width:100%;border-collapse:collapse;font-size:.88rem;text-align:left}
 th,td {padding:.7rem .6rem;border-bottom:1px solid var(--line);min-width:8rem;text-align:right;font-variant-numeric:tabular-nums}

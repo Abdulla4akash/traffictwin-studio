@@ -1259,10 +1259,10 @@ The EvidencePack is intentionally partial, so existing rules cannot treat unavai
 infrastructure, tier, trip, or temporal evidence as present. Source paths in registry records and
 exported traces are package-relative references.
 
-Limitations: no full canonical conversion, no canonical RSU utilisation/queue mapping, no
-persistent vehicle identity, no SUMO/trip data, and no executable TrafficTwin launcher. The
-source evaluator contract is documented, but checkpoint/path/writer/runtime blockers remain. See
-[integration/tos_data_adapter.md](integration/tos_data_adapter.md).
+The [TOS adapter](integration/tos_data_adapter.md) does not provide full canonical conversion,
+canonical RSU utilisation or queue mapping, persistent vehicle identity, SUMO trip data or
+simulator launch. The [controlled VEC evaluator](integration/vec_one_click_execution.md)
+uses a separate request and checks the runtime and pinned inputs before execution.
 The focused analysis behavior is documented in
 [integration/tos_results_workbench.md](integration/tos_results_workbench.md).
 

@@ -138,9 +138,13 @@ def initialise_workspace(
     workspace = Path(path)
     _ensure_safe_workspace_path(workspace)
     previous: Path | None = None
-    if workspace.exists() and any(workspace.iterdir()):
+    existed = workspace.exists()
+    if existed and any(workspace.iterdir()):
         if not force:
-            raise FileExistsError(f"workspace already exists and is not empty: {workspace}")
+            raise FileExistsError(
+                f"workspace already exists and is not empty: {workspace}. "
+                "Keep it for inspection and choose a fresh directory."
+            )
         if not (workspace / "workspace.yaml").is_file():
             raise PermissionError(
                 "Refusing to replace an unmarked directory. Choose an empty directory."
@@ -158,7 +162,9 @@ def initialise_workspace(
     owned = False
     recovery: Path | None = None
     try:
-        if previous is not None or not workspace.exists():
+        # An exclusive mkdir must fail if someone else created this path
+        # after our first check. Never populate a directory we did not inspect.
+        if previous is not None or not existed:
             workspace.mkdir(mode=0o700, parents=True)
             owned = True
         result = _populate_workspace(workspace, starter=starter)
@@ -179,6 +185,13 @@ def initialise_workspace(
                 previous.rename(workspace)
             except OSError as failure:
                 raise OSError(f"Previous workspace preserved at {previous}") from failure
+        if existed and previous is None and not isinstance(exc, KeyboardInterrupt):
+            # A caller-supplied directory can contain new files from another
+            # process. Leave its identity, permissions and contents in place.
+            raise ValueError(
+                f"{exc} Setup stopped in {workspace}. Keep that folder for inspection. "
+                "Retry in a fresh directory, for example with traffictwin start my-example."
+            ) from exc
         if recovery is not None and not isinstance(exc, KeyboardInterrupt):
             raise ValueError(
                 f"{exc} Incomplete output is in {recovery / 'incomplete'}. "
