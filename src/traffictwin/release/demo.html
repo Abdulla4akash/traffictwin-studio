@@ -20,7 +20,10 @@
       TrafficTwin
     </div>
     <span class="scope">Synthetic-only demonstration</span>
-    <nav aria-label="On this page"><a href="#replay">Replay</a><a href="#evidence">Data</a><a href="#reports">Reports ↓</a></nav>
+    <nav aria-label="On this page">
+      <a href="#replay">Replay</a><a href="#evidence">Data</a><a href="#reports">Reports</a>
+      <a href="#local">Run locally</a>
+    </nav>
   </div>
 </header>
 <main id="workspace" class="wrap">
@@ -32,12 +35,16 @@
     <label class="select">Variation<select id="scenario"></select></label>
   </div>
   <noscript><p>Enable JavaScript to select scenarios, or <a href="comparison.html">open the comparison report</a>.</p></noscript>
+  <p id="view-error" role="status" hidden>This link doesn’t match a recorded example. Choose a variation to continue.</p>
   <div id="metrics" aria-live="polite" aria-atomic="true"></div>
   <p id="warning" hidden></p>
   <div class="panels">
-    <section class="panel trace">
-      <h2>Run traces</h2>
-      <fieldset id="signals"><legend class="sr">Choose a measurement</legend></fieldset>
+    <section class="panel trace" id="compare" aria-labelledby="trace-title" tabindex="-1">
+      <div class="trace-head">
+        <h2 id="trace-title">Run traces</h2>
+        <button type="button" id="share-view" aria-haspopup="dialog" hidden>Share view</button>
+        <fieldset id="signals"><legend class="sr">Choose a measurement</legend></fieldset>
+      </div>
       <div class="legend"><span>Baseline</span><span id="series-name"></span></div>
       <div id="trace-body">
         <p class="caption" id="axis"></p>
@@ -59,10 +66,11 @@
     </section>
   </div>
   <p class="explain">Each roadside unit (RSU) handles computing tasks. P95 is the 95th percentile. Changes are variation minus baseline. “pp” means percentage points.</p>
-  <section class="panel" id="replay" aria-labelledby="replay-title" hidden>
+  <section class="panel" id="replay" aria-labelledby="replay-title" tabindex="-1" hidden>
     <div class="transport">
       <h2 id="replay-title">Vehicle replay</h2>
       <span id="run-name"></span>
+      <button type="button" id="share-replay" aria-haspopup="dialog">Share replay</button>
       <a href="#workspace">Change variation ↑</a>
     </div>
     <p id="missing-replay" hidden>This variation has no recorded vehicle positions. Choose a different variation to use replay.</p>
@@ -92,10 +100,10 @@
             <thead><tr><th>Run</th><th>Arrivals</th><th>Completions</th></tr></thead>
             <tbody id="event-counts"></tbody>
           </table>
-          <p class="caption">Counts cover the whole fleet. A completion can belong to a task that arrived earlier.</p>
+          <p class="caption">Counts cover the whole fleet and include both endpoints. A completion can belong to a task that arrived earlier.</p>
         </div>
       </div>
-      <p class="caption">Each frame shows recorded samples only. Synthetic x and y coordinates use separate scales. The speed and lane are saved fields, independent of the plotted spacing.</p>
+      <p class="caption">Select a marker or use <strong>Follow vehicle</strong> to track one vehicle. Each frame shows recorded samples only. Synthetic x and y coordinates use separate scales. The speed and lane are saved fields, independent of the plotted spacing.</p>
     </div>
   </section>
   <section class="panel" id="evidence">
@@ -130,16 +138,38 @@
       <a href="under-offloading-diagnostics.html">Under-offloading diagnostics</a>
       <a href="infrastructure-bottleneck-diagnostics.html">Bottleneck diagnostics</a>
     </div>
+  </section>
+  <section class="panel" id="local">
+    <h2>Run TrafficTwin locally</h2>
+    <p>Build a scenario, compare changes or inspect your own SUMO results. With Git and uv installed, run this command in the folder where you want to keep your work.</p>
+    <div class="launch">
+      <code id="launch-command" tabindex="0">uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start</code>
+      <button id="copy-command" type="button" hidden>Copy command</button>
+    </div>
+    <p id="command-status" role="status"></p>
+    <p>The first launch downloads dependencies and prepares eight synthetic runs. See <a href="https://github.com/Abdulla4akash/traffictwin-studio" rel="noreferrer">TrafficTwin Studio on GitHub</a> for installation options and examples.</p>
     <details id="rerun">
       <summary>Rerun these reports locally</summary>
       <ol>
-        <li>Install <a href="https://github.com/Abdulla4akash/traffictwin-studio" rel="noreferrer">TrafficTwin Studio from GitHub</a> and activate your Python environment.</li>
+        <li>For command-line use, install TrafficTwin in a Python environment and activate it.</li>
         <li>In a fresh folder, run <code>traffictwin start --prepare-only</code> to create the example runs.</li>
         <li>Run <code>cd .traffictwin-demo/bundles</code>. Open a report above and try its <strong>Reproduction Commands</strong> from this folder.</li>
       </ol>
     </details>
   </section>
 </main>
+<dialog id="share" aria-labelledby="share-title" aria-describedby="share-description">
+  <h2 id="share-title">Share this example</h2>
+  <p id="share-description"></p>
+  <label for="share-url">Public demo link</label>
+  <input id="share-url" type="text" readonly spellcheck="false" autocomplete="off">
+  <p class="caption">This opens the synthetic example on GitHub Pages. Your files and workspace stay on your computer.</p>
+  <div class="transport">
+    <button type="button" id="copy-link">Copy link</button>
+    <button type="button" id="close-share">Close</button>
+  </div>
+  <p id="copy-status" role="status"></p>
+</dialog>
 <footer class="wrap">
   <p>TrafficTwin · Precomputed synthetic data for software demonstration only. No live feeds or external simulator runs.</p>
   <a href="site-manifest.json">File checksums</a>

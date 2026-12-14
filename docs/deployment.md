@@ -2,11 +2,19 @@
 
 Share the [live demo](https://abdulla4akash.github.io/traffictwin-studio/) to let readers explore six synthetic scenarios and five reports. Use the local app or container to create scenarios and import your own files.
 
+To move from the demo to the full app, choose **Run locally** and copy the launch command. Follow the [installation guide](demo_quickstart.md) for pip, Windows PowerShell or a source checkout.
+
 ## GitHub Pages
 
 GitHub Pages serves the root of the `gh-pages` branch over HTTPS. It contains the extracted [example archive](../examples/TrafficTwin-demo.zip) and `.nojekyll`. The [published manifest](https://abdulla4akash.github.io/traffictwin-studio/site-manifest.json) lists the data sources and file checksums. The explorer runs in the browser. It has no upload form, server-side app or connection to your workspace.
 
 Changes to `main` leave the public demo untouched. To verify a refresh, rebuild the archive using the commands below and compare the published files with the extracted contents. Keep workspaces, registries and original input files out of the publishing branch.
+
+## Share a specific view
+
+Choose **Share view** beside **Run traces** or **Share replay** next to the replay title. Playback pauses while you copy the link. If clipboard access is unavailable, copy the selected address manually. For example, [this incident link](https://abdulla4akash.github.io/traffictwin-studio/#replay/stressed_demand/load/150/veh-002) opens the stressed run at 150 seconds and follows `veh-002`.
+
+Both buttons create a link to the public synthetic demo, even when used offline or on a separate deployment. Only the section, variation and measurement appear after the `#`, plus the recorded time and vehicle when available. The link omits the current address, local paths and query parameters. A recipient needs a network connection to open the public link. For a fully offline demonstration, share the ZIP.
 
 ## Offline explorer
 

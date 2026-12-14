@@ -25,6 +25,7 @@ header {background:#102035;color:white}
 nav {flex-wrap:wrap;gap:1.5rem;margin-left:auto}
 a {color:var(--accent);font-weight:600;text-underline-offset:.25em}
 nav a {color:#f2f6fa;text-decoration:none;font-size:.91rem}
+nav a:last-child {color:#adf2df}
 a:hover {text-decoration:underline}
 .hero {justify-content:space-between;gap:1.3rem;padding:2rem 0 1.5rem}
 h1,h2,h3,p,dl,dd {margin:0}
@@ -57,10 +58,10 @@ select,summary,button,input {cursor:pointer}
 .stat .count::before {content:" · "}
 .stat b {font-weight:600;color:var(--ink)}
 .panels {grid-template-columns:minmax(0,1.85fr) minmax(19rem,1fr)}
-.trace {display:grid;grid-template-columns:auto 1fr;align-items:center;align-content:start;gap:1rem}
-.trace h2 {margin-right:auto}
-.trace>div,.trace>#missing {grid-column:1/-1;min-width:0}
-#signals {border:0;padding:.22rem;margin:0;justify-self:end;gap:.14rem;background:var(--bg);border-radius:.65rem;min-width:0}
+.trace {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:1rem}
+.trace-head {display:flex;flex-wrap:wrap;align-items:center;gap:.8rem}
+#signals {border:0;padding:.22rem;margin:0 0 0 auto;gap:.14rem;background:var(--bg);border-radius:.65rem;min-width:0}
+#compare:focus-visible,#replay:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
 button {border:1px solid transparent;background:transparent;color:var(--soft);font:inherit;font-size:.85rem;font-weight:600;border-radius:.48rem;padding:.42rem .85rem}
 button[aria-pressed=true] {background:var(--panel);color:var(--accent);border-color:var(--line);box-shadow:0 1px 3px #10203508}
 .legend {gap:1.3rem;font-size:.85rem;flex-wrap:wrap}
@@ -74,7 +75,7 @@ button[aria-pressed=true] {background:var(--panel);color:var(--accent);border-co
 input {width:100%;accent-color:var(--accent);margin:0;display:block}
 output {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.4rem;margin-top:1rem;background:var(--bg);border-radius:.6rem;padding:.65rem .8rem;font-size:.86rem;font-variant-numeric:tabular-nums}
 output span:last-child {color:var(--accent);font-weight:650}
-#warning,#missing {padding:.8rem 1rem;background:var(--tint);color:var(--ink);border-radius:.7rem;margin-bottom:1rem}
+#warning,#missing,#view-error {padding:.8rem 1rem;background:var(--tint);color:var(--ink);border-radius:.7rem;margin-bottom:1rem}
 .about {display:flex;flex-direction:column;align-items:start}
 dl {width:100%;margin:1rem 0;overflow-wrap:anywhere}
 dl div {padding:.7rem 0;border-top:1px solid var(--line)}
@@ -82,7 +83,13 @@ dt,.caption,.explain,footer {font-size:.84rem;color:var(--soft)}
 dd {margin-top:.12rem;font-weight:630;font-variant-numeric:tabular-nums}
 .about a {margin-top:auto;padding-top:.9rem;font-size:.9rem}
 .explain {margin:1.2rem .25rem}
-#evidence,#reports {margin-bottom:1rem;scroll-margin-top:1rem}
+#evidence,#reports,#local {margin-bottom:1rem;scroll-margin-top:1rem}
+.launch {display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin:1rem 0}
+#launch-command {
+  flex:1 1 37rem;padding:.9rem 1rem;border-radius:.7rem;background:var(--bg);
+  font-size:.9rem;overflow-wrap:anywhere;user-select:all;
+}
+#command-status:not(:empty) {color:var(--accent);font-weight:600;margin-bottom:.65rem}
 details {border-top:1px solid var(--line)}
 details:first-of-type {margin-top:1.2rem}
 summary {padding:.9rem 0;font-weight:600}
@@ -102,6 +109,24 @@ thead {background:var(--bg)}
 .links a:hover {background:var(--tint);border-color:var(--accent)}
 footer.wrap {margin:1.75rem auto 2.5rem;gap:1.5rem;justify-content:space-between}
 footer a {flex-shrink:0}
+dialog {
+  width:min(28rem,92vw);background:var(--panel);color:var(--ink);
+  border:1px solid var(--line);border-radius:1rem;padding:clamp(.9rem,4vw,1.6rem);
+  box-shadow:0 1rem 4rem #07152738;overflow-wrap:anywhere;
+}
+dialog::backdrop {background:#071629ab}
+dialog label {display:block;margin:1.2rem 0 .4rem;font-size:.86rem;font-weight:650}
+#share-url {
+  background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:.5rem;
+  padding:.68rem;font:inherit;cursor:text;margin-bottom:.65rem;
+}
+dialog .transport {margin-top:1rem}
+dialog button,#share-view,#share-replay {border-color:var(--line);color:var(--accent);min-height:2.5rem}
+#share-view:hover,#share-replay:hover,#close-share:hover {background:var(--tint);border-color:var(--accent)}
+#copy-link,#copy-command {background:var(--accent);color:var(--panel);border-color:transparent;min-height:2.6rem}
+#copy-command {padding-inline:1rem}
+#copy-status {margin-top:.5rem;font-size:.86rem;color:var(--accent);min-height:1.48em}
+#chart {cursor:crosshair}
 @container (max-width:61.875rem) {
   .panels {grid-template-columns:1fr}
   .stat {padding:1rem}
@@ -115,9 +140,10 @@ footer a {flex-shrink:0}
   .scope {order:2;flex-basis:100%;padding:0;border:0}
   .bar {flex-wrap:wrap;padding:.9rem 0;gap:.5rem}
   .panel {padding:1.1rem}
-  .trace {grid-template-columns:minmax(0,1fr)}
-  #signals {justify-self:stretch}
+  .trace-head {justify-content:space-between}
+  #signals {flex-basis:100%}
   button {flex:1;padding:.55rem .25rem}
+  #share-view {flex:0 0 auto;padding:.5rem .7rem}
 }
 @container (max-width:33.125rem) {
   #metrics {gap:.6rem}
@@ -136,7 +162,7 @@ footer a {flex-shrink:0}
 @media print {
   :root {color-scheme:light;--panel:#fff;--bg:#fff;--ink:black;--soft:#333;--line:#ccc;--accent:#06635a}
   header,.scope {color:black;background:white}
-  nav,.scrub,#reports {display:none}
+  nav,.scrub,#reports,#local,#share-view,#share-replay,dialog {display:none}
   .panel,#metrics {break-inside:avoid}
 }
 
@@ -163,6 +189,8 @@ footer a {flex-shrink:0}
 #vehicle-detail {font-variant-numeric:tabular-nums}
 #plane {padding:.2rem 0 .6rem}
 #plane svg {width:100%;height:198px;display:block}
+#plane g {cursor:pointer}
+#plane g:hover rect {stroke:white;stroke-width:1.6}
 #plane text {font:11px system-ui,sans-serif;fill:#bccedc}
 .window h3 {font-size:1rem;color:var(--ink);font-weight:650}
 .window table {margin:1rem 0}
@@ -181,6 +209,7 @@ footer a {flex-shrink:0}
   #incident {grid-column:1/-1}
   .controls select {grid-column:span 2;width:100%}
   .transport a {margin-left:0}
+  #share-replay {flex:0 0 auto;padding:.5rem .7rem}
   .window :is(th,td) {font-size:.8rem;padding:.65rem .25rem}
   .window {min-width:0}
   .window th {overflow-wrap:anywhere}
@@ -191,6 +220,7 @@ footer a {flex-shrink:0}
   #metrics,.controls {grid-template-columns:1fr}
   .controls select {grid-column:auto}
   .bar nav {justify-content:space-between;width:100%;gap:.5rem}
+  #share-view,#share-replay {width:100%;flex-shrink:1}
   .panel {padding:.75rem;overflow-wrap:anywhere}
   #signals {flex-direction:column;align-items:stretch}
   .controls button {white-space:normal}

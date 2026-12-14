@@ -27,7 +27,8 @@ const descriptions = {
   partial_evidence: "This run lacks infrastructure, traffic and trip records. Missing measurements stay unavailable."
 };
 let current = variations[0];
-const signalNames = ["RSU load", "Traffic speed", "Queue"];
+const measures = new Map([["load", "RSU load"], ["speed", "Traffic speed"], ["queue", "Queue"]]);
+const signalNames = [...measures.values()];
 let signal = signalNames[0];
 let times = [];
 
@@ -149,7 +150,7 @@ function showChart() {
   slider.max = times.length - 1;
   const width = box.clientWidth;
   if (!width) return;
-  const chart = svg("svg", {role: "img", "aria-label": signals[signal] + " over time for both runs. Use the slider to inspect each sample."});
+  const chart = svg("svg", {role: "img", "aria-label": signals[signal] + " over time for both runs. Select a point or use the slider to inspect each sample."});
   const max = Math.max(1, ...series.flat().map(([, v]) => v).filter(Number.isFinite));
   const step = signal === "RSU load" && max <= 100 ? 25 : Math.max(1, Math.ceil(max / 4));
   const x = time => 35 + (width - 49) * (time - times[0]) / (times.at(-1) - times[0] || 1);
@@ -183,6 +184,9 @@ function showChart() {
     }
     chart.append(svg("path", {d:path,fill:"none",stroke:colour,"stroke-width":2.75,
       "stroke-linejoin":"round","stroke-dasharray":i ? "none" : "5 5"}));
+    const unit = {"RSU load":"%", "Traffic speed":" m/s", "Queue":" tasks"}[signal];
+    const reading = v => number(v, 2) + (unit === " tasks" && v === 1 ? " task" : unit);
+    const name = i ? current.name : "Baseline";
     for (const [t, v] of points) {
       if (!Number.isFinite(v)) continue;
       const radius = t === chosen ? 5.5 : 3;
@@ -190,12 +194,11 @@ function showChart() {
         : svg("rect",{x:x(t)-radius,y:y(v)-radius,width:2*radius,height:2*radius,rx:1});
       mark.setAttribute("fill",colour);
       mark.setAttribute("stroke","var(--panel)");
+      mark.append(svg("title", {}, name + " · " + number(t) + " s · " + reading(v)));
       chart.append(mark);
     }
     const v = values.get(chosen);
-    const unit = {"RSU load":"%", "Traffic speed":" m/s", "Queue":" tasks"}[signal];
-    const text = Number.isFinite(v) ? number(v, 2) + (unit === " tasks" && v === 1 ? " task" : unit) : "Unavailable";
-    output.append(element("span", (i ? current.name : "Baseline") + "  " + text));
+    output.append(element("span", name + "  " + (Number.isFinite(v) ? reading(v) : "Unavailable")));
   });
   box.replaceChildren(chart);
   const index = current.frames.findIndex(f => f.time === chosen);
@@ -234,6 +237,7 @@ function prepareReplay() {
   byId("replay").hidden = false;
   byId("run-name").textContent = current.name;
   byId("missing-replay").hidden = frames.length > 0;
+  byId("share-replay").hidden = !frames.length;
   byId("player").hidden = !frames.length;
   if (!frames.length) return;
   frameSlider.max = frames.length - 1;
@@ -300,12 +304,27 @@ function showFrame() {
       "stroke-width":3, opacity:.46, "stroke-linecap":"round"
     }));
     const marker = svg("g", {transform:"translate(" + x(v.x) + " " + y(v.y) + ")"});
-    marker.append(svg("title", {}, v.id + " · x " + v.x + " · y " + v.y));
+    marker.append(svg("title", {}, "Follow " + v.id + " · x " + v.x + " · y " + v.y));
+    marker.append(svg("circle", {r:13, fill:"transparent"}));
     if (v.id === selected) marker.append(svg("circle", {r:12,stroke:colour,fill:"none","stroke-width":1.5}));
     marker.append(svg("rect", {x:-8,y:-4,width:16,height:8,rx:3,fill:colour}));
     marker.append(svg("rect", {x:-3,y:-3,width:6,height:6,rx:1.4,fill:"#152C41"}));
     scene.append(marker);
   }
+  // Neighbouring tap targets can touch on narrow screens. Pick the closest centre.
+  scene.addEventListener("click", event => {
+    const rect = scene.getBoundingClientRect();
+    let closest;
+    let limit = 15;
+    for (const v of frame.vehicles) {
+      const distance = Math.hypot(event.clientX - rect.left - x(v.x), event.clientY - rect.top - y(v.y));
+      if (distance < limit) { closest = v; limit = distance; }
+    }
+    if (closest) {
+      byId("vehicle").value = closest.id;
+      showFrame();
+    }
+  });
   box.replaceChildren(scene);
 }
 byId("vehicle").addEventListener("change", showFrame);
@@ -323,6 +342,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 document.addEventListener("keydown", e => { if (e.key === "Escape") pause(); });
 
 function render() {
+  byId("view-error").hidden = true;
   current = variations[byId("scenario").selectedIndex];
   showMetrics();
   showInputs();
@@ -338,8 +358,10 @@ for (const label of signalNames) {
 byId("scenario").addEventListener("change", render);
 byId("see-all").addEventListener("click", () => { byId("all-inputs").open = true; });
 byId("sample").addEventListener("input", () => { pause(); showChart(); });
-byId("chart").addEventListener("pointermove", event => {
-  if (event.pointerType !== "mouse" || timer !== null || !times.length) return;
+// A deliberate tap, click or keyboard choice stays put while moving to Share.
+byId("chart").addEventListener("click", event => {
+  if (!times.length) return;
+  pause();
   const bounds = byId("chart").getBoundingClientRect();
   const position = (event.clientX - bounds.x - 35) / (bounds.width - 49);
   const time = times[0] + position * (times.at(-1) - times[0]);
@@ -350,5 +372,93 @@ byId("chart").addEventListener("pointermove", event => {
     showChart();
   }
 });
+
+// Use the public example address even from a local ZIP. Never copy the page's
+// path, query string, or a fragment supplied by someone else into the link.
+const demoAddress = "https://abdulla4akash.github.io/traffictwin-studio/";
+const share = byId("share");
+const link = byId("share-url");
+function shareView(section) {
+  pause();
+  const key = [...measures.keys()].find(id => measures.get(id) === signal);
+  const parts = [section, current.scenario_id, key];
+  const description = [current.name, signal];
+  const frame = current.frames[frameIndex()];
+  if (frame) {
+    const vehicle = byId("vehicle").value;
+    parts.push(frame.time, vehicle);
+    description.push(number(frame.time) + " s", vehicle);
+  }
+  link.value = demoAddress + "#" + parts.join("/");
+  byId("share-description").textContent = description.join(" · ");
+  byId("copy-status").textContent = "";
+  share.showModal();
+  link.select();
+  link.scrollLeft = 0;
+}
+byId("share-view").hidden = false;
+byId("share-view").addEventListener("click", () => shareView("compare"));
+byId("share-replay").addEventListener("click", () => shareView("replay"));
+byId("close-share").addEventListener("click", () => share.close());
+link.addEventListener("click", () => link.select());
+function enableCopy(button, source, status, message) {
+  const read = () => source === link ? link.value : source.textContent;
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    const text = read();
+    try {
+      await navigator.clipboard.writeText(text);
+      if (text === read()) status.textContent = message;
+    } catch {
+      if (text !== read() || (source === link && !share.open)) return;
+      source.focus();
+      if (source === link) link.select();
+      else window.getSelection().selectAllChildren(source);
+      status.textContent = "Use your device’s Copy command on the selected text.";
+    }
+  });
+}
+enableCopy(byId("copy-link"), link, byId("copy-status"), "Link copied.");
+enableCopy(byId("copy-command"), byId("launch-command"), byId("command-status"), "Command copied.");
+
+// Only exact identities in this edition of the synthetic demo can be restored.
+function readView(fragment) {
+  const parts = fragment.split("/");
+  const [section, id, key, time, vehicle] = parts;
+  const run = variations.find(item => item.scenario_id === id);
+  if (!run || !measures.has(key)) return null;
+  const measure = measures.get(key);
+  if (!run.frames.length) {
+    return section === "compare" && parts.length === 3 ? {section, id, measure} : null;
+  }
+  const index = run.frames.findIndex(frame => String(frame.time) === time);
+  if (parts.length !== 5 || index < 0 ||
+      !run.frames[index].vehicles.some(v => v.id === vehicle)) return null;
+  return {section, id, measure, index, vehicle};
+}
+function restoreView() {
+  if (share.open) share.close();
+  byId("view-error").hidden = true;
+  const fragment = location.hash.slice(1);
+  if (!/^(compare|replay)\//.test(fragment)) return;
+  const view = fragment.length <= 160 && readView(fragment);
+  if (!view) {
+    byId("view-error").hidden = false;
+    byId("workspace").scrollIntoView();
+    return;
+  }
+  byId("scenario").value = view.id;
+  signal = view.measure;
+  render();
+  if (view.index !== undefined) {
+    byId("vehicle").value = view.vehicle;
+    setFrame(view.index);
+  }
+  const panel = byId(view.section);
+  panel.focus({preventScroll:true});
+  panel.scrollIntoView({block:panel.offsetHeight < innerHeight ? "center" : "start"});
+}
 window.addEventListener("resize", showChart);
+window.addEventListener("hashchange", restoreView);
 render();
+restoreView();

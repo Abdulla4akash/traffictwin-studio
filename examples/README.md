@@ -19,7 +19,9 @@ Start with a question. Each exercise is self-contained. All examples use synthet
 
 [![TrafficTwin offline explorer showing stressed demand, metric changes and an interactive roadside load chart](../docs/images/offline-demo.png)](https://abdulla4akash.github.io/traffictwin-studio/)
 
-Select **Stressed demand → Replay → Jump to incident**. Choose **Next** to reach 150 s, then select a vehicle to follow. The table compares events in the same time window for each run. **Play** advances through the saved frames and stops at the last sample. Press **Escape** to pause. These synthetic coordinates are illustrative. Read speeds from the saved measurements.
+Select **Stressed demand → Replay → Jump to incident**. Choose **Next** to reach 150 s or [open that frame directly](https://abdulla4akash.github.io/traffictwin-studio/#replay/stressed_demand/load/150/veh-002). Tap a marker or choose a vehicle under **Follow vehicle**. The table compares fleet events in the same time window for each run. **Play** advances through the saved frames and stops at the last sample. Press **Escape** to pause. These synthetic coordinates are illustrative. Read speeds from the saved measurements.
+
+To share the selected time and vehicle, choose **Share replay → Copy link**. For a chart, click a sample or move the slider, then choose **Share view**. Try [the bottleneck queue at 210 seconds](https://abdulla4akash.github.io/traffictwin-studio/#compare/infrastructure_bottleneck/queue/210/veh-001) and [the same measurement with missing evidence](https://abdulla4akash.github.io/traffictwin-studio/#compare/partial_evidence/queue). The second link has no timestamp or vehicle because the example contains no position samples.
 
 The archive contains the explorer, five HTML reports and a checksum manifest. It is built from a fresh synthetic workspace using [build_example_archive.py](../scripts/build_example_archive.py).
 

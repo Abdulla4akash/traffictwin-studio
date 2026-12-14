@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
+from urllib.parse import urlsplit
+from zipfile import ZipFile
 
 import pytest
 
@@ -41,6 +44,44 @@ def test_offline_view_stays_local_and_cannot_close_the_data_tag() -> None:
     assert "traffictwin start --prepare-only" in html
     assert "cd .traffictwin-demo/bundles" in html
     assert "\\u003c/script\\u003e" in html
+
+
+def test_shared_demo_links_identify_real_samples_in_the_download() -> None:
+    root = Path(__file__).parents[2]
+    owner, repo = urlsplit(REPOSITORY_URL).path.strip("/").split("/")
+    public = f"https://{owner.lower()}.github.io/{repo}/"
+    with ZipFile(root / "examples/TrafficTwin-demo.zip") as archive:
+        html = archive.read("TrafficTwin-demo/index.html").decode()
+    assert f'const demoAddress = "{public}"' in html
+    assert "location.href" not in html and "location.search" not in html
+    payload = json.loads(html.split('id="payload">', 1)[1].split("</script>", 1)[0])
+    variants = {run["scenario_id"]: run for run in payload["scenarios"][1:]}
+    docs = ("README.md", "examples/README.md", "docs/deployment.md")
+    views = {
+        fragment
+        for path in docs
+        for fragment in re.findall(
+            re.escape(public) + r"#([^)]+)", (root / path).read_text(encoding="utf-8")
+        )
+    }
+    assert "replay/stressed_demand/load/150/veh-002" in views
+    assert "compare/infrastructure_bottleneck/queue/210/veh-001" in views
+    assert "compare/partial_evidence/queue" in views
+    for view in views:
+        section, scenario, key, *sample = view.split("/")
+        assert section in {"compare", "replay"}
+        run = variants[scenario]
+        signal = {"load": "RSU load", "speed": "Traffic speed", "queue": "Queue"}[key]
+        if not run["frames"]:
+            assert section == "compare" and not sample and not run["traces"][signal]
+            continue
+        timestamp, vehicle = sample
+        (frame,) = [f for f in run["frames"] if f"{f['time']:g}" == timestamp]
+        assert any(v["id"] == vehicle for v in frame["vehicles"])
+        assert frame["time"] in dict(run["traces"][signal])
+        if view == "replay/stressed_demand/load/150/veh-002":
+            assert (frame["arrivals"], frame["completions"]) == (11, 3)
+            assert frame["incidents"]
 
 
 def test_static_demo_uses_exact_inputs_and_keeps_previous_site_on_failure(tmp_path: Path) -> None:

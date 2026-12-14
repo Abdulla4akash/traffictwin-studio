@@ -27,3 +27,22 @@ def test_replay_clock_bounds_and_window_counts() -> None:
     assert clock.step(10).current_timestamp_s == 10
     assert clock.reset().current_timestamp_s == 0
     assert replay_window_counts(tables, 10)["task_arrivals"] == 3
+
+
+def test_replay_includes_both_endpoints_and_excludes_neighbouring_events() -> None:
+    tables = bundle_result("baseline_valid").canonical
+    times = [(89.0, 89.5), (89.5, 90.0), (90.0, 90.5), (149.5, 150.0), (150.0, 150.5)]
+    tables.tasks = [
+        tables.tasks[0].model_copy(
+            update={
+                "task_id": f"window-{i}",
+                "arrival_time_s": start,
+                "completion_time_s": end,
+                "latency_ms": 500.0,
+            }
+        )
+        for i, (start, end) in enumerate(times)
+    ]
+    counts = replay_window_counts(tables, 150.0)
+    assert counts["task_arrivals"] == 3
+    assert counts["task_completions"] == 3

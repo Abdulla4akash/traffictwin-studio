@@ -136,10 +136,10 @@ def test_first_comparison_guide_matches_source_rows(starter: Path) -> None:
         results = json.loads(metrics.read_text(encoding="utf-8"))["results"]
         values = {item["metric_key"]: item["value"] for item in results}
         assert values["task.latency.p95_ms"] == pytest.approx(p95)
-        # Replay at 150 seconds counts events in the preceding minute, excluding 90.
+        # Replay includes events at both ends of the 90–150 second window.
         assert (
             tuple(
-                sum(1 for row in tasks if row[key] and 90 < float(row[key]) <= 150)
+                sum(1 for row in tasks if row[key] and 90 <= float(row[key]) <= 150)
                 for key in ("arrival_time", "completion_time")
             )
             == window_counts

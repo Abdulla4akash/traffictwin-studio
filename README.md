@@ -8,7 +8,9 @@ TrafficTwin Studio is a local research workbench for traffic and vehicular edge 
 
 ![The TrafficTwin workbench comparing baseline and stressed demand. The chart shows roadside load over five minutes and a table shows completion, latency, trip time and queue length.](docs/images/workbench.png)
 
-[Open the live demo](https://abdulla4akash.github.io/traffictwin-studio/) and choose **Stressed demand → Replay → Jump to incident**. Step forward to 150 seconds and compare arrivals with completions. The demo uses six synthetic scenarios and five reports. To use it offline, extract the [demo ZIP](examples/TrafficTwin-demo.zip?raw=true) and open `index.html`.
+[Replay the incident at 150 seconds](https://abdulla4akash.github.io/traffictwin-studio/#replay/stressed_demand/load/150/veh-002). The stressed run shows 11 arrivals and 3 completions in the last minute. The baseline shows 7 of each. Select a vehicle to follow it, then choose **Share replay** to send someone the same frame.
+
+The [live demo](https://abdulla4akash.github.io/traffictwin-studio/) uses six synthetic scenarios and five reports. To use it offline, extract the [demo ZIP](examples/TrafficTwin-demo.zip?raw=true) and open `index.html`.
 
 ## Start locally
 

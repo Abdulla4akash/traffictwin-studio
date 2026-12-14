@@ -14,6 +14,7 @@
 - Browsing saved execution records leaves empty and older registries unchanged. The import screens explain invalid paths and distinguish new runs from duplicates. Changing the selected files or destination clears stale import results. TOS summary imports recheck the inspected package fingerprint.
 - Added a SUMO summary step selector, a shortcut to peak halting and a searchable trip table that distinguishes incomplete and never-departed vehicles.
 - Published the [browser demo](https://abdulla4akash.github.io/traffictwin-studio/) with six synthetic scenarios and five reports. Its files match the offline download.
+- Added links to specific charts and replay frames. Select a vehicle directly on the plot or use the keyboard to choose it from the list.
 - Added an offline explorer with synchronised vehicle playback and task windows, plus self-contained HTML comparison reports. Corrected the values shown for changed inputs and kept missing measurements distinct from zero.
 - Reorganised the installation guide, example gallery and documentation index. Preserved the original handoff notes in [development history](docs/history/handoffs/README.md).
 
