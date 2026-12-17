@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 import shutil
+import signal
 import sys
 import tempfile
+import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from types import FrameType
+from typing import Annotated, Any
 
 import typer
 
@@ -30,16 +36,208 @@ DEFAULT_POLICY_SETS = (
 )
 
 
+# Signals that end a run. Each one is turned into an exception while a run is in
+# progress, so that the partial output can be removed before the signal takes its
+# usual effect. SIGKILL cannot be caught by any process.
+_STOP_SIGNALS = tuple(
+    getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name)
+)
+
+
+class _Interrupted(BaseException):
+    """A stop signal arrived. ``except Exception`` in a user policy does not catch it."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum = signum
+
+
+class _SignalGuard:
+    """Hold stop signals while a run builds its output, then hand them to the previous handlers.
+
+    The first stop signal raises ``_Interrupted`` once. Later ones are only recorded,
+    so that cleanup can finish. After ``restore`` the previous handlers are back and
+    ``deliver`` sends the recorded signal to them. Only the main thread can set
+    signal handlers. Elsewhere, and for any signal that is ignored or has a handler
+    not set from Python, nothing is changed.
+    """
+
+    def __init__(self) -> None:
+        self.previous: dict[int, Any] = {}
+        self.pending: int | None = None
+        self.armed = False
+
+    def install(self) -> None:
+        if threading.current_thread() is not threading.main_thread():
+            return
+        self.armed = True
+        for signum in _STOP_SIGNALS:
+            try:
+                current = signal.getsignal(signum)
+            except (OSError, ValueError):
+                continue
+            if current is None or current == signal.SIG_IGN:
+                continue
+            # Record first, so that a signal arriving right after the swap is still undone.
+            self.previous[signum] = current
+            try:
+                signal.signal(signum, self._handle)
+            except (OSError, ValueError):
+                del self.previous[signum]
+
+    def _handle(self, signum: int, frame: FrameType | None) -> None:
+        if self.pending is None:
+            self.pending = signum
+        if self.armed:
+            self.armed = False
+            raise _Interrupted(signum)
+
+    def disarm(self) -> None:
+        self.armed = False
+
+    def restore(self) -> None:
+        self.armed = False
+        while self.previous:
+            signum, handler = self.previous.popitem()
+            signal.signal(signum, handler)
+
+    def deliver(self) -> None:
+        """Send the recorded signal again, now that the previous handler is back in place."""
+
+        if self.pending is not None:
+            signal.raise_signal(self.pending)
+
+
+def _settle(guard: _SignalGuard, action: Callable[[], None]) -> None:
+    """Run a cleanup step to the end even if the first stop signal lands inside it.
+
+    The guard raises at most once, and every cleanup step can be repeated safely.
+    """
+
+    while True:
+        try:
+            guard.disarm()
+            action()
+            return
+        except _Interrupted:
+            continue
+
+
+def _already_exists(output: Path) -> ValueError:
+    message = f"{output} already exists. Choose a new directory."
+    try:
+        empty = output.is_dir() and not output.is_symlink() and not any(output.iterdir())
+        prefix = f".{output.name}-"
+        staged = empty and any(
+            item.name.startswith(prefix) for item in output.parent.iterdir() if item.is_dir()
+        )
+    except OSError:
+        staged = False
+    if staged:
+        message += (
+            f" It is empty and a hidden {prefix}* directory sits beside it, which a run that "
+            "was killed (for example with SIGKILL) leaves behind. If no run is still using "
+            "them, delete both yourself and run again."
+        )
+    return ValueError(message)
+
+
+class _Output:
+    """Own the result directory: claim it first, build beside it, publish complete results only.
+
+    The result directory is created empty at the start, which claims the name: a
+    second run, or another program, cannot take it. Results are built in a hidden
+    staging directory beside it and renamed over the empty claim at the end. After a
+    failure only what this run created is removed, and directories only while empty.
+    """
+
+    def __init__(self, output: Path) -> None:
+        self.output = output
+        self.parents: list[Path] = []
+        self.claimed = False
+        self.staging: Path | None = None
+
+    def claim(self) -> Path:
+        missing: list[Path] = []
+        parent = self.output.parent
+        while not (parent.exists() or parent.is_symlink()):
+            missing.append(parent)
+            parent = parent.parent
+        for directory in reversed(missing):
+            try:
+                directory.mkdir()
+            except FileExistsError:
+                if not directory.is_dir():
+                    raise NotADirectoryError(f"{directory} is not a directory") from None
+                continue  # Created by someone else at the same time: not ours to remove.
+            self.parents.append(directory)
+        try:
+            self.output.mkdir()
+        except FileExistsError:
+            raise _already_exists(self.output) from None
+        self.claimed = True
+        self.staging = Path(
+            tempfile.mkdtemp(prefix=f".{self.output.name}-", dir=self.output.parent)
+        )
+        return self.staging
+
+    def publish(self) -> None:
+        assert self.staging is not None
+        self.staging.chmod(0o755)
+        if os.name == "nt":
+            # Windows cannot rename onto a directory. Removing the claim fails unless it
+            # is still empty, and the rename below never replaces anything there.
+            self.output.rmdir()
+            self.claimed = False
+        # POSIX replaces only an empty directory, so this fails if anything was put in
+        # the claimed directory meanwhile.
+        self.staging.rename(self.output)
+        self.staging = None
+        self.claimed = False
+        self.parents.clear()
+
+    def discard(self) -> list[Path]:
+        """Remove what this run created and return any of it that could not be removed."""
+
+        left: list[Path] = []
+        if self.staging is not None:
+            shutil.rmtree(self.staging, ignore_errors=True)
+            if os.path.lexists(self.staging):
+                left.append(self.staging)
+            self.staging = None
+        if self.claimed:
+            try:
+                self.output.rmdir()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                left.append(self.output)
+            self.claimed = False
+        for directory in reversed(self.parents):
+            try:
+                directory.rmdir()
+            except OSError:
+                break  # Not empty, so it now holds something that is not ours.
+        self.parents.clear()
+        return left
+
+
 def _fcd_scenario(path: Path, rsus: list[str], duration_s: int | None, rate: float) -> Scenario:
     mobility = load_fcd(path)
     if not rsus:
         raise ValueError("give at least one --rsu x,y position with --fcd")
+    if not math.isfinite(rate):
+        raise ValueError("--rate must be a finite number")
     units: list[Rsu] = []
     for number, text in enumerate(rsus, start=1):
         x_text, separator, y_text = text.partition(",")
-        if not separator:
-            raise ValueError(f"cannot read --rsu {text!r}; use x,y in metres")
-        units.append(Rsu(rsu_id=f"rsu-{number:02d}", x_m=float(x_text), y_m=float(y_text)))
+        try:
+            x_m, y_m = float(x_text), float(y_text)
+        except ValueError:
+            separator = ""
+        if not separator or not (math.isfinite(x_m) and math.isfinite(y_m)):
+            raise ValueError(f"cannot read --rsu {text!r}; use x,y in metres as finite numbers")
+        units.append(Rsu(rsu_id=f"rsu-{number:02d}", x_m=x_m, y_m=y_m))
     last = max(times[-1] for times in mobility.times_us.values()) + mobility.step_us
     return scenario_from_mobility(
         "fcd",
@@ -108,45 +306,93 @@ def run(
     # It goes last on the path so that it cannot shadow an installed module.
     if "" not in sys.path and str(Path.cwd()) not in sys.path:
         sys.path.append(str(Path.cwd()))
-    staging: Path | None = None
+    guard = _SignalGuard()
+    text: str | None = None
+    error: Exception | None = None
     try:
-        if output.exists() or output.is_symlink():
-            raise ValueError(f"{output} already exists. Choose a new directory.")
-        if fcd is not None:
-            chosen = _fcd_scenario(fcd, rsu or [], duration, rate)
-        elif scenario in SCENARIOS:
-            chosen = SCENARIOS[scenario]()
+        try:
+            guard.install()
+            if output.exists() or output.is_symlink():
+                raise _already_exists(output)
+            if fcd is not None:
+                chosen = _fcd_scenario(fcd, rsu or [], duration, rate)
+            elif scenario in SCENARIOS:
+                chosen = SCENARIOS[scenario]()
+            else:
+                raise ValueError(
+                    f"unknown scenario {scenario!r}. Use one of: {', '.join(SCENARIOS)}"
+                )
+            policy_sets = [PolicySet.parse(item) for item in (policy or DEFAULT_POLICY_SETS)]
+            seed_list = list(range(first_seed, first_seed + seeds))
+            text = _write(output, guard, chosen, policy_sets, seed_list, bundles=bundles)
+        except (ValueError, OSError, ImportError, AttributeError, TypeError) as exc:
+            error = exc
+        except _Interrupted:
+            pass
+    finally:
+        # Any other error, such as one raised inside a user's policy, keeps its traceback.
+        _settle(guard, guard.restore)
+    if guard.pending is not None:
+        name = signal.Signals(guard.pending).name
+        if text is None:
+            typer.echo(f"Stopped by {name} before the run finished; nothing was written.", err=True)
         else:
-            raise ValueError(f"unknown scenario {scenario!r}. Use one of: {', '.join(SCENARIOS)}")
-        policy_sets = [PolicySet.parse(text) for text in (policy or DEFAULT_POLICY_SETS)]
-        seed_list = list(range(first_seed, first_seed + seeds))
-        # Build beside the destination and publish only a complete result.
-        output.parent.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=f".{output.name}-", dir=output.parent))
+            typer.echo(f"Stopped by {name} after writing {output}.", err=True)
+        # The previous handler now decides: by default the process ends by this signal.
+        guard.deliver()
+        raise typer.Exit(code=128 + guard.pending)
+    if error is not None:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    assert text is not None
+    typer.echo(text)
+    typer.echo(f"{EVIDENCE_LABEL}: wrote {output / 'benchmark.md'} and benchmark.json")
+    if bundles:
+        typer.echo(f"Open any run in Studio from {output / 'runs'}")
+
+
+def _write(
+    output: Path,
+    guard: _SignalGuard,
+    scenario: Scenario,
+    policy_sets: list[PolicySet],
+    seeds: list[int],
+    *,
+    bundles: bool,
+) -> str:
+    """Run the benchmark into a new directory and return the Markdown report.
+
+    On any failure, including an error raised inside a user's policy or a stop
+    signal, remove everything this run created and report what could not be removed.
+    """
+
+    target = _Output(output)
+    published = False
+    try:
+        staging = target.claim()
 
         def keep(item: PolicySet, seed: int, result: RunResult) -> None:
             from traffictwin.env.bundle import write_run_bundle
 
-            assert staging is not None
             write_run_bundle(result, staging / "runs" / item.name / f"seed-{seed}", label=item.name)
 
-        report = run_benchmark(chosen, policy_sets, seed_list, on_run=keep if bundles else None)
+        report = run_benchmark(scenario, policy_sets, seeds, on_run=keep if bundles else None)
         (staging / "benchmark.json").write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
         text = benchmark_markdown(report)
         (staging / "benchmark.md").write_text(text, encoding="utf-8")
-        staging.chmod(0o755)
-        staging.rename(output)
-    except (ValueError, OSError, ImportError, AttributeError, TypeError) as exc:
-        typer.echo(f"Error: {exc}", err=True)
-        raise typer.Exit(code=1) from exc
+        if guard.pending is not None:
+            # A signal arrived but was swallowed by user code. Do not publish.
+            raise _Interrupted(guard.pending)
+        target.publish()
+        published = True
+        return text
     finally:
-        # After a successful rename the staging path no longer exists. After any
-        # failure, including an error raised inside a user's policy, remove it.
-        if staging is not None and staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
-    typer.echo(text)
-    typer.echo(f"{EVIDENCE_LABEL}: wrote {output / 'benchmark.md'} and benchmark.json")
-    if bundles:
-        typer.echo(f"Open any run in Studio from {output / 'runs'}")
+        if not published:
+            _settle(guard, lambda: _discard(target))
+
+
+def _discard(target: _Output) -> None:
+    for path in target.discard():
+        typer.echo(f"Could not remove {path}; check it and remove it yourself.", err=True)
