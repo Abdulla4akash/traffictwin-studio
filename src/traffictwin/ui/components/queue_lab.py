@@ -10,6 +10,7 @@ import streamlit as st
 
 from traffictwin.integration.sumo_recording import Recording
 from traffictwin.rendering.task_timeline import seconds
+from traffictwin.synthetic.queue_capacity import PACES
 from traffictwin.synthetic.queue_lab import (
     CASES,
     LIMITATIONS,
@@ -25,6 +26,7 @@ from traffictwin.synthetic.queue_lab import (
 from traffictwin.synthetic.queue_receipt import MAX_RECEIPT_MIB, verify_comparison
 from traffictwin.task_timeline import TaskTimeline, task_outcome
 from traffictwin.ui.components.queue_allocation import render_allocation
+from traffictwin.ui.components.queue_capacity import render_capacity
 
 # Keep calculation inputs independent of fragment widget cleanup on seek, playback
 # and navigation. A new run, or switching between Home, Replay and SUMO, resets them.
@@ -47,6 +49,7 @@ _DEFAULTS = {
     "ql_size": 100_000,
     "ql_work": 1_000_000,
     "ql_due": 200,
+    "ql_cap_open": False,
 }
 
 
@@ -86,7 +89,7 @@ def _settings(*, burst: bool = False) -> QueueSettings:
     if not burst:
         pace = cols[2].selectbox(
             "Arrival rate",
-            [1, 10, 50, 100, 200, 500, 1000],
+            PACES,
             format_func=lambda x: f"{x}×",
             **_binding("ql_pace"),
         )
@@ -493,6 +496,7 @@ def render_queue_lab(history: TaskTimeline, index: int | None, *, home: bool = F
         )
         _table(report)
         _inspect(report, focus, history)
+        render_capacity(report, which=st.session_state["ql_choice"])
         render_allocation(report, case=st.session_state["ql_case"])
         _check_download(history)
 
