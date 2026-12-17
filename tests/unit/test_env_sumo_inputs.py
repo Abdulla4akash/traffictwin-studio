@@ -255,9 +255,7 @@ Path('raw.xml').write_text({FCD!r})
     assert record["routes_sha256"] == hashlib.sha256(ROUTES.read_bytes()).hexdigest()
 
 
-def test_installed_sumo_vehicle_type_distribution(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_installed_sumo_vehicle_type_distribution(tmp_path: Path) -> None:
     if shutil.which("sumo") is None:
         pytest.skip("SUMO is not on PATH")
     types = tmp_path / "types.xml"
@@ -282,6 +280,10 @@ def test_installed_sumo_vehicle_type_distribution(
     [
         "<configuration><vType id='a'/></configuration>",
         "<vType id='a'/>",
+        "<additional/>",
+        "<routes/>",
+        "<routes><vType id='a' imgFile='local.png'/></routes>",
+        "<routes><vType id='a' osgFile='local.obj'/></routes>",
         "<additional><vType id='a'/><vType id='a'/></additional>",
         "<additional><vType/></additional>",
         "<additional><vType id='a'><vType id='b'/></vType></additional>",

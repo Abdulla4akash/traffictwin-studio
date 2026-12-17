@@ -21,9 +21,20 @@ from defusedxml import ElementTree
 from traffictwin.env.mobility import load_fcd
 from traffictwin.env.model import EVIDENCE_LABEL, LIMITATIONS, MICROSECONDS, MobilityTrace, Rsu
 
-_NET = set(
-    "edge lane junction request connection tlLogic phase location type neigh roundabout".split()  # noqa: SIM905
-)
+_NET = {
+    "connection",
+    "edge",
+    "junction",
+    "lane",
+    "location",
+    "neigh",
+    "phase",
+    "prohibition",
+    "request",
+    "roundabout",
+    "tlLogic",
+    "type",
+}
 _ROUTES = set("vType vehicle route flow trip routeDistribution vTypeDistribution".split())  # noqa: SIM905
 _ATTRIBUTES = set(
     """
@@ -46,6 +57,19 @@ _TYPE_VALUES = {
     "emissionClass": re.compile(r"(?:zero|(?:HBEFA[234]?|Zero|Energy)/[A-Za-z0-9_-]{1,64})"),
     "lcCooperative": re.compile(r"[-+]?(?:[0-9]{1,6}(?:\.[0-9]{0,9})?|\.[0-9]{1,9})"),
 }
+# Network options are tied to the specific SUMO element. A turn restriction
+# refers to two movements by edge id and cannot introduce an input reference.
+_BOOLEAN = re.compile(r"(?:0|1|true|false)")
+_MOVEMENT = re.compile(r"[^<>\s$]+->[^<>\s$]+")
+_NETWORK_VALUES = {
+    ("net", "checkLaneFoesAll"): _BOOLEAN,
+    ("junction", "rightOfWay"): re.compile(r"(?:edgePriority|default)"),
+    ("connection", "visibility"): re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9})?"),
+    ("connection", "keepClear"): _BOOLEAN,
+    ("connection", "uncontrolled"): _BOOLEAN,
+    ("prohibition", "prohibitor"): _MOVEMENT,
+    ("prohibition", "prohibited"): _MOVEMENT,
+}
 _SCHEMA = "{http://www.w3.org/2001/XMLSchema-instance}noNamespaceSchemaLocation"
 _MAX_XML = 128 * 1024**2
 _MAX_FCD = 512 * 1024**2
@@ -55,15 +79,16 @@ _TIMEOUT = 120
 class _LocalXML:
     """Stream only supported XML into SUMO. Never pass the original bytes or paths."""
 
-    def __init__(self, root: str, output: TextIO) -> None:
+    def __init__(self, root: str, output: TextIO, type_ids: set[str] | None) -> None:
         self.root = root
         self.output = output
-        self.depth = 0
-        self.types: set[str] = set()
-        # Vehicle type files only: open element tags (at most three) and the
-        # number of vType children seen in the open vTypeDistribution.
+        self.types = type_ids if type_ids is not None else set()
         self.open: list[str] = []
         self.members = 0
+
+    @property
+    def depth(self) -> int:
+        return len(self.open)
 
     def _type_file(self, tag: str, attrs: dict[str, str]) -> str:
         """Check one vehicle type file element; return the tag to write."""
@@ -95,23 +120,38 @@ class _LocalXML:
         written = tag
         if self.root == "types":
             written = self._type_file(tag, attrs)
-            self.open.append(written)
         elif self.depth == 0:
             if tag != self.root:
                 raise ValueError(f"expected <{self.root}> XML")
             attrs.pop(_SCHEMA, None)
         elif tag not in allowed or self.depth >= 8:
             raise ValueError(f"unsupported SUMO element {tag!r}")
-        if self.root == "routes" and tag in ("vType", "vTypeDistribution"):
-            self.types.add(attrs.get("id", ""))
-        self.depth += 1
+        if (
+            self.root == "routes"
+            and tag in ("vType", "vTypeDistribution")
+            and attrs.get("id", "") in self.types
+        ):
+            raise ValueError("vehicle type ids are also defined in routes")
+        if self.root == "net":
+            if self.open and self.open[-1] == "prohibition":
+                raise ValueError("SUMO turn restrictions cannot contain child elements")
+            if tag == "prohibition" and (
+                self.depth != 1 or set(attrs) != {"prohibitor", "prohibited"}
+            ):
+                raise ValueError("expected a top-level restriction with two SUMO movements")
+        self.open.append(written)
         self.output.write(f"<{written}")
         for key, value in attrs.items():
             lane_count = self.root == "net" and tag == "type" and key == "numLanes"
-            inert = _TYPE_VALUES.get(key) if self.root == "types" and tag == "vType" else None
-            if inert is not None and "$" not in value:
-                if not inert.fullmatch(value):
-                    raise ValueError(f"unsupported vehicle type {key} value")
+            pattern = None
+            if self.root == "net":
+                pattern = _NETWORK_VALUES.get((tag, key))
+            elif self.root == "types" and tag == "vType":
+                pattern = _TYPE_VALUES.get(key)
+            if pattern is not None and "$" not in value:
+                if not pattern.fullmatch(value):
+                    kind = "network" if self.root == "net" else "vehicle type"
+                    raise ValueError(f"unsupported {kind} {key} value")
             elif (key not in _ATTRIBUTES and not lane_count) or "$" in value:
                 raise ValueError(f"unsupported SUMO attribute or expansion in {key!r}")
             if key == "projParameter" and not re.fullmatch(
@@ -123,12 +163,10 @@ class _LocalXML:
             self.output.write(f" {key}={quoteattr(value)}")
         self.output.write(">")
 
-    def end(self, tag: str) -> None:
-        self.depth -= 1
-        if self.root == "types":
-            tag = self.open.pop()
-            if tag == "vTypeDistribution" and not self.members:
-                raise ValueError("vehicle type distributions need at least one <vType>")
+    def end(self, _tag: str) -> None:
+        tag = self.open.pop()
+        if self.root == "types" and tag == "vTypeDistribution" and not self.members:
+            raise ValueError("vehicle type distributions need at least one <vType>")
         self.output.write(f"</{tag}>\n")
 
     def data(self, text: str) -> None:
@@ -140,12 +178,12 @@ class _LocalXML:
 
 
 def _stage_xml(path: Path, destination: Path, root: str, types: set[str] | None = None) -> str:
-    """Rewrite supported XML; when given, types collects vType/vTypeDistribution ids."""
+    """Stage XML. Type files populate the id set, demand can only query it."""
     if not path.is_file() or path.stat().st_size > _MAX_XML:
         raise ValueError("expected a local XML file of at most 128 MiB")
     digest = hashlib.sha256()
     with path.open("rb") as source, destination.open("w", encoding="utf-8") as output:
-        target = _LocalXML(root, output)
+        target = _LocalXML(root, output, types)
         parser = ElementTree.DefusedXMLParser(target=target, forbid_dtd=True)
         try:
             while chunk := source.read(65536):
@@ -156,8 +194,8 @@ def _stage_xml(path: Path, destination: Path, root: str, types: set[str] | None 
             parser.close()
         except (ElementTree.ParseError, LookupError) as exc:
             raise ValueError(f"invalid {root} XML") from exc
-    if types is not None:
-        types.update(target.types)
+    if root == "types" and not target.types:
+        raise ValueError("expected at least one vehicle type")
     return digest.hexdigest()
 
 
@@ -293,10 +331,7 @@ def prepare_sumo(
             extra["vehicle_types_sha256"] = _stage_xml(
                 vehicle_types, work / "vtypes.xml", "types", defined
             )
-        demand: set[str] = set()
-        routes_sha = _stage_xml(routes, work / "routes.xml", "routes", demand)
-        if defined & demand:
-            raise ValueError("vehicle type ids are also defined in routes")
+        routes_sha = _stage_xml(routes, work / "routes.xml", "routes", defined)
         binary_sha = _sha(binary)
         raw = _simulate(binary, work, duration, seed, vehicle_types is not None)
         result = work / "result"

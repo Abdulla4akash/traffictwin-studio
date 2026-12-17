@@ -47,13 +47,16 @@ controls driving. Benchmark seeds control the scheduling workload.
 
 - One local, uncompressed `<net>` and one `<routes>` document, up to 128 MiB
   each. Use Cartesian metre coordinates. Ordinary lanes, junctions, connections,
-  signal phases, vehicle types, vehicles, routes, trips and flows are supported
-  within the attribute list in [sumo_inputs.py](../src/traffictwin/env/sumo_inputs.py).
+  signal phases, turn restrictions, vehicle types, vehicles, routes, trips and
+  flows are supported within the attribute list in
+  [sumo_inputs.py](../src/traffictwin/env/sumo_inputs.py).
+  Each top-level `<prohibition>` must describe a pair of edge movements.
   Projection metadata is restricted to simple markers and basic WGS84 UTM.
-- Optionally, one local `--vehicle-types` file (Python: `vehicle_types=`), up to
-  128 MiB. Its root must be `<additional>` or `<routes>`. Its children may be only
-  childless `<vType>` elements and top-level `<vTypeDistribution id=...>` elements
-  holding at least one childless `<vType>`. A distribution may carry only its `id`.
+- An optional local `--vehicle-types` file (`vehicle_types=` in Python), up to
+  128 MiB. Its root must be `<additional>` or `<routes>`. Include at least
+  one vehicle type. Put each `<vType>` directly under the root or in a
+  top-level `<vTypeDistribution>` group. Each group needs at least one
+  `<vType>` and only accepts the `id` attribute. Types cannot have children.
   Every `vType` and distribution id must be non-empty, unique in the file and not
   also defined by a `vType` or `vTypeDistribution` in the routes. The same
   attribute list and rejections apply. In this file `vType` may also set

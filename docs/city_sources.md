@@ -49,22 +49,25 @@ a fresh destination for retries.
 
 ## Prepare a local scenario
 
-Inspect the XML before use. For the Acosta subset select
-`acosta_buslanes.net.xml` as the SUMO network and `acosta.rou.xml` as demand.
-Load `acosta_vtypes.add.xml` as an additional file before demand. With
-`traffictwin bench prepare-sumo`, pass it as `--vehicle-types`. Despite its
-name, that file has a `<routes>` root holding vehicle type distributions and a
-plain vehicle type. The option accepts an `<additional>` or `<routes>` root with
-only childless `<vType>` elements and non-empty `<vTypeDistribution>` groups of
-them, under the rules in [bring_mobility.md](bring_mobility.md). Any other
-content is rejected before SUMO runs and the file's SHA-256 is recorded.
-For a tool that only takes network and route files, or a type file outside
-those rules, first check whether demand references external vehicle types. If
-it does, use a separate working copy and place the referenced type definitions
-inside the routes root before the vehicles. Keep the originals unchanged and
-record any edits and the SUMO version. This option has only been exercised on
-small synthetic fixtures. The Acosta type file was inspected only as metadata.
-This does not show that any listed city file passes these checks or runs.
+Inspect the XML and its licence before use. For the pinned Acosta subset,
+keep these three files together. Supply the paths relative to the directory
+where you saved the original downloads.
+
+| Argument to `traffictwin bench prepare-sumo` | Input |
+| --- | --- |
+| `--net` | `acosta_buslanes.net.xml` |
+| `--routes` | `acosta.rou.xml` |
+| `--vehicle-types` | `acosta_vtypes.add.xml` |
+
+The Acosta type file uses a `<routes>` root with two vehicle type distributions
+and one standalone type. TrafficTwin reads these before demand, keeps the
+source files unchanged and records each SHA-256 digest in `provenance.json`.
+The [local input guide](bring_mobility.md) describes the required source and
+terms labels, the time window and the permitted XML elements.
+
+The three pinned files passed static XML validation, including the vehicle
+type references and turn restrictions. Execution tests used the bundled
+synthetic square only. No Acosta simulation or calibration was performed.
 
 Check for unresolved references and version-specific warnings before relying
 on any subset. Use the linked upstream tree for context. Fetching verifies
