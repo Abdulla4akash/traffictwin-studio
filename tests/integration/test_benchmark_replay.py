@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 import yaml
 from streamlit.testing.v1 import AppTest
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from traffictwin import env
 from traffictwin.benchmark_workspace import discover_runs, read_decisions, recorded_limitations
 from traffictwin.cli import app
 from traffictwin.env.bundle import DECISIONS_FILE, DECISIONS_MARKER, write_run_bundle
+from traffictwin.env.scenarios import scenario_from_mobility
 from traffictwin.ingestion.bundle import validate_bundle
 from traffictwin.ingestion.hashes import fingerprint_workspace, sha256_file
 
@@ -193,3 +195,158 @@ def test_rehashed_records_must_match_task_identity(output: Path) -> None:
     manifest.write_text(yaml.safe_dump(doc))
     with pytest.raises(ValueError, match="does not match the task"):
         read_decisions(validate_bundle(run.path))
+
+
+def _prepare(root: Path) -> Result:
+    return CliRunner().invoke(app, ["start", str(root), "--prepare-only"])
+
+
+def _write_with_token(report: Path, doc: dict[str, Any], token: str) -> None:
+    report.write_text(json.dumps(doc).replace('"__TOKEN__"', token))
+
+
+@pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity", "1e999", "-1E400"])
+@pytest.mark.parametrize("where", ["mean", "method", "extra"])
+def test_replay_rejects_non_finite_numbers_in_unconsumed_keys(
+    output: Path, token: str, where: str
+) -> None:
+    report = output / "benchmark.json"
+    doc = json.loads(report.read_bytes())
+    if where == "mean":
+        assert "mean_latency_ms" in doc["policy_sets"][0]["mean"]
+        doc["policy_sets"][0]["mean"]["mean_latency_ms"] = "__TOKEN__"
+    elif where == "method":
+        doc["method"]["confidence"] = "__TOKEN__"
+    else:
+        doc["unknown"] = [{"nested": "__TOKEN__"}]
+    _write_with_token(report, doc, token)
+    with pytest.raises(ValueError, match="non-finite number"):
+        discover_runs(output)
+    result = _prepare(output)
+    assert result.exit_code == 1 and "non-finite number" in result.output
+
+
+@pytest.mark.parametrize("token", ["nan", "inf", "infinity", "+1", ".5", "0x10", "NaNa"])
+def test_replay_rejects_illegal_json_constants(output: Path, token: str) -> None:
+    report = output / "benchmark.json"
+    doc = json.loads(report.read_bytes())
+    doc["method"]["confidence"] = "__TOKEN__"
+    _write_with_token(report, doc, token)
+    with pytest.raises(ValueError, match="^Invalid benchmark report"):
+        discover_runs(output)
+    assert _prepare(output).exit_code == 1
+
+
+def test_replay_keeps_nulls_and_finite_extremes(output: Path) -> None:
+    report = output / "benchmark.json"
+    doc = json.loads(report.read_bytes())
+    assert doc["policy_sets"][0]["versus_baseline"] is None
+    doc["policy_sets"][0]["mean"]["mean_latency_ms"] = None
+    doc["method"]["confidence"] = "__TOKEN__"
+    doc["unknown"] = [None, 1.7976931348623157e308, -0.0, 10**30]
+    _write_with_token(report, doc, "1e-999")
+    assert [run.label for run in discover_runs(output)] == ["edge · seed 7", "local · seed 7"]
+    result = _prepare(output)
+    assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("seeds",), [True]),
+        (("seeds",), [7.0]),
+        (("seeds",), ["7"]),
+        (("seeds",), [-7]),
+        (("policy_sets", 0, "name"), 7),
+        (("scenario", "name"), None),
+        (("tasks_per_seed",), ["2"]),
+    ],
+)
+def test_replay_keeps_strict_identifier_and_seed_types(
+    output: Path, path: tuple[str | int, ...], value: object
+) -> None:
+    report = output / "benchmark.json"
+    doc = json.loads(report.read_bytes())
+    target: Any = doc
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+    report.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="^Invalid benchmark report$"):
+        discover_runs(output)
+    assert _prepare(output).exit_code == 1
+
+
+@pytest.fixture()
+def seeded(tmp_path: Path) -> Path:
+    """Two seeds whose Poisson workloads have different task counts."""
+    root = tmp_path / "seeded export"
+    scenario = scenario_from_mobility(
+        "poisson",
+        env.MobilityTrace(
+            source="test",
+            step_us=1000000,
+            times_us={"v": (0,)},
+            xs_m={"v": (0.0,)},
+            ys_m={"v": (0.0,)},
+        ),
+        (env.Rsu(rsu_id="a", x_m=0, y_m=0),),
+        duration_s=4,
+        arrival_rate_per_vehicle_s=3,
+    )
+
+    def keep(policy: env.PolicySet, seed: int, result: env.RunResult) -> None:
+        write_run_bundle(result, root / "runs" / policy.name / f"seed-{seed}", label=policy.name)
+
+    report = env.run_benchmark(
+        scenario,
+        [env.PolicySet("local", vehicle="always-local"), env.PolicySet("offload")],
+        [1, 4],
+        on_run=keep,
+    )
+    assert report["tasks_per_seed"] == [2.0, 8.0]
+    (root / "benchmark.json").write_text(json.dumps(report))
+    return root
+
+
+def test_prepare_rejects_seeds_reordered_against_task_counts(seeded: Path) -> None:
+    assert _prepare(seeded).exit_code == 0
+    report = seeded / "benchmark.json"
+    doc = json.loads(report.read_bytes())
+    doc["seeds"] = doc["seeds"][::-1]
+    report.write_text(json.dumps(doc))
+    before = fingerprint_workspace(seeded)
+    run = discover_runs(seeded)[0]
+    assert (run.seed, run.tasks) == (4, 2)
+    run.check()  # The cheap listing check does not read task rows.
+    with pytest.raises(ValueError, match="row count differs"):
+        run.check(verify_hashes=True)
+    result = _prepare(seeded)
+    assert result.exit_code == 1
+    assert "row count differs" in result.output and "local · seed 4" in result.output
+    assert fingerprint_workspace(seeded) == before
+
+
+def test_prepare_accepts_consistent_reordering(seeded: Path) -> None:
+    report = seeded / "benchmark.json"
+    doc = json.loads(report.read_bytes())
+    doc["seeds"] = doc["seeds"][::-1]
+    doc["tasks_per_seed"] = doc["tasks_per_seed"][::-1]
+    for policy in doc["policy_sets"]:
+        policy["per_seed"] = policy["per_seed"][::-1]
+    report.write_text(json.dumps(doc))
+    assert [(run.seed, run.tasks) for run in discover_runs(seeded)][:2] == [(4, 8), (1, 2)]
+    result = _prepare(seeded)
+    assert result.exit_code == 0, result.output
+    assert "local · seed 4" in result.output and "offload · seed 1" in result.output
+
+
+def test_prepare_rejects_matching_report_counts_with_missing_rows(seeded: Path) -> None:
+    report = seeded / "benchmark.json"
+    doc = json.loads(report.read_bytes())
+    doc["tasks_per_seed"][1] = 9.0
+    for policy in doc["policy_sets"]:
+        policy["per_seed"][1]["tasks"] = 9.0
+    report.write_text(json.dumps(doc))
+    result = _prepare(seeded)
+    assert result.exit_code == 1 and "row count differs" in result.output
