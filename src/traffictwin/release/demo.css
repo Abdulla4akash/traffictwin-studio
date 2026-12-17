@@ -50,29 +50,33 @@ code {font-family:var(--mono);font-size:.88em}
 
 /* Masthead */
 .masthead {background:var(--panel);border-bottom:1px solid var(--line)}
-.bar {display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:.4rem 1.25rem;min-height:3.5rem}
+/* Wordmark and links share one row on wide screens. When they do not fit, the
+   links drop to a utility row and wrap; nothing scrolls sideways or is clipped. */
+.bar {display:flex;flex-wrap:wrap;align-items:center;gap:0 1.5rem;min-height:3.5rem;padding-block:.25rem}
 .wordmark {display:inline-flex;align-items:center;gap:.6rem;color:var(--ink);text-decoration:none;font-size:1.02rem;font-weight:700;white-space:nowrap}
 .wordmark:hover {text-decoration:none}
 .wordmark svg {flex:none;color:var(--line)}
 .wordmark path {fill:none;stroke-width:2}
 .wordmark .mark-base {stroke:var(--base);stroke-dasharray:3 2}
 .wordmark .mark-var {stroke:var(--accent)}
-.scope {font-size:.8rem;color:var(--soft);padding-left:1.25rem;border-left:1px solid var(--line);white-space:nowrap}
-nav {display:flex;justify-content:flex-end;gap:.15rem;overflow-x:auto;scrollbar-width:thin;min-width:0;padding:.35rem 0}
-nav a {color:var(--ink);text-decoration:none;font-size:.86rem;font-weight:550;padding:.35rem .6rem;border-radius:var(--radius);white-space:nowrap}
+nav {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0 .15rem;margin-left:auto;min-width:0}
+nav a {color:var(--ink);text-decoration:none;font-size:.86rem;font-weight:550;padding:.4rem .6rem;border-radius:var(--radius);white-space:nowrap}
 nav a:hover {background:var(--bg);text-decoration:underline}
 nav a:last-child {color:var(--accent)}
 nav a:focus-visible {outline-offset:-2px}
-/* Sticky only where a single-row bar fits and leaves most of the screen free.
-   The matching scroll padding keeps anchors and focused controls clear of it. */
+/* Sticky only where the single-row bar (3.5rem) fits and leaves most of the
+   screen free. The larger scroll padding keeps hash targets such as #all-inputs
+   and keyboard-focused controls fully below it. */
 @media (min-width:64em) and (min-height:40em) {
-  :root {--head-space:4.5rem}
+  :root {--head-space:5rem}
   .masthead {position:sticky;top:0;z-index:10}
 }
 
-/* Title, selector and evidence strip */
-.title-row {display:flex;justify-content:space-between;align-items:end;gap:1rem 2rem;padding:1.6rem 0 1rem}
+/* Title, scope and variation picker */
+.title-row {display:flex;justify-content:space-between;align-items:end;gap:.75rem 2rem;padding:1.4rem 0 1rem}
 .title-row h1+p {margin-top:.3rem}
+.scope {font-size:.88rem}
+.scope strong {color:var(--ink);font-weight:650}
 .select {display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem;min-width:0;font-size:.8rem;font-weight:600;color:var(--soft)}
 select {
   font:550 .92rem var(--sans);min-height:2.5rem;width:100%;max-width:100%;min-width:0;
@@ -80,25 +84,18 @@ select {
 }
 #scenario {width:18rem;max-width:100%;font-weight:650}
 select,summary,button,input[type=range] {cursor:pointer}
-.strip {
-  display:grid;grid-template-columns:repeat(5,minmax(0,auto));justify-content:start;
-  border-top:2px solid var(--ink);border-bottom:1px solid var(--line);margin-bottom:1rem;
-}
-.strip div {padding:.45rem 1.4rem .5rem 0;margin-right:1.4rem;border-right:1px solid var(--line);min-width:0}
-.strip div:last-child {border-right:0;margin-right:0}
-.strip dt {font-size:.74rem;color:var(--soft);font-weight:600}
-.strip dd {font-size:.86rem;font-weight:550}
 .notice {padding:.65rem .85rem;background:var(--notice);color:var(--ink);border:1px solid var(--notice-line);border-radius:var(--radius);margin-bottom:1rem}
 
 /* Sheets: one comparison instrument, then tool and record sections. */
 .sheet {background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);min-width:0}
-.comparison {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(17rem,1fr);grid-template-areas:"trace about" "measures about"}
+/* Chart with its changed inputs beside it; the measurements span both below. */
+.comparison {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(17rem,1fr);grid-template-areas:"trace about" "measures measures"}
 .pane {padding:1.1rem 1.25rem;min-width:0}
 .trace {grid-area:trace;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:.7rem}
 .measures {grid-area:measures;border-top:1px solid var(--line)}
-.about {grid-area:about;border-left:1px solid var(--line);display:flex;flex-direction:column;align-items:start}
-.trace-head,.section-head,.pane-head {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .8rem}
-.pane-head {align-items:baseline;margin-bottom:.6rem}
+.measures h2 {margin-bottom:.6rem}
+.about {grid-area:about;border-left:1px solid var(--line)}
+.trace-head,.section-head {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .8rem}
 
 button {
   font:550 .85rem var(--sans);color:var(--ink);background:var(--panel);
@@ -124,8 +121,9 @@ button:disabled {opacity:.5;cursor:default}
 #chart svg {display:block;width:100%;height:208px;overflow:visible}
 #chart text {font:12px var(--sans);fill:var(--soft)}
 #chart .gridline {stroke:var(--line)}
-#chart .guide {stroke:var(--soft);stroke-dasharray:3 4}
-.scrub {display:block;padding:0 12px 0 35px}
+/* The plot runs from x=44 to width-16 (demo.js pad). Insetting the slider by
+   half a native thumb (8px) puts the thumb centre over the plotted sample. */
+.scrub {display:block;padding:0 8px 0 36px}
 input[type=range] {width:100%;accent-color:var(--accent);margin:0;display:block;min-width:0}
 output {
   display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;align-items:baseline;font-size:.86rem;
@@ -135,32 +133,34 @@ output b {font-weight:650}
 output span {white-space:pre-wrap;overflow-wrap:anywhere}
 output span:last-child {color:var(--accent);font-weight:600}
 
-/* Four measurements as one ruled matrix. Subgrid keeps the rows aligned. */
+/* Four measurements as one ruled table across the comparison: per column the
+   variation value, its change and the baseline. Subgrid keeps the rows aligned. */
 #metrics {
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,auto);
   border-top:1px solid var(--ink);border-bottom:1px solid var(--line);
 }
 .stat {
   display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:.2rem;align-content:start;
-  padding:.6rem .85rem .65rem;border-left:1px solid var(--line);min-width:0;overflow-wrap:anywhere;
+  padding:.6rem 1rem .65rem;border-left:1px solid var(--line);min-width:0;overflow-wrap:anywhere;
 }
 .stat:first-child {border-left:0;padding-left:0}
 .stat h3 {font-size:.8rem;font-weight:600;color:var(--soft)}
 .stat strong {font-size:1.35rem;font-weight:650;line-height:1.2;letter-spacing:-.01em}
 .stat strong.unavailable {font-size:1rem;font-weight:600;color:var(--soft)}
 .stat > span {font-size:.84rem;font-weight:550}
+.stat > span::after {content:" vs baseline";font-weight:400;color:var(--soft)}
 .stat p {font-size:.8rem;padding-top:.3rem;border-top:1px dotted var(--line)}
 .stat b {font-weight:600;color:var(--ink)}
 .stat .count {white-space:nowrap}
 .stat .count::before {content:" · "}
 
 .about h2+p {margin-top:.4rem}
-dl#inputs {width:100%;margin:.8rem 0;overflow-wrap:anywhere}
+dl#inputs {margin:.8rem 0;overflow-wrap:anywhere}
 #inputs div {padding:.5rem 0;border-top:1px solid var(--line)}
 #inputs div:last-child {border-bottom:1px solid var(--line)}
 #inputs dd {margin-top:.1rem;font-weight:600}
-.about .caption {margin-bottom:.6rem}
-.about a {margin-top:auto;font-size:.88rem}
+.about .caption {margin-bottom:.5rem}
+.about a {display:inline-block;font-size:.88rem}
 .explain {color:var(--soft);margin:.6rem 0 1.75rem}
 
 /* Groups of tools and records */
@@ -177,6 +177,11 @@ dl#inputs {width:100%;margin:.8rem 0;overflow-wrap:anywhere}
 #run-name {color:var(--accent);border-color:var(--accent)}
 .records {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:1rem;align-items:start}
 .record h2+p {margin-top:.4rem}
+/* Evidence standing, listed once at the head of Data and provenance. */
+.facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:0 1.25rem;margin-bottom:.9rem}
+.facts div {padding:.4rem 0;border-top:1px solid var(--line);min-width:0}
+.facts dt {font-size:.76rem;font-weight:600;color:var(--soft)}
+.facts dd {font-size:.86rem;font-weight:550}
 
 /* Replay */
 .transport {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;min-width:0}
@@ -189,16 +194,25 @@ dl#inputs {width:100%;margin:.8rem 0;overflow-wrap:anywhere}
 #at-time {min-width:3.5rem;font-weight:650;color:var(--ink)}
 #frame {flex:1;min-width:5rem;width:auto}
 .replay-body {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(16rem,1fr);gap:1.25rem;align-items:start;margin:1rem 0 .8rem}
-/* The position plot keeps a dark ground because its marker colours are drawn by the script. */
-.positions {background:#14263a;color:#e4ecf3;border-radius:var(--radius);overflow:hidden;min-width:0}
-#incident-name,#vehicle-detail {font-size:.82rem;font-weight:550;padding:.5rem .85rem;color:#c3d3e0;background:#1b3149;overflow-wrap:anywhere}
-#incident-name.active {color:#ffd98a}
-#vehicle-detail {color:#ffd98a;white-space:pre-wrap}
-#plane {padding:.2rem 0 .5rem}
-#plane svg {width:100%;height:198px;display:block}
-#plane g {cursor:pointer}
-#plane g:hover rect {stroke:#fff;stroke-width:1.6}
-#plane text {font:11px var(--sans);fill:#b6c7d6}
+/* The script draws neutral marks in currentColor and the followed vehicle in
+   --accent, so the plot follows the light or dark sheet through these tokens. */
+.positions {background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;min-width:0}
+#incident-name,#vehicle-detail {font-size:.82rem;font-weight:550;padding:.5rem .85rem;color:var(--soft);background:var(--panel);overflow-wrap:anywhere}
+#incident-name {border-bottom:1px solid var(--line)}
+#incident-name.active {color:var(--ink);background:var(--notice);border-bottom-color:var(--notice-line)}
+#vehicle-detail {color:var(--ink);border-top:1px solid var(--line);white-space:pre-wrap}
+#plane {padding:.2rem 0 .3rem}
+#plane svg {width:100%;height:198px;display:block;overflow:visible}
+#plane circle {cursor:pointer}
+#plane text {font:11px var(--sans);fill:var(--soft)}
+/* Key for the three marker styles drawn by showFrame. */
+.plane-key {display:flex;flex-wrap:wrap;gap:.2rem 1.1rem;padding:0 .85rem .45rem;font-size:.78rem;color:var(--soft)}
+.plane-key span::before {
+  content:"";display:inline-block;width:.5rem;height:.5rem;border-radius:50%;margin-right:.4rem;vertical-align:.05em;
+}
+.plane-key span:nth-child(1)::before {background:var(--ink);opacity:.62}
+.plane-key span:nth-child(2)::before {background:var(--accent);box-shadow:0 0 0 1px var(--bg),0 0 0 2.5px var(--ink)}
+.plane-key span:nth-child(3)::before {background:none;border:1.25px solid var(--accent)}
 .window {min-width:0}
 .window h3 {font-size:.92rem}
 .window table {margin:.6rem 0}
@@ -305,12 +319,7 @@ footer.wrap {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem
 
 /* Reflow by available width (container) so zoom and text size behave the same. */
 @container (max-width:62rem) {
-  .bar {grid-template-columns:auto minmax(0,1fr)}
-  .scope {justify-self:end}
-  nav {grid-column:1/-1;justify-content:flex-start;margin-inline:-.6rem;padding-top:0}
-  .strip {grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr))}
-  .strip div {margin-right:0;padding-right:.8rem;padding-left:.8rem;border-right:0;border-left:1px solid var(--line)}
-  .comparison {grid-template-columns:minmax(0,1fr);grid-template-areas:"trace" "measures" "about"}
+  .comparison {grid-template-columns:minmax(0,1fr);grid-template-areas:"trace" "about" "measures"}
   .about {border-left:0;border-top:1px solid var(--line)}
   .replay-body {grid-template-columns:minmax(0,1fr)}
   .records {grid-template-columns:minmax(0,1fr)}
@@ -319,14 +328,29 @@ footer.wrap {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem
 }
 @container (max-width:47.5rem) {
   .wrap {width:calc(100% - 1.5rem)}
-  .title-row {flex-direction:column;align-items:stretch;padding:1.1rem 0 .8rem}
+  /* Phones: wordmark row, then a small utility row of links that wraps. */
+  .bar {min-height:0;padding-block:.45rem .2rem;row-gap:.15rem}
+  .wordmark {font-size:.95rem;gap:.5rem}
+  .wordmark svg {width:22px;height:22px}
+  nav {flex-basis:100%;justify-content:flex-start;margin-inline:-.45rem}
+  nav a {font-size:.82rem;padding:.3rem .45rem}
+  .title-row {flex-direction:column;align-items:stretch;padding:.9rem 0 .75rem}
+  h1 {font-size:1.3rem}
+  .scope {font-size:.84rem}
+  .picker {grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.6rem;font-size:.84rem;color:var(--ink)}
   #scenario {width:100%}
   .pane,.tool,.record {padding:.9rem}
-  #metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .stat:nth-child(odd) {border-left:0;padding-left:0}
-  .stat:nth-child(n+3) {border-top:1px solid var(--line)}
-  #signals {margin-left:0;flex-basis:100%}
+  .trace {gap:.55rem}
+  /* Title and Share view stay on one row; the signal choice sits below. */
+  .trace-head {display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title share" "signals signals"}
+  #trace-title {grid-area:title}
+  #share-view {grid-area:share}
+  #signals {grid-area:signals;margin-left:0}
   #signals button {flex:1}
+  #metrics {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(8,auto)}
+  .stat:nth-child(odd) {border-left:0;padding-left:0}
+  .stat:nth-child(even) {padding-right:0}
+  .stat:nth-child(n+3) {border-top:1px solid var(--line)}
   .follow {margin-left:0;flex:1 1 100%}
   .plan-choices,.plan-pick {grid-template-columns:minmax(0,1fr)}
   .plan-pick a {line-height:1.6}
@@ -334,11 +358,11 @@ footer.wrap {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem
   footer.wrap {flex-direction:column}
 }
 @container (max-width:33rem) {
-  .scope {grid-column:1/-1;justify-self:start;padding-left:0;border-left:0;white-space:normal}
   .stat {padding-inline:.6rem}
   .stat strong {font-size:1.15rem}
   .stat p .count {display:block}
   .stat .count::before {content:""}
+  #signals button {padding-inline:.4rem}
   .controls {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .controls #play {min-width:0}
   #incident {grid-column:1/-1}
@@ -355,15 +379,9 @@ footer.wrap {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem
 @container (max-width:23rem) {
   select {appearance:base-select;white-space:normal;padding:.4rem;overflow-wrap:anywhere}
 }
+/* 320px phones keep two measurement columns and one row of signal buttons;
+   the event table reads as label and value pairs. */
 @container (max-width:20rem) {
-  #metrics,#plan-results {grid-template-columns:minmax(0,1fr)}
-  .stat {border-left:0;padding-left:0}
-  .stat+.stat {border-top:1px solid var(--line)}
-  #plan-results span {border-left:0;padding-left:0}
-  #plan-results span+span {border-top:1px solid var(--line)}
-  .controls {grid-template-columns:minmax(0,1fr)}
-  #signals {flex-direction:column}
-  #signals button+button {border-left:0;border-top:1px solid var(--rule)}
   .window thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .window :is(table,tbody,tbody tr,tbody th) {display:block}
   .window tbody th {font-weight:650;background:var(--bg)}
@@ -371,6 +389,19 @@ footer.wrap {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem
   .window td::before {font-size:.8rem;font-weight:500;color:var(--soft)}
   .window td:nth-child(2)::before {content:"Arrivals" / ""}
   .window td:nth-child(3)::before {content:"Completions" / ""}
+}
+/* Very large text or zoom: stack everything into one column. */
+@container (max-width:17.5rem) {
+  #metrics,#plan-results {grid-template-columns:minmax(0,1fr)}
+  .stat {border-left:0;padding-inline:0}
+  .stat+.stat {border-top:1px solid var(--line)}
+  #plan-results span {border-left:0;padding-left:0}
+  #plan-results span+span {border-top:1px solid var(--line)}
+  .controls {grid-template-columns:minmax(0,1fr)}
+  .trace-head {grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "share" "signals"}
+  #share-view {justify-self:start}
+  #signals {flex-direction:column}
+  #signals button+button {border-left:0;border-top:1px solid var(--rule)}
 }
 
 @media (forced-colors:active) {
@@ -386,5 +417,4 @@ footer.wrap {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem
   .masthead {position:static}
   nav,.skip,.scrub,.head-actions,#reports,#local,#share-view,dialog,.controls,.track input,.track span,.task-actions {display:none}
   .sheet,#metrics {break-inside:avoid}
-  .positions {print-color-adjust:exact}
 }

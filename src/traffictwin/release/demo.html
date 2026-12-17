@@ -20,7 +20,6 @@
       </svg>
       <span>TrafficTwin Studio</span>
     </a>
-    <span class="scope">Synthetic-only demonstration</span>
     <nav aria-label="On this page">
       <a href="#workspace">Comparison</a><a href="#replay">Replay</a><a href="#task">Tasks</a><a href="#plan">Plans</a><a href="#evidence">Data</a><a href="#reports">Reports</a><a href="#local">Run locally</a>
     </nav>
@@ -30,17 +29,10 @@
   <div class="title-row">
     <div>
       <h1>Compare scenarios</h1>
-      <p>Explore how traffic and computing tasks differ from the baseline.</p>
+      <p class="scope"><strong>Synthetic-only demonstration</strong> · a baseline plus five precomputed synthetic variations</p>
     </div>
-    <label class="select">Variation<select id="scenario"></select></label>
+    <label class="select picker">Variation<select id="scenario"></select></label>
   </div>
-  <dl class="strip" aria-label="Evidence standing">
-    <div><dt>Evidence</dt><dd>Synthetic, precomputed</dd></div>
-    <div><dt>Runs</dt><dd>Baseline and five variations</dd></div>
-    <div><dt>Sources</dt><dd>Local files · no live feeds</dd></div>
-    <div><dt>Reading</dt><dd>Descriptive differences, not causes</dd></div>
-    <div><dt>Integrity</dt><dd><a href="site-manifest.json">File checksums</a></dd></div>
-  </dl>
   <noscript><p class="notice">Enable JavaScript to select scenarios, or <a href="comparison.html">open the comparison report</a>.</p></noscript>
   <p id="view-error" class="notice" role="status" hidden>This link doesn’t match a recorded example. Choose a variation to continue.</p>
   <p id="warning" class="notice" hidden></p>
@@ -63,19 +55,16 @@
       </div>
       <p id="missing" class="notice" hidden></p>
     </section>
-    <section class="pane measures" aria-labelledby="measures-title">
-      <div class="pane-head">
-        <h2 id="measures-title">Measurements</h2>
-        <p class="caption">Variation value, then its change from the baseline. Baseline values are listed last.</p>
-      </div>
-      <div id="metrics" aria-live="polite" aria-atomic="true"></div>
-    </section>
     <section class="pane about" aria-labelledby="about-title">
       <h2 id="about-title">What changed</h2>
       <p id="intro"></p>
       <dl id="inputs"></dl>
       <p class="caption">Several inputs can change at once. Differences between runs do not establish cause.</p>
       <a href="#all-inputs" id="see-all">Inspect all changes ↓</a>
+    </section>
+    <section class="pane measures" aria-labelledby="measures-title">
+      <h2 id="measures-title">Measurements</h2>
+      <div id="metrics" aria-live="polite" aria-atomic="true"></div>
     </section>
   </div>
   <p class="explain">Each roadside unit (RSU) handles computing tasks. P95 is the 95th percentile. Changes are variation minus baseline. “pp” means percentage points.</p>
@@ -112,6 +101,7 @@
           <div class="positions">
             <p id="incident-name"></p>
             <div id="plane"></div>
+            <p class="plane-key" aria-hidden="true"><span>Recorded vehicle</span><span>Followed vehicle</span><span>Its other recorded positions</span></p>
             <div id="vehicle-detail"></div>
           </div>
           <div class="window">
@@ -210,6 +200,12 @@
         <h2 id="evidence-title">Data and provenance</h2>
         <div class="head-actions"><a href="#workspace" class="back">Back to comparison ↑</a></div>
       </div>
+      <dl class="facts">
+        <div><dt>Evidence</dt><dd>Synthetic and precomputed · a baseline plus five variations</dd></div>
+        <div><dt>Sources</dt><dd>Local files only · no live feeds</dd></div>
+        <div><dt>Reading</dt><dd>Descriptive differences, not causes</dd></div>
+        <div><dt>Integrity</dt><dd><a href="site-manifest.json">File checksums</a> · SHA-256 for this page and each report</dd></div>
+      </dl>
       <details>
         <summary>Measurements and units</summary>
         <div class="scroll" tabindex="0" role="region" aria-label="Metric values">
