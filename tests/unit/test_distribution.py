@@ -4,6 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
+import yaml
 from scripts.verify_distribution import RECORDS, ROOT, check_member, check_tree, check_wheel
 
 
@@ -42,3 +43,13 @@ def test_scan_every_member_of_built_wheel(tmp_path: Path) -> None:
         wheel.writestr("unexpected/renamed.txt", b"import vec_jax")
     with pytest.raises(ValueError, match="renamed.txt"):
         check_wheel(path)
+
+
+def test_ci_build_and_wheel_validation_are_separate_commands() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["checks"]["steps"]
+    commands = next(step["run"] for step in steps if step.get("name") == "Build package")
+    assert commands.splitlines() == [
+        "uv run --locked python -m build",
+        "uv run --locked python scripts/verify_distribution.py dist/*.whl",
+    ]

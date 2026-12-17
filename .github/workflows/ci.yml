@@ -82,7 +82,8 @@ jobs:
         run: git diff --exit-code -- tests/fixtures examples
 
       - name: Build package
-        run: uv run --locked python -m build
+        run: |
+          uv run --locked python -m build
           uv run --locked python scripts/verify_distribution.py dist/*.whl
 
       - name: Verify a clean wheel install outside the checkout
