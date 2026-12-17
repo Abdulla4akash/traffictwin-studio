@@ -6,6 +6,19 @@ Written against `main` at `7add19fe`. Prepared by Claude (Fable 5.2) from a read
 
 **Correction, same day.** The first version of this document said that the repository has no simulator of its own and that the external evaluator's source is not here. That was wrong. The first search covered `src/`, `gpu/` and `scripts/` but not `docs/`. A working research evaluator, and copies of the external environment and evaluator source, are tracked under `docs/`. Sections 1, 2, 4, 6, 7 and 11 are corrected below. The recommendation for D2 changed as a result.
 
+**Update, later the same day: what has since been merged.** On the owner's instruction, two parts of this proposal were built, independently reviewed at an exact commit and merged into `main` (`8ce26e28`). The rest of this document is unchanged and still a proposal.
+
+| Part of this proposal | State on `main` | Where |
+| --- | --- | --- |
+| Section 7, D1 and section 8: licence | Done. Apache-2.0 with `NOTICE` and `THIRD_PARTY_NOTICES.md` | PR #1, approved at `150ec33d` |
+| Section 6, stages 1 to 3, smallest useful form: a first-party simulation core, three policy slots, eleven baselines, `traffictwin bench` with matched seeds, a Gymnasium environment, run bundles that Studio opens | Done as `traffictwin.env`. Checked against M/M/1, M/D/1, M/M/2 and M/M/1/K theory and task by task against the Studio queue model | PR #2, approved at `b092c740`; guide in `docs/open_core.md` on `main` |
+| Stage 0 remainder: PyPI release, DOI | Not done. Owner credentials are needed | |
+| Stage 4: calibrated city scenarios; stage 5 beyond queueing theory; stage 6 Studio pages for bench reports; stage 7 paper | Not done | |
+| D2: a written licence from the producer for `vec_jax.py` and the evaluator | Not asked. The core is first-party and does not use that code | |
+| Multi-agent (PettingZoo) vehicle environment, vehicle-to-vehicle offloading, radio contention, energy | Not done | |
+
+The merged core is route A of D2. Its output is labelled `SIMULATED_EXPLORATORY`. No E3 research workload was launched and no hold state changed. Hosted CI was disabled manually on GitHub during this work, so the checks were run locally: the unit shard passed (6,195 tests); the integration and UI shards showed 17 failures that are also present on `main` before these changes; the acceptance shards were not run.
+
 ## 1. The answer in short
 
 The owner's goal is that other researchers use TrafficTwin to do dynamic resource scheduling and management (DRS) research for intelligent transport. DRS here means deciding where a vehicle's computing task runs, and how roadside computing capacity is placed, shared and scaled, while the traffic moves.
