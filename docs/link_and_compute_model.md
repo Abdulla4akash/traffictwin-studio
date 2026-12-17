@@ -7,6 +7,19 @@ modelling choices. The [manual timelines](../tests/unit/test_env_dynamics.py)
 check arithmetic and accounting. They establish no deployment calibration or
 research results.
 
+## Formula sources and assumptions
+
+* The distance law follows the one-metre reference in [Sun et al., equations 2 and 3](https://arxiv.org/pdf/1511.07311#page=2).
+  TrafficTwin uses horizontal distance, omits the random shadowing term and rounds the
+  free-space constant to 32.4 dB. The exponent is a scenario input.
+* The [additive white Gaussian noise capacity formula](https://ocw.mit.edu/courses/6-451-principles-of-digital-communication-ii-spring-2005/a05a253379aba3efbd400e8b82dde603_midterm03solns.pdf#page=1)
+  supplies the log term. The [room-temperature noise density](https://naic.nrao.edu/arecibo/phil/hardware/spectrumAnalyzer/spectrum-analysis-basics.pdf#page=46)
+  sets the baseline. The efficiency cap, rate floor and snapshot timing are simulator assumptions.
+* The service equations divide a task's work by its configured execution rate.
+  The energy equation uses [the SI relationship between watts, joules and seconds](https://www.nist.gov/glossary-term/26261).
+  Users supply the active power levels. The [reference implementation](../src/traffictwin/env/simulator.py)
+  defines rounding, queue ordering and when each cost accrues.
+
 ## Upload rates
 
 At creation the simulator checks each RSU's coverage against the held vehicle
@@ -97,6 +110,6 @@ Active unit-seconds remain a separate capacity measure.
 
 `Workload(split_streams=True)` separates per-vehicle arrival, class (including
 payload size) and cycle draws. The default retains v1 draw order. Built-in links
-need no random draws. Existing policy registries and default scenario fingerprints
-are unchanged. For exact replay retain the scenario, seed, policy and simulator
+need no random draws. The original preset fingerprints are unchanged. The policy registry also
+exposes peer execution and [proactive scaling](scaling_baselines.md). For exact replay retain the scenario, seed, policy and simulator
 source revisions, including any custom link implementation.
