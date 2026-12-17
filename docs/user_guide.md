@@ -365,6 +365,16 @@ Open **Benchmarks** from the sidebar. This tool runs the first-party `traffictwi
 4. To explore congestion, change the scenario to **grid-rush** or adjust waiting spaces while keeping compute units fixed. Run again after changing settings. Previously displayed results retain their original settings.
 5. Download JSON for reproduction, CSV for analysis or Markdown for a summary. Under **Reproduce an exported benchmark**, upload the JSON and choose **Re-run and compare**. The tool repeats the simulation and reports differing fields. **Load its settings into the form** lets you start a new comparison.
 
+To test vehicle-to-vehicle execution, choose **peer-if-available** in one vehicle policy slot.
+Set **Peer range (m)** and **Peer upload rate (Mbps)**. The results distinguish peer
+executions from tasks that fell back to the local processor. Compare a fixed scaling
+policy with [proactive scaling](scaling_baselines.md) while keeping placement and demand unchanged.
+
+To trace a CLI benchmark, run `traffictwin start my-first-benchmark` with the output directory
+from [the open core](open_core.md). Select a run and a task to see upload, observation
+age, placement and completion or rejection. The interface opens the recorded decisions
+without importing the policy implementation.
+
 Results are exploratory simulations. They establish neither Manchester traffic conditions nor equivalence with archived studies. For Python policies and individual run bundles, use the [simulation core guide](open_core.md).
 
 ## Inspect data from other tools

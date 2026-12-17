@@ -47,6 +47,18 @@ def test_the_container_installs_the_full_application() -> None:
     assert "streamlit run /opt/venv/ui/workbench/app.py" in dockerfile
 
 
+def test_doctor_describes_the_whole_studio_install() -> None:
+    from traffictwin.doctor import doctor_contract
+
+    contract = doctor_contract()
+    project = PROJECT["project"]
+    extras = project["optional-dependencies"]
+    assert {name.lower() for name in contract.required_distributions} == (
+        _names(project["dependencies"]) | _names(extras["studio"])
+    )
+    assert _names(extras["rl"] + extras["sumo"]) <= set(contract.optional_distributions)
+
+
 # Runs in a child interpreter in which every Studio module is absent.
 CORE_CHILD = """
 import sys

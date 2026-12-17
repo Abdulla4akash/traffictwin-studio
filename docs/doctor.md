@@ -7,7 +7,11 @@ failures.
 
 ## Quick Start
 
-Inspect the active runtime:
+Doctor is part of the full application. In a checkout, use `uv sync --locked` or install
+`python -m pip install ".[studio]"` in your environment. To inspect available scenarios
+with the core alone, run `traffictwin bench scenarios`.
+
+Inspect the active runtime with the following command.
 
 ```bash
 traffictwin doctor
@@ -67,10 +71,10 @@ commands remain visible without blocking generic bundle import.
 
 ### Runtime and dependencies
 
-- Python is at least 3.11;
-- TrafficTwin and every core distribution are installed;
-- optional `numpy`, `playwright`, and `pypdf` distributions are visible;
-- optional `sumo`, `tectonic`, and Graphviz `dot` commands can be located.
+- Python is at least 3.11.
+- The full application has its core and Studio dependencies.
+- The optional learning, local SUMO and development libraries are listed separately.
+- The optional `sumo`, `tectonic` and Graphviz `dot` commands can be located.
 
 Command discovery uses path lookup only. Doctor never executes those commands. Finding `sumo`
 does not enable or imply a TrafficTwin SUMO launcher.

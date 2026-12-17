@@ -37,7 +37,10 @@
   "optional_distributions": [
     "numpy",
     "playwright",
-    "pypdf"
+    "gymnasium",
+    "pettingzoo",
+    "libsumo",
+    "traci"
   ],
   "overall_status_policy": {
     "blocked": "At least one requested required check is blocked or unavailable.",
@@ -56,9 +59,14 @@
     "Workspace checks parse only the bounded marker and inspect declared paths."
   ],
   "required_distributions": [
+    "defusedxml",
+    "httpx",
     "pydantic",
     "plotly",
     "pyarrow",
+    "pydeck",
+    "pyproj",
+    "pypdf",
     "PyYAML",
     "reportlab",
     "streamlit",

@@ -220,10 +220,15 @@ class DoctorContract(DoctorModel):
         return hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
 
 
-_CORE_DISTRIBUTIONS: tuple[tuple[str, str], ...] = (
+_APPLICATION_DISTRIBUTIONS: tuple[tuple[str, str], ...] = (
+    ("defusedxml", "safe XML parsing"),
+    ("httpx", "network clients"),
     ("pydantic", "typed contracts and validation"),
     ("plotly", "interactive charts"),
     ("pyarrow", "Parquet ingestion and canonical caching"),
+    ("pydeck", "map layers"),
+    ("pyproj", "coordinate transformations"),
+    ("pypdf", "PDF verification"),
     ("PyYAML", "manifest, seed, and rule YAML"),
     ("reportlab", "PDF rendering"),
     ("streamlit", "thin local user interface"),
@@ -233,7 +238,10 @@ _CORE_DISTRIBUTIONS: tuple[tuple[str, str], ...] = (
 _OPTIONAL_DISTRIBUTIONS: tuple[tuple[str, str], ...] = (
     ("numpy", "Gymnasium wrapper arrays for the first-party simulator"),
     ("playwright", "browser semantic and screenshot audits"),
-    ("pypdf", "PDF verification in development and release checks"),
+    ("gymnasium", "single-agent placement environment"),
+    ("pettingzoo", "parallel vehicle environment"),
+    ("libsumo", "local SUMO stepping"),
+    ("traci", "SUMO interface bindings"),
 )
 
 _OPTIONAL_COMMANDS: tuple[tuple[str, str], ...] = (
@@ -271,7 +279,7 @@ def doctor_contract() -> DoctorContract:
             ),
         },
         required_python=">=3.11",
-        required_distributions=[name for name, _ in _CORE_DISTRIBUTIONS],
+        required_distributions=[name for name, _ in _APPLICATION_DISTRIBUTIONS],
         optional_distributions=[name for name, _ in _OPTIONAL_DISTRIBUTIONS],
         optional_commands=[name for name, _ in _OPTIONAL_COMMANDS],
         target_options=["workspace", "registry", "bundle + cache_root"],
@@ -499,7 +507,7 @@ def _diagnose_dependencies(checks: list[DoctorCheck]) -> list[DoctorDependency]:
             observed=release.version,
         )
     )
-    for name, purpose in _CORE_DISTRIBUTIONS:
+    for name, purpose in _APPLICATION_DISTRIBUTIONS:
         dependency = _python_dependency(name, purpose, required=True)
         dependencies.append(dependency)
         checks.append(_dependency_check(dependency, check_id=f"dependency.{name.lower()}"))
