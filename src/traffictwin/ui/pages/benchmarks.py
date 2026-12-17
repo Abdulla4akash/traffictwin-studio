@@ -215,7 +215,7 @@ def _configuration() -> BenchmarkConfig | BenchmarkInputError:
             strict=True,
         ):
             chosen[slot] = column.selectbox(
-                label,
+                f"{label} · {'baseline' if index == 0 else f'set {index + 1}'}",
                 list(registry),
                 key=_default(_key(f"ps_{slot}_{index}"), getattr(row, slot) if row else fallback),
                 help="; ".join(f"{n}: {_doc(registry, n)}" for n in registry),
@@ -312,7 +312,7 @@ def _run_controls(config: BenchmarkConfig | BenchmarkInputError) -> None:
 def _failure(failure: BenchmarkFailure) -> None:
     st.error(failure.message)
     if failure.detail:
-        with st.expander("Technical detail"):
+        with st.expander("Advanced: benchmark error details"):
             st.code(failure.detail, language=None)
 
 

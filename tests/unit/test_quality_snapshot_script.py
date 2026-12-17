@@ -19,7 +19,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "generate_quality_snapshot.py"
-GENERATED_APPENDIX = REPO_ROOT / "docs" / "dissertation_appendices" / "quality_snapshot.md"
+GENERATED_APPENDIX = REPO_ROOT / "docs" / "quality" / "quality_snapshot.md"
 
 GENERATED_AT = "2026-07-27T18:00:00+00:00"
 
@@ -234,15 +234,13 @@ def test_the_appendix_being_written_does_not_count_as_a_dirty_tree() -> None:
     module = _module()
     runner = FakeRunner(
         module,
-        overrides={
-            "git status --porcelain": "?? docs/dissertation_appendices/quality_snapshot.md\n"
-        },
+        overrides={"git status --porcelain": "?? docs/quality/quality_snapshot.md\n"},
     )
 
     snapshot = module.collect_quality_snapshot(
         mypy_file_count=796,
         runner=runner,
-        ignore_paths=("docs/dissertation_appendices/quality_snapshot.md",),
+        ignore_paths=("docs/quality/quality_snapshot.md",),
     )
 
     tree = next(item for item in snapshot.repository if item.label == "Working tree")
@@ -256,7 +254,7 @@ def test_an_unrelated_dirty_path_is_still_reported_alongside_the_output() -> Non
         module,
         overrides={
             "git status --porcelain": (
-                "?? docs/dissertation_appendices/quality_snapshot.md\n M src/traffictwin/cli.py\n"
+                "?? docs/quality/quality_snapshot.md\n M src/traffictwin/cli.py\n"
             )
         },
     )
@@ -264,7 +262,7 @@ def test_an_unrelated_dirty_path_is_still_reported_alongside_the_output() -> Non
     snapshot = module.collect_quality_snapshot(
         mypy_file_count=796,
         runner=runner,
-        ignore_paths=("docs/dissertation_appendices/quality_snapshot.md",),
+        ignore_paths=("docs/quality/quality_snapshot.md",),
     )
 
     tree = next(item for item in snapshot.repository if item.label == "Working tree")

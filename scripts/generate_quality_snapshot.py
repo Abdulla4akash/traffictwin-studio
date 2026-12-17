@@ -40,7 +40,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_OUTPUT = REPO_ROOT / "docs" / "dissertation_appendices" / "quality_snapshot.md"
+DEFAULT_OUTPUT = REPO_ROOT / "docs" / "quality" / "quality_snapshot.md"
 
 #: Every test suite in the repository, in the order the appendix lists them.
 SUITE_PATHS: tuple[tuple[str, str], ...] = (

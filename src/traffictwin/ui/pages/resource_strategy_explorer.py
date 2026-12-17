@@ -167,7 +167,7 @@ def render(config: object) -> None:  # noqa: ANN001 - UiConfig duck-type to keep
     st.caption("Inspect a validated resource-strategy study or run a synthetic benchmark.")
     from traffictwin.ui.navigation import navigation_button
 
-    navigation_button(st.button, "Open Benchmarks", UiPage.BENCHMARKS)
+    navigation_button(st.button, "Open Benchmarks", UiPage.BENCHMARKS, key="strategy_benchmarks")
     study = _study_or_empty_state()
     if study is None:
         # Empty state already rendered

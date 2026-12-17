@@ -1,6 +1,6 @@
 """Route-pool diagnosis measurements for the predeclared demand rebuild (§2).
 
-`docs/evaluation/demand_rebuild_predeclaration.md` §2 requires that, before any
+`docs/integration/evidence/demand_rebuild_predeclaration.md` §2 requires that, before any
 variant runs, the alpha.7 pool is reproduced and *measured*: route-length and
 edge-count distributions, expected free-flow residence time, counted-edge
 multiplicity, and the fringe share. Those measurements are the hypothesis test,
@@ -285,8 +285,8 @@ def render_diagnosis_markdown(diagnosis: RoutePoolDiagnosis) -> str:
         f"# Route-pool diagnosis — {diagnosis.pool_label}",
         "",
         f"**Purpose: `{diagnosis.purpose}`.** These are the predeclared §2 measurements of "
-        "`docs/evaluation/demand_rebuild_predeclaration.md`, published regardless of what "
-        "they show. This record carries no viability verdict, applies no threshold, and "
+        "`docs/integration/evidence/demand_rebuild_predeclaration.md`, published regardless of "
+        "what they show. This record carries no viability verdict, applies no threshold, and "
         "selects no variant — those are owner decisions against the signed contract.",
         "",
         f"- Method: `{diagnosis.method_version}` (schema {diagnosis.schema_version})",

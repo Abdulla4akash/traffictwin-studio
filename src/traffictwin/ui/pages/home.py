@@ -214,7 +214,7 @@ def _render_research_links() -> None:
     with st.container(border=True):
         st.markdown("**Compare scheduling policies**")
         st.caption("Use one seeded workload to compare simulated outcomes in TrafficTwin.")
-        navigation_button(st.button, "Open Benchmarks", UiPage.BENCHMARKS)
+        navigation_button(st.button, "Open Benchmarks", UiPage.BENCHMARKS, key="home_benchmarks")
 
 
 def _render_home_actions(workspace_ready: bool) -> None:

@@ -169,7 +169,7 @@ def _render_landing(config: UiConfig) -> None:
 def _render_research_entries() -> None:
     from traffictwin.ui.navigation import navigation_button
 
-    navigation_button(st.button, "Open Benchmarks", UiPage.BENCHMARKS)
+    navigation_button(st.button, "Open Benchmarks", UiPage.BENCHMARKS, key="guided_benchmarks")
 
 
 def _render_manual_workflow(config: UiConfig) -> None:

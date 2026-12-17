@@ -17,4 +17,4 @@ GPL-2.0-or-later secondary-licence option. The XML files retain their generated 
 They are immutable test evidence: tests verify their declared SHA-256 checksums and the adapter
 does not rewrite them.
 
-This is synthetic simulated traffic, not observed Manchester traffic and not a Randy/VEC run.
+This synthetic SUMO example contains no observed Manchester traffic.

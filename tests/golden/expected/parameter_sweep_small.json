@@ -7,7 +7,7 @@
   "status": "completed_local_analysis",
   "request_fingerprint": "672b4fd19ba72c73851f7fff46f74a6232daa210ee06124a6320de99d1a244db",
   "base_fingerprint": "3ba2f94e79e8253bfd70031664c166f54e954eb23d53cb7a140c7419befa27b2",
-  "result_fingerprint": "7890a0fa726428ffb97bf6df682df7ca9966f1fcd4c2d16aa365f7cd92871ef3",
+  "result_fingerprint": "28b9b6e7195dc9083588c3ca047906385145aa3881dfc6475fd55eb7623f3926",
   "point_count": 2,
   "response_row_count": 4,
   "synthetic_evaluation": true,

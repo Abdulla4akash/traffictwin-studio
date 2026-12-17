@@ -388,7 +388,7 @@ def test_run_bundle_is_valid_and_studio_metrics_agree(tmp_path: Path) -> None:
 
 
 def test_fcd_positions_load_and_drive_a_run(tmp_path: Path) -> None:
-    trace = env.load_fcd(ROOT / "tests/fixtures/vec_fcd/synthetic_micro/fcd.xml")
+    trace = env.load_fcd(ROOT / "tests/fixtures/sumo/synthetic_micro.xml")
     assert trace.vehicles and trace.step_us == MICROSECONDS
     assert min(times[0] for times in trace.times_us.values()) == 0
     vehicle = trace.vehicles[0]

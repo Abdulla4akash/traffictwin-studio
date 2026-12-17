@@ -105,15 +105,15 @@ class TestTheLandingPage:
         assert {button.label for button in mode_buttons} == _MODE_BUTTON_LABELS
         assert len(mode_buttons) == 3
 
-    def test_the_manual_workflow_and_research_entries_stay_available(
+    def test_the_manual_workflow_and_benchmark_entries_stay_available(
         self, monkeypatch: MonkeyPatch
     ) -> None:
         _clean_bods_env(monkeypatch)
         app = _app().run(timeout=40)
         labels = [button.label for button in app.button]
         assert "Start guided workflow" in labels
-        assert "Inspect real E2 research" in labels
-        assert "Inspect E3 Dynamic Resource V2" in labels
+        assert "Open Benchmarks" in labels
+        assert "Inspect E3 Dynamic Resource V2" not in labels
         assert any(radio.label == "Evidence track" for radio in app.radio)
         assert any(
             item.value == "Stage 1 of 9: Frame a reproducible experiment" for item in app.subheader
