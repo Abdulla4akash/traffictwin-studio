@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from traffictwin.config.capabilities import (
-    RANDY_ENVIRONMENT_CAPABILITIES,
+    EXTERNAL_ENVIRONMENT_CAPABILITIES,
     CapabilitySet,
     CapabilitySupport,
     default_export_import_manifest,
@@ -72,10 +72,10 @@ def test_default_manifest_is_export_import_only() -> None:
     assert manifest.supports.asynchronous_launch is CapabilitySupport.FALSE
 
 
-def test_no_unsupported_randy_capability_defaults_to_true() -> None:
+def test_no_unsupported_external_environment_capability_defaults_to_true() -> None:
     manifest = default_export_import_manifest()
 
-    for field_name in RANDY_ENVIRONMENT_CAPABILITIES:
+    for field_name in EXTERNAL_ENVIRONMENT_CAPABILITIES:
         assert getattr(manifest.supports, field_name) is not CapabilitySupport.TRUE
 
 

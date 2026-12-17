@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from traffictwin.integration.external.adapters import (
-    SumoExternalSourceAdapter,
-    TosExternalSourceAdapter,
-)
+from traffictwin.integration.external.adapters import SumoExternalSourceAdapter
 from traffictwin.integration.external.models import (
     ConversionLevel,
     DiscoveryReportStatus,
@@ -26,15 +23,12 @@ class ExternalSourceError(ValueError):
 def external_source_adapters() -> tuple[ExternalSourceAdapter, ...]:
     """Return the closed, deterministic v1 reference-adapter registry."""
 
-    adapters: tuple[ExternalSourceAdapter, ...] = (
-        SumoExternalSourceAdapter(),
-        TosExternalSourceAdapter(),
-    )
+    adapters: tuple[ExternalSourceAdapter, ...] = (SumoExternalSourceAdapter(),)
     return tuple(sorted(adapters, key=lambda item: item.adapter_id))
 
 
 def external_source_catalogue() -> ExternalSourceCatalogue:
-    """Return the shared interface policy plus both reference contracts."""
+    """Return the shared interface policy plus every registered reference contract."""
 
     return ExternalSourceCatalogue(
         protocol_methods=["discover", "contract", "validate", "inspect"],
@@ -43,7 +37,7 @@ def external_source_catalogue() -> ExternalSourceCatalogue:
             "Zero matches remain unknown; TrafficTwin does not guess from extensions or names.",
             "Multiple matches are ambiguous until the caller explicitly selects an adapter.",
             "A symlinked source root or marker blocks selection before source validation.",
-            "The v1 registry is closed to the two evidenced reference adapters.",
+            "The v1 registry is closed to the evidenced first-party reference adapters.",
         ],
         validation_policy=[
             "The selected adapter calls its existing source-specific read-only validator.",
@@ -64,8 +58,8 @@ def external_source_catalogue() -> ExternalSourceCatalogue:
                 "Typed inspection output is retained only in source-native semantics."
             ),
             ConversionLevel.AGGREGATE_SUMMARY.value: (
-                "Producer aggregate summaries may enter source-labelled artifacts; no canonical "
-                "row conversion is implied."
+                "Source-provided aggregate summaries may enter source-labelled artifacts; no "
+                "canonical row conversion is implied."
             ),
             ConversionLevel.PARTIAL_CANONICAL.value: (
                 "Only explicitly listed compatible fields enter listed canonical records; all "
@@ -73,7 +67,7 @@ def external_source_catalogue() -> ExternalSourceCatalogue:
             ),
             ConversionLevel.CANONICAL_BUNDLE.value: (
                 "An adapter satisfies a complete declared canonical-bundle contract; this level "
-                "is not claimed by either v1 external reference adapter."
+                "is not claimed by any v1 external reference adapter."
             ),
         },
         adapters=[adapter.contract() for adapter in external_source_adapters()],
@@ -86,7 +80,7 @@ def external_source_catalogue() -> ExternalSourceCatalogue:
             "licence, permission, unit, identity, join, or producer-version inference",
         ],
         limitations=[
-            "v1 contains only the evidenced public SUMO and private TOS reference adapters.",
+            "v1 contains only the evidenced public SUMO reference adapter.",
             "Generic TrafficTwin run bundles retain their existing first-party validation path.",
             "A new source requires a reviewed adapter, contract, fixtures, and acceptance "
             "evidence.",

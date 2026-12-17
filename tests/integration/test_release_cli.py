@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -23,3 +24,12 @@ def test_release_static_site_cli(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert "synthetic: true" in result.stdout
     assert (output / "index.html").exists()
+
+
+def test_release_status_lists_no_producer_deployment_mode() -> None:
+    result = runner.invoke(app, ["release", "status", "--format", "json"])
+
+    assert result.exit_code == 0, result.output
+    modes = json.loads(result.stdout)["deployment_modes"]
+    assert "public_tos_atlas" not in modes
+    assert modes["live_data"] == "unsupported"

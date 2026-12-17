@@ -29,7 +29,6 @@ from traffictwin.ingestion.cache import (
     CanonicalCacheStatus,
 )
 from traffictwin.integration.sumo import sumo_results_capability_manifest
-from traffictwin.integration.tos import tos_data_capability_manifest
 from traffictwin.release.metadata import current_release_metadata
 from traffictwin.storage.migrations import (
     RegistryMigrationError,
@@ -232,7 +231,7 @@ _CORE_DISTRIBUTIONS: tuple[tuple[str, str], ...] = (
 )
 
 _OPTIONAL_DISTRIBUTIONS: tuple[tuple[str, str], ...] = (
-    ("numpy", "read-only TOS NPZ analysis"),
+    ("numpy", "Gymnasium wrapper arrays for the first-party simulator"),
     ("playwright", "browser semantic and screenshot audits"),
     ("pypdf", "PDF verification in development and release checks"),
 )
@@ -276,7 +275,7 @@ def doctor_contract() -> DoctorContract:
         optional_distributions=[name for name, _ in _OPTIONAL_DISTRIBUTIONS],
         optional_commands=[name for name, _ in _OPTIONAL_COMMANDS],
         target_options=["workspace", "registry", "bundle + cache_root"],
-        capability_sources=["generic_csv", "sumo_results_v1", "tos_data_read_only"],
+        capability_sources=["generic_csv", "sumo_results_v1"],
         read_only_policy=[
             "No directory, registry, cache entry, manifest, or raw bundle is created or modified.",
             "Registry inspection reuses the immutable read-only OPS-01 connection.",
@@ -286,7 +285,7 @@ def doctor_contract() -> DoctorContract:
         permission_policy=[
             "Local access is probed with os.access and does not prove future access or ACL policy.",
             "Write access is reported but never exercised.",
-            "Unknown TOS fixture/publication permission is never treated as granted.",
+            "Unknown fixture or publication permission is never treated as granted.",
         ],
         exit_policy=(
             "Exit zero for healthy or degraded reports; exit one only when a requested required "
@@ -324,11 +323,10 @@ def run_doctor(
     )
     checks: list[DoctorCheck] = []
     dependencies = _diagnose_dependencies(checks)
-    _diagnose_integrations(checks, dependencies)
+    _diagnose_integrations(checks)
     capability_summaries = [
         _capability_summary(default_export_import_manifest()),
         _capability_summary(sumo_results_capability_manifest()),
-        _capability_summary(tos_data_capability_manifest()),
     ]
     _diagnose_capability_boundaries(checks)
 
@@ -571,11 +569,7 @@ def _dependency_check(dependency: DoctorDependency, *, check_id: str) -> DoctorC
     )
 
 
-def _diagnose_integrations(
-    checks: list[DoctorCheck],
-    dependencies: list[DoctorDependency],
-) -> None:
-    dependency_by_name = {item.name: item for item in dependencies}
+def _diagnose_integrations(checks: list[DoctorCheck]) -> None:
     checks.extend(
         [
             _check(
@@ -597,46 +591,6 @@ def _diagnose_integrations(
             ),
         ]
     )
-    numpy_available = dependency_by_name["numpy"].available
-    checks.append(
-        _check(
-            "integration.tos-read-only",
-            DoctorCategory.INTEGRATION,
-            DoctorCheckStatus.PASS if numpy_available else DoctorCheckStatus.UNAVAILABLE,
-            False,
-            "TOS read-only array workbench",
-            (
-                "The optional numpy dependency is available for local NPZ inspection."
-                if numpy_available
-                else "The TOS NPZ workbench remains unavailable because numpy is not installed."
-            ),
-            remediation="Install the 'tos' extra only if TOS NPZ inspection is required."
-            if not numpy_available
-            else None,
-        )
-    )
-    checks.extend(
-        [
-            _check(
-                "permission.tos-fixture",
-                DoctorCategory.PERMISSION,
-                DoctorCheckStatus.UNAVAILABLE,
-                False,
-                "TOS sanitised-fixture permission",
-                "No permission evidence was supplied; unknown is not treated as granted.",
-                remediation="Record written permission before committing a source-derived fixture.",
-            ),
-            _check(
-                "permission.tos-publication",
-                DoctorCategory.PERMISSION,
-                DoctorCheckStatus.UNAVAILABLE,
-                False,
-                "TOS aggregate-publication permission",
-                "No permission evidence was supplied; public sharing remains permission-gated.",
-                remediation="Obtain written permission before public TOS publication.",
-            ),
-        ]
-    )
 
 
 def _diagnose_capability_boundaries(checks: list[DoctorCheck]) -> None:
@@ -648,7 +602,7 @@ def _diagnose_capability_boundaries(checks: list[DoctorCheck]) -> None:
                 DoctorCheckStatus.BLOCKED,
                 False,
                 "Direct simulator launch",
-                "Direct Randy/VEC and SUMO launch remains deliberately unsupported.",
+                "Direct external-evaluator and SUMO launch remains deliberately unsupported.",
             ),
             _check(
                 "capability.asynchronous-launch",
@@ -657,15 +611,6 @@ def _diagnose_capability_boundaries(checks: list[DoctorCheck]) -> None:
                 False,
                 "Asynchronous simulation launch",
                 "No evidenced asynchronous simulation queue or launcher exists.",
-            ),
-            _check(
-                "capability.tos-canonical-conversion",
-                DoctorCategory.CAPABILITY,
-                DoctorCheckStatus.BLOCKED,
-                False,
-                "TOS canonical conversion",
-                "Producer, persistent identity, eventual outcome, and decision-context evidence "
-                "remain incomplete.",
             ),
         ]
     )

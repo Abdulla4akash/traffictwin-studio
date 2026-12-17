@@ -5,12 +5,30 @@ import json
 import shutil
 from pathlib import Path
 
-from tests.tos_helpers import write_tos_package
+import pytest
 from typer.testing import CliRunner
 
 from traffictwin.cli import app
+from traffictwin.integration.external import (
+    ExternalAdapterContract,
+    ExternalSourceAdapter,
+    SumoExternalSourceAdapter,
+)
 
 SUMO_FIXTURE = Path("tests/fixtures/sumo/square_public")
+
+
+class _SecondMarkerAdapter(SumoExternalSourceAdapter):
+    """Neutral test-only adapter that deliberately shares the SUMO discovery marker."""
+
+    adapter_id = "second_marker_adapter"
+
+    def contract(self) -> ExternalAdapterContract:
+        contract = SumoExternalSourceAdapter().contract()
+        capabilities = contract.capabilities.model_copy(update={"adapter": self.adapter_id})
+        return contract.model_copy(
+            update={"adapter_id": self.adapter_id, "capabilities": capabilities}
+        )
 
 
 def _hashes(root: Path) -> dict[str, str]:
@@ -69,34 +87,37 @@ def test_external_cli_contract_discovery_and_sumo_inspection_are_portable(
     assert before == _hashes(package)
 
 
-def test_external_cli_inspects_tos_as_aggregate_summary_with_unknown_rights(
-    tmp_path: Path,
-) -> None:
-    package = write_tos_package(tmp_path / "tos")
+def test_external_cli_rejects_retired_producer_adapter(tmp_path: Path) -> None:
+    package = tmp_path / "evaluation-package"
+    package.mkdir()
+    (package / "evals").mkdir()
+    (package / "evals/eval_results_master.csv").write_text("unparsed\n", encoding="utf-8")
+    runner = CliRunner()
 
-    result = CliRunner().invoke(
+    catalogue = runner.invoke(app, ["integration", "external", "contract", "--format", "json"])
+    discovery = runner.invoke(
         app,
-        [
-            "integration",
-            "external",
-            "inspect",
-            str(package),
-            "--deep",
-            "--format",
-            "json",
-        ],
+        ["integration", "external", "discover", str(package), "--format", "json"],
+    )
+    inspection = runner.invoke(
+        app,
+        ["integration", "external", "inspect", str(package), "--adapter", "tos_data_read_only"],
     )
 
-    assert result.exit_code == 0, result.output
-    payload = json.loads(result.output)
-    assert payload["adapter_id"] == "tos_data_read_only"
-    assert payload["conversion"]["level"] == "aggregate_summary"
-    provenance = {item["key"]: item for item in payload["observed_provenance"]}
-    assert provenance["licence_statement"]["status"] == "unknown"
-    assert provenance["redistribution_permission"]["status"] == "unknown"
+    assert catalogue.exit_code == 0, catalogue.output
+    assert [item["adapter_id"] for item in json.loads(catalogue.output)["adapters"]] == [
+        "sumo_results_v1"
+    ]
+    assert discovery.exit_code == 1
+    assert json.loads(discovery.output)["status"] == "no_match"
+    assert inspection.exit_code == 1
+    assert "unknown external-source adapter 'tos_data_read_only'" in inspection.output
 
 
-def test_external_cli_fails_closed_for_unknown_and_ambiguous_sources(tmp_path: Path) -> None:
+def test_external_cli_fails_closed_for_unknown_and_ambiguous_sources(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     unknown = tmp_path / "unknown"
     unknown.mkdir()
     runner = CliRunner()
@@ -117,8 +138,14 @@ def test_external_cli_fails_closed_for_unknown_and_ambiguous_sources(tmp_path: P
 
     ambiguous = tmp_path / "ambiguous"
     shutil.copytree(SUMO_FIXTURE, ambiguous)
-    (ambiguous / "evals").mkdir()
-    (ambiguous / "evals/eval_results_master.csv").write_text("unparsed\n", encoding="utf-8")
+
+    def two_marker_adapters() -> tuple[ExternalSourceAdapter, ...]:
+        return (SumoExternalSourceAdapter(), _SecondMarkerAdapter())
+
+    monkeypatch.setattr(
+        "traffictwin.integration.external.service.external_source_adapters",
+        two_marker_adapters,
+    )
     result = runner.invoke(
         app,
         ["integration", "external", "inspect", str(ambiguous)],

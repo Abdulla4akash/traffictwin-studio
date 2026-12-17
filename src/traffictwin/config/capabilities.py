@@ -130,7 +130,8 @@ class CapabilityManifest(BaseModel):
         }
 
 
-RANDY_ENVIRONMENT_CAPABILITIES = (
+#: Environment-control capabilities that an import-only manifest must never claim as supported.
+EXTERNAL_ENVIRONMENT_CAPABILITIES = (
     "direct_launch",
     "asynchronous_launch",
     "task_arrival_multiplier",

@@ -1,9 +1,6 @@
 """General evidence-gated contract for external result packages."""
 
-from traffictwin.integration.external.adapters import (
-    SumoExternalSourceAdapter,
-    TosExternalSourceAdapter,
-)
+from traffictwin.integration.external.adapters import SumoExternalSourceAdapter
 from traffictwin.integration.external.models import (
     EXTERNAL_SOURCE_CAPABILITY_ID,
     EXTERNAL_SOURCE_CONTRACT_VERSION,
@@ -60,7 +57,6 @@ __all__ = [
     "SemanticStatus",
     "SourceMarker",
     "SumoExternalSourceAdapter",
-    "TosExternalSourceAdapter",
     "ValidationOutcome",
     "discover_external_sources",
     "external_source_adapters",

@@ -2,8 +2,7 @@
   "capability_id": "OPS-03",
   "capability_sources": [
     "generic_csv",
-    "sumo_results_v1",
-    "tos_data_read_only"
+    "sumo_results_v1"
   ],
   "check_categories": [
     "runtime",
@@ -48,7 +47,7 @@
   "permission_policy": [
     "Local access is probed with os.access and does not prove future access or ACL policy.",
     "Write access is reported but never exercised.",
-    "Unknown TOS fixture/publication permission is never treated as granted."
+    "Unknown fixture or publication permission is never treated as granted."
   ],
   "read_only_policy": [
     "No directory, registry, cache entry, manifest, or raw bundle is created or modified.",

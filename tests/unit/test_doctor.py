@@ -23,7 +23,6 @@ from traffictwin.doctor import (
 from traffictwin.ingestion.bundle import inspect_bundle_cache, validate_bundle_cached
 from traffictwin.ingestion.cache import CanonicalCacheState
 from traffictwin.integration.sumo import sumo_results_capability_manifest
-from traffictwin.integration.tos import tos_data_capability_manifest
 from traffictwin.storage.migrations import migrate_registry
 
 
@@ -90,7 +89,22 @@ def test_doctor_contract_and_capability_boundaries_are_explicit() -> None:
     assert len(contract.fingerprint()) == 64
     assert default_export_import_manifest().supports.environment_doctor is CapabilitySupport.TRUE
     assert sumo_results_capability_manifest().supports.environment_doctor is CapabilitySupport.FALSE
-    assert tos_data_capability_manifest().supports.environment_doctor is CapabilitySupport.FALSE
+    assert contract.capability_sources == ["generic_csv", "sumo_results_v1"]
+
+
+def test_doctor_names_no_external_producer_surface() -> None:
+    contract_text = doctor_contract().canonical_json().lower()
+    report = run_doctor()
+    report_text = report.canonical_json().lower()
+
+    for text in (contract_text, report_text):
+        for term in ("randy", "vec_env", "tos_data", "tos-data"):
+            assert term not in text
+    assert [item.adapter for item in report.capability_summaries] == [
+        "generic_csv",
+        "sumo_results_v1",
+    ]
+    assert not [check.check_id for check in report.checks if "tos" in check.check_id]
 
 
 def test_default_doctor_is_healthy_while_optional_absence_and_blockers_stay_visible() -> None:
@@ -102,7 +116,6 @@ def test_default_doctor_is_healthy_while_optional_absence_and_blockers_stay_visi
     assert _check(report, "integration.generic-import").status is DoctorCheckStatus.PASS
     assert _check(report, "capability.direct-launch").status is DoctorCheckStatus.BLOCKED
     assert not _check(report, "capability.direct-launch").required
-    assert _check(report, "permission.tos-publication").status is DoctorCheckStatus.UNAVAILABLE
     assert len(report.fingerprint()) == 64
 
 
@@ -122,7 +135,6 @@ def test_missing_optional_dependency_does_not_break_the_core_installation(
     assert not numpy.available
     assert not numpy.required
     assert _check(report, "dependency.optional.numpy").status is DoctorCheckStatus.UNAVAILABLE
-    assert _check(report, "integration.tos-read-only").status is DoctorCheckStatus.UNAVAILABLE
     assert report.overall_status is DoctorOverallStatus.HEALTHY
 
 
