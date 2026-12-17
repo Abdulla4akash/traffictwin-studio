@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -79,6 +80,10 @@ def test_recording_to_ranked_bundles_with_peers_and_channel_drops(
     report = json.loads((output / "benchmark.json").read_bytes())
     card = json.loads((output / "result-card.json").read_bytes())
     assert card == report["result_card"]
+    assert report["scenario"]["mobility_sha256"] == env.load_fcd(fcd).fingerprint()
+    unsigned = {key: value for key, value in report.items() if key != "result_card"}
+    canonical = json.dumps(unsigned, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    assert card["report_without_card_sha256"] == hashlib.sha256(canonical.encode()).hexdigest()
     assert card["seeds"] == [1, 2, 3, 4, 5] and len(card["ranking"]) == 2
     assert card["scenario_sha256"] == report["scenario"]["fingerprint"]
     assert card["target_power"] == 0.9 and card["equivalence_margin"] == 0.02

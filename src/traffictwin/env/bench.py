@@ -224,10 +224,13 @@ def run_benchmark(
     power_effect: float | None = None,
     target_power: float = 0.8,
     on_run: Callable[[PolicySet, int, RunResult], None] | None = None,
+    include_mobility_digest: bool = False,
 ) -> dict[str, Any]:
     """Run every policy set on every seed and compare each one with the first.
 
     ``on_run`` receives every finished run, for example to write it to disk.
+    Set ``include_mobility_digest`` to match the parsed trace to the mobility
+    fingerprint in a SUMO preparation record.
     Set rank_metric to attach a versioned result_card. Optional symmetric
     equivalence margin and minimum detectable effect use that metric's units.
     """
@@ -328,6 +331,9 @@ def run_benchmark(
         },
         "policy_sets": rows,
     }
+    # The result card covers every field of the report except the card itself.
+    if include_mobility_digest:
+        report["scenario"]["mobility_sha256"] = scenario.mobility.fingerprint()
     if rank_metric is not None:
         report["result_card"] = _result_card(
             report, options, higher=rank_metric in HIGHER_IS_BETTER

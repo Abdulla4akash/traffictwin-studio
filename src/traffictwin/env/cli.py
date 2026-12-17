@@ -346,11 +346,8 @@ def run(
             guard.install()
             if output.exists() or output.is_symlink():
                 raise _already_exists(output)
-            mobility_sha256: str | None = None
             if fcd is not None:
                 chosen = _fcd_scenario(fcd, rsu or [], duration, rate)
-                # Same digest that prepare-sumo records, taken from the trace parsed here.
-                mobility_sha256 = chosen.mobility.fingerprint()
             elif scenario in SCENARIOS:
                 chosen = SCENARIOS[scenario]()
             else:
@@ -370,7 +367,7 @@ def run(
                 seed_list,
                 bundles=bundles,
                 analysis=analysis,
-                mobility_sha256=mobility_sha256,
+                include_mobility_digest=fcd is not None,
             )
         except (ValueError, OSError, ImportError, AttributeError, TypeError) as exc:
             error = exc
@@ -407,17 +404,12 @@ def _write(
     *,
     bundles: bool,
     analysis: AnalysisOptions,
-    mobility_sha256: str | None = None,
+    include_mobility_digest: bool = False,
 ) -> str:
     """Run the benchmark into a new directory and return the Markdown report.
 
     On any failure, including an error raised inside a user's policy or a stop
     signal, remove everything this run created and report what could not be removed.
-
-    ``mobility_sha256``, given only for an FCD run, is written as
-    ``scenario.mobility_sha256`` so the report can be matched to the
-    ``mobility_sha256`` in a prepare-sumo provenance.json. It is a matching aid,
-    not authentication of the input file.
     """
 
     target = _Output(output)
@@ -439,9 +431,8 @@ def _write(
             equivalence_margin=analysis.equivalence_margin,
             power_effect=analysis.power_effect,
             target_power=analysis.target_power,
+            include_mobility_digest=include_mobility_digest,
         )
-        if mobility_sha256 is not None:
-            report["scenario"]["mobility_sha256"] = mobility_sha256
         if "result_card" in report:
             (staging / "result-card.json").write_text(
                 json.dumps(report["result_card"], indent=2, sort_keys=True, allow_nan=False) + "\n",
