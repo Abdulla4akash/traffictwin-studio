@@ -144,7 +144,7 @@ def build_synthetic_case_study_pack(
         limitations=[
             "Every scenario and output is a deterministic synthetic software fixture.",
             "Comparisons are descriptive and do not establish traffic or VEC causality.",
-            "The pack launches no Randy/VEC, SUMO, or live-data process.",
+            "The pack launches no SUMO, or live-data process.",
         ],
     )
     (output / "manifest.json").write_text(manifest.to_json(), encoding="utf-8")

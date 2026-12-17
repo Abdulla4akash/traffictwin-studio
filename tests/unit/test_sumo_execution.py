@@ -133,7 +133,7 @@ def test_preset_definition_is_exact_and_deterministic() -> None:
     assert definition.vehicle_count == 6
     assert definition.synthetic is True
     assert definition.manchester_traffic is False
-    assert definition.randy_vec_evidence is False
+    assert definition.external_evaluator_evidence is False
     assert [item.name for item in definition.inputs] == [
         "square.net.xml",
         "square.rou.xml",

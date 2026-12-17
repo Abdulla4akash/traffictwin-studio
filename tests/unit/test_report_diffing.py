@@ -7,7 +7,6 @@ import pytest
 
 from traffictwin.config.capabilities import CapabilitySupport, default_export_import_manifest
 from traffictwin.integration.sumo.contract import sumo_results_capability_manifest
-from traffictwin.integration.tos.capabilities import tos_data_capability_manifest
 from traffictwin.reporting.builder import build_diagnostics_report, build_run_report
 from traffictwin.reporting.diffing import (
     MAX_REPORT_DIFF_INPUT_BYTES,
@@ -55,9 +54,6 @@ def test_report_diff_contract_and_capability_are_closed_and_deterministic() -> N
     assert (
         sumo_results_capability_manifest().supports.structured_report_diffing
         is CapabilitySupport.FALSE
-    )
-    assert (
-        tos_data_capability_manifest().supports.structured_report_diffing is CapabilitySupport.FALSE
     )
 
 

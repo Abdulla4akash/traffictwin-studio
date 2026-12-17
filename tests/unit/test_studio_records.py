@@ -10,7 +10,7 @@ import pytest
 from scripts.build_reference_records import ARCHIVE, PUBLIC_RECORDS, pack_records
 
 from traffictwin.resources import studio
-from traffictwin.ui.platform_console_services import load_evidence_console
+from traffictwin.ui.manchester_gate_d_services import load_manchester_gate_d_console
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -36,13 +36,13 @@ def test_checkout_and_installation_use_their_own_sources(
     mock.write_text("An unrelated file with the same name.")
     with studio.reference_root() as source:
         assert source == ROOT
-        expected = load_evidence_console(source)
+        expected = load_manchester_gate_d_console(source)
 
     monkeypatch.setattr(studio, "_checkout", lambda: None)
     with studio.reference_root() as installed:
         assert installed != ROOT
         assert installed != tmp_path
-        assert load_evidence_console(installed) == expected
+        assert load_manchester_gate_d_console(installed) == expected
         assert all((installed / k).read_bytes() == (ROOT / k).read_bytes() for k in PUBLIC_RECORDS)
     assert not installed.exists()
     assert mock.read_text() == "An unrelated file with the same name."

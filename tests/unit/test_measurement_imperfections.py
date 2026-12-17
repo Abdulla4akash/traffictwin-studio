@@ -17,7 +17,6 @@ from traffictwin.domain.measurement import (
 )
 from traffictwin.ingestion.bundle import validate_bundle
 from traffictwin.integration.sumo.contract import sumo_results_capability_manifest
-from traffictwin.integration.tos.capabilities import tos_data_capability_manifest
 from traffictwin.metrics.engine import compute_metrics_for_bundle
 from traffictwin.synthetic.bundles import write_synthetic_bundle
 from traffictwin.synthetic.config import SyntheticScenarioConfig
@@ -260,9 +259,5 @@ def test_contract_and_source_capabilities_are_explicit() -> None:
     )
     assert (
         sumo_results_capability_manifest().supports.measurement_noise_dropout_models
-        is CapabilitySupport.FALSE
-    )
-    assert (
-        tos_data_capability_manifest().supports.measurement_noise_dropout_models
         is CapabilitySupport.FALSE
     )

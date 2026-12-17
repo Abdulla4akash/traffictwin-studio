@@ -28,16 +28,7 @@ from traffictwin.experiments.winner_map import WinnerMapReport
 from traffictwin.ingestion.bundle import (
     BundleValidationResult,
 )
-from traffictwin.integration.tos import (
-    TosEvaluationMatrix,
-    TosEvaluationRun,
-    TosGeneralisationMatrix,
-    TosSourceContract,
-    TosValidationReport,
-)
-from traffictwin.integration.tos.analysis_models import TosAnalysisMeasureDefinition
 from traffictwin.metrics.results import MetricCollection
-from traffictwin.provenance.models import ProvenanceTrace
 from traffictwin.reporting.diffing import (
     StructuredReportDiff,
 )
@@ -247,37 +238,3 @@ class AboutInfo:
     python_version: str
     licence: str
     commit_hash: str | None
-
-
-@dataclass(frozen=True)
-class TosPackageView:
-    """Read-only TOS package view model."""
-
-    source_path: Path
-    report: TosValidationReport
-    evaluation_runs: list[TosEvaluationRun]
-    instrumented_runs: list[str]
-    pertask_runs: list[str]
-    source_contract: TosSourceContract
-
-
-@dataclass(frozen=True)
-class TosResultsView:
-    """Evaluation matrix and package-evidenced generalisation labels."""
-
-    matrix: TosEvaluationMatrix
-    generalisation: TosGeneralisationMatrix
-    measures: tuple[TosAnalysisMeasureDefinition, ...]
-    campaigns: list[str]
-    fleets: list[str]
-
-
-@dataclass(frozen=True)
-class TosRunAnalysis:
-    """Source-summary analysis for one TOS evaluation row."""
-
-    run: TosEvaluationRun
-    metric_collection: MetricCollection
-    evidence_pack: EvidencePack
-    diagnostic_report: DiagnosticReport
-    completion_trace: ProvenanceTrace

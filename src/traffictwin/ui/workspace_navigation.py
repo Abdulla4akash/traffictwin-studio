@@ -28,7 +28,7 @@ _MARK_URL = "data:image/svg+xml;base64," + b64encode(_MARK_SVG).decode("ascii")
 SHORTCUTS = {
     "Workspace": ("home", "whatif-studio", "scenario-builder", "bundle-import", "sumo"),
     "Analysis": ("run-overview", "compare", "replay", "provenance", "reports"),
-    "Explore": ("guided-workflow", "manchester", "experimental-results"),
+    "Explore": ("guided-workflow", "manchester", "benchmarks"),
 }
 SHORT_LABELS = {
     "bundle-import": "Import runs",

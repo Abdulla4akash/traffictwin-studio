@@ -80,14 +80,11 @@ def test_navigation_descriptions_cover_all_pages() -> None:
 
 def test_guided_demo_tracks_have_stable_distinct_stages() -> None:
     standalone = steps_for_track(DemoTrack.STANDALONE)
-    tos = steps_for_track(DemoTrack.TOS)
 
     assert standalone[0].target_page is UiPage.EXPERIMENT_PLANNER
     assert standalone[-1].target_page is UiPage.REPORTS
-    assert tos[0].target_page is UiPage.TOS_DATA
-    assert tos[-1].target_page is UiPage.TOS_TRAINING
-    assert len({step.key for step in standalone + tos}) == len(standalone + tos)
-    assert all(step.boundary for step in standalone + tos)
+    assert len({step.key for step in standalone}) == len(standalone)
+    assert all(step.boundary for step in standalone)
 
 
 def test_guided_demo_stage_index_is_bounded() -> None:

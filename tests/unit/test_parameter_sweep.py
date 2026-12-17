@@ -23,7 +23,6 @@ from traffictwin.experiments.parameter_sweep import (
     parameter_sweep_response_to_csv,
 )
 from traffictwin.integration.sumo.contract import sumo_results_capability_manifest
-from traffictwin.integration.tos.capabilities import tos_data_capability_manifest
 from traffictwin.metrics.results import MetricStatus
 from traffictwin.synthetic.generator import generate_run_data
 from traffictwin.synthetic.scenarios import preset_config
@@ -358,9 +357,8 @@ def test_parameter_sweep_contract_publishes_bounds_and_execution_boundary() -> N
     assert contract.external_execution_status == "not_executed"
     assert SweepParameter.SYNTHETIC_TASK_ARRIVAL_RATE in contract.synthetic_parameter_paths
     assert SweepParameter.SEED_DEMAND_MULTIPLIER in contract.seed_parameter_paths
-    assert "Randy" in contract.limitations[1]
+    assert "SUMO" in contract.limitations[1]
 
 
 def test_source_specific_adapters_do_not_claim_parameter_sweep_support() -> None:
     assert sumo_results_capability_manifest().supports.parameter_sweep_composer.value == "false"
-    assert tos_data_capability_manifest().supports.parameter_sweep_composer.value == "false"

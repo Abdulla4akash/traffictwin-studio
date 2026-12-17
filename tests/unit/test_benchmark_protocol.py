@@ -39,9 +39,7 @@ from traffictwin.platform.benchmark_protocol import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-COMMITTED_PREDECLARATION = (
-    REPO_ROOT / "docs/evaluation/capacity_multi_algorithm_benchmark_predeclaration_20260802.md"
-)
+COMMITTED_PREDECLARATION = REPO_ROOT / "tests/fixtures/benchmark_predeclaration.md"
 
 
 def _protocol_payload() -> dict[str, object]:

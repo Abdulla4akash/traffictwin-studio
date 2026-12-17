@@ -26,16 +26,15 @@ from traffictwin.ui.navigation_v07 import page_script_for
 
 def test_guided_tracks_define_exact_action_and_review_completion() -> None:
     standalone = steps_for_track(DemoTrack.STANDALONE)
-    tos = steps_for_track(DemoTrack.TOS)
 
     assert standalone[0].completion_mode is GuidedCompletionMode.ACTION
     assert standalone[0].completion_action == "register_experiment_plan"
     assert standalone[-1].completion_mode is GuidedCompletionMode.ACTION
     assert standalone[-1].completion_action == "regenerate_report"
-    assert all(step.instruction for step in standalone + tos)
+    assert all(step.instruction for step in standalone)
     assert all(
         step.completion_action is None
-        for step in standalone + tos
+        for step in standalone
         if step.completion_mode is GuidedCompletionMode.REVIEW
     )
 

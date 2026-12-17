@@ -26,32 +26,10 @@ from traffictwin.ui.manchester_operations import (
     load_local_manchester_scene,
     visible_layer_ids,
 )
-from traffictwin.ui.navigation import activate_page, navigation_button, switch_to_script
+from traffictwin.ui.navigation import navigation_button, switch_to_script
 from traffictwin.ui.services import list_workspace_reports, load_project_status
 from traffictwin.ui.state import UiConfig
 from traffictwin.ui.tables import ColumnDisplay, capability_rows, table_column_config
-
-# Stable session-state intent for the built-in E2 mode in Resource Strategy Explorer.
-E2_RESOURCE_STRATEGY_INTENT_KEY = "resource_strategy_intent"
-E2_RESOURCE_STRATEGY_INTENT_VALUE = "e2"
-
-# Stable session-state intent for the built-in E3 mode in Resource Strategy Explorer.
-E3_RESOURCE_STRATEGY_INTENT_KEY = "resource_strategy_intent"
-E3_RESOURCE_STRATEGY_INTENT_VALUE = "e3"
-
-
-def _on_inspect_e2_research() -> None:
-    """Record E2 intent then navigate via the proven callback router."""
-
-    st.session_state[E2_RESOURCE_STRATEGY_INTENT_KEY] = E2_RESOURCE_STRATEGY_INTENT_VALUE
-    activate_page(UiPage.RESOURCE_STRATEGY_EXPLORER)
-
-
-def _on_inspect_e3_research() -> None:
-    """Record E3 intent then navigate via the proven callback router."""
-
-    st.session_state[E3_RESOURCE_STRATEGY_INTENT_KEY] = E3_RESOURCE_STRATEGY_INTENT_VALUE
-    activate_page(UiPage.RESOURCE_STRATEGY_EXPLORER)
 
 
 def render(config: UiConfig) -> None:
@@ -186,8 +164,8 @@ def _render_v07_home(config: UiConfig) -> None:
                 if scene_path is None:
                     st.markdown("**No demo workspace is configured — create one to begin.**")
                     st.caption(
-                        "The demo workspace is synthetic and local. It contains no Manchester, "
-                        "Randy, or live data. A fresh demo lets you run the entire import-first "
+                        "The demo workspace is synthetic and local. It contains no Manchester "
+                        "or live data. A fresh demo lets you run the entire import-first "
                         "workflow without any provider credential."
                     )
                 else:
@@ -195,7 +173,7 @@ def _render_v07_home(config: UiConfig) -> None:
                     st.write(manchester.message)
                     st.caption(
                         "You can still build synthetic scenarios, import completed runs, inspect "
-                        "Randy/TOS evidence, and use the guided workflow. Missing observations are "
+                        "provenance, and use the guided workflow. Missing observations are "
                         "not filled with synthetic or stale values."
                     )
 
@@ -233,29 +211,10 @@ def workspace_location(workspace: Path) -> str:
 
 
 def _render_research_links() -> None:
-    with st.expander("Resource Strategy Explorer", icon=":material/hub:"):
-        st.markdown("**E2 · Admitted VEC research**")
-        st.caption(
-            "Inspect real E2 research in Resource Strategy Explorer. The admitted simulation "
-            "uses four matched fleet draws for the Manchester incident hour on 15 March 2024, "
-            "20:00–21:00. It is not Manchester observation or a forecast."
-        )
-        st.button(
-            "Inspect real E2 research",
-            key="home_inspect_e2_research",
-            on_click=_on_inspect_e2_research,
-        )
-        st.markdown("**E3 · Design only**")
-        st.caption(
-            "Inspect E3 Dynamic Resource V2 to review the design and execution hold. "
-            "No E3 research results are available."
-        )
-        st.button(
-            "Inspect E3 Dynamic Resource V2",
-            key="home_inspect_e3_research",
-            on_click=_on_inspect_e3_research,
-        )
-        st.caption(REQUIRED_PROTOTYPE_NOTICE)
+    with st.container(border=True):
+        st.markdown("**Compare scheduling policies**")
+        st.caption("Use one seeded workload to compare simulated outcomes in TrafficTwin.")
+        navigation_button(st.button, "Open Benchmarks", UiPage.BENCHMARKS)
 
 
 def _render_home_actions(workspace_ready: bool) -> None:
@@ -487,8 +446,8 @@ def _render_legacy_home(config: UiConfig) -> None:
     )
     navigation_button(
         st.button,
-        "Open Imported TOS Results",
-        UiPage.TOS_RESULTS,
+        "Open Benchmarks",
+        UiPage.BENCHMARKS,
         width="stretch",
     )
 
@@ -518,7 +477,7 @@ def _render_legacy_home(config: UiConfig) -> None:
         demo_status = workspace_status(config.workspace_path)
         st.info(
             "Standalone mode uses repository-contained synthetic fixtures only. "
-            "It does not use Randy, SUMO, or live Manchester data."
+            "It does not use SUMO, or live Manchester data."
         )
         st.markdown(
             f"**Workspace:** {'Ready' if demo_status.valid_workspace else 'Missing'} · "
@@ -572,43 +531,6 @@ def _render_legacy_home(config: UiConfig) -> None:
             UiPage.PROVENANCE,
             width="stretch",
         )
-        with st.container(border=True):
-            st.markdown("**Inspect real E2 research — admitted VEC study**")
-            st.caption(
-                "Bounded E2b/E2c/E2d resource-strategy evidence (Manchester incident hour "
-                "2024-03-15 20:00–21:00, evaluator seed 0, 1× service, zero backhaul, four "
-                "matched fleet draws). This is admitted VEC research, not Manchester "
-                "observation, not a live forecast, and not Kubernetes deployment."
-            )
-            st.button(
-                "Inspect real E2 research",
-                key="home_legacy_inspect_e2_research",
-                width="stretch",
-                type="primary",
-                on_click=_on_inspect_e2_research,
-            )
-            st.caption(
-                "Opens Resource Strategy Explorer and preselects the built-in E2 mode via "
-                "a stable session-state intent."
-            )
-        with st.container(border=True):
-            st.markdown("**Inspect E3 Dynamic Resource V2 — dormant (no results)**")
-            st.caption(
-                "Bounded E3a/E3b/E3c dormant staged design (14 arms, 56 configs). "
-                "No results exist today; semantics and structure only."
-            )
-            st.button(
-                "Inspect E3 Dynamic Resource V2",
-                key="home_legacy_inspect_e3_research",
-                width="stretch",
-                type="primary",
-                on_click=_on_inspect_e3_research,
-            )
-            st.caption(
-                "Opens Resource Strategy Explorer with the built-in E3 mode preselected. "
-                "Dormant design only, not Manchester observation, not deployment. "
-                "No results today."
-            )
 
         section_header("Recent workspace artifacts")
         reports = list_workspace_reports(config.workspace_path)[:5]
@@ -672,10 +594,7 @@ def _render_legacy_home(config: UiConfig) -> None:
         "traffic-signal phases, and background polling remain unavailable; WebTRIS is "
         "historical/latest-available, not near-live.\n"
         "- Diagnostic hypotheses R0-R3 are deterministic candidates, not proven causes.\n"
-        "- TOS Data evaluation summaries and instrumented arrays can be inspected offline; "
-        "exact VEC foreground evaluation is available only through request-specific "
-        "preflight in the VEC workbench. SUMO launch and promotion of source-specific "
-        "RSU pressure to canonical infrastructure metrics remain unavailable."
+        "- Simulation outputs are separate from observed data."
     )
 
     with st.expander("Advanced: capability manifest"):

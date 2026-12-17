@@ -9,7 +9,7 @@ ambiguous within a page, and that heading structure is coherent.
 keyboard traversal order, and screen-reader announcement cannot be established
 from the element tree — they need a rendered browser or a person. Approximating
 them and reporting a pass would be worse than an honest gap, so they live in
-`docs/evaluation/manual_accessibility_checklist.md` instead, unticked.
+`docs/quality/usability/manual_accessibility_checklist.md` instead, unticked.
 
 No screen-reader user, participant, or assistive-technology session is invented
 by this file.
@@ -163,13 +163,15 @@ class TestTheAutomatedScopeIsStatedHonestly:
     """The value of these checks depends on nobody mistaking them for an audit."""
 
     def test_the_manual_checklist_exists_and_is_unticked(self) -> None:
-        checklist = Path("docs/evaluation/manual_accessibility_checklist.md")
+        checklist = Path("docs/quality/usability/manual_accessibility_checklist.md")
         assert checklist.is_file(), "the manual checklist must accompany the automated checks"
         text = checklist.read_text(encoding="utf-8")
         assert "[x]" not in text.lower(), "no manual item may ship pre-ticked"
 
     def test_the_checklist_covers_what_cannot_be_automated(self) -> None:
-        text = Path("docs/evaluation/manual_accessibility_checklist.md").read_text(encoding="utf-8")
+        text = Path("docs/quality/usability/manual_accessibility_checklist.md").read_text(
+            encoding="utf-8"
+        )
         lowered = text.lower()
         for item in ("contrast", "zoom", "keyboard", "screen reader"):
             assert item in lowered, f"the checklist must cover {item}"

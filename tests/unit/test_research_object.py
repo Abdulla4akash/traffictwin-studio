@@ -50,7 +50,9 @@ def _imported_bundle(tmp_path: Path) -> Path:
     shutil.copytree(BASELINE, target)
     manifest = target / "manifest.yaml"
     manifest.write_text(
-        manifest.read_text(encoding="utf-8").replace('name: "synthetic"', 'name: "vec_env"'),
+        manifest.read_text(encoding="utf-8").replace(
+            'name: "synthetic"', 'name: "external_simulator"'
+        ),
         encoding="utf-8",
     )
     return target

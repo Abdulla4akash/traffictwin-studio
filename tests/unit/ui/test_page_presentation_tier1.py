@@ -104,10 +104,3 @@ def test_experiment_manager_renders_without_raw_list_dump() -> None:
     assert len(app.json) == 0
     for item in app.metric:
         assert str(item.value).replace(".", "", 1).isdigit()
-
-
-def test_tos_import_page_smokes_without_package() -> None:
-    app = _page_app(UiPage.TOS_DATA).run(timeout=30)
-
-    assert not app.exception
-    assert len(app.json) == 0

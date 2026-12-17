@@ -96,7 +96,7 @@ def _render_family_states(metrics: dict[str, MetricValue]) -> None:
         listed = ", ".join(members) if members else "none"
         st.markdown(f"**{label}:** {badges} {listed}".rstrip())
     st.caption(
-        "Randy/TOS per-task physical energy is not a supported measure; it stays unavailable "
+        "Unmeasured per-task physical energy is not a supported measure; it stays unavailable "
         "wherever the canonical task-energy contract does not define it, rather than being filled."
     )
 

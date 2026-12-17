@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEMO_DIR = REPO_ROOT / "docs/closure/v08_alignment/manchester_demo"
+DEMO_DIR = REPO_ROOT / "examples/manchester_demo"
 SOURCE_RECEIPT = DEMO_DIR / "source_receipt.json"
 QUALITY_REPORT = DEMO_DIR / "quality_report.json"
 CURRENT_VIEW = DEMO_DIR / "current_view_artifact.json"

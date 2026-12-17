@@ -9,7 +9,6 @@ from importlib import import_module
 from pathlib import Path
 
 import pytest
-from tests.tos_helpers import write_tos_package
 
 from traffictwin.storage.migrations import (
     RegistryMigrationState,
@@ -25,8 +24,6 @@ from traffictwin.ui.services import (
     import_bundle_batch_for_ui,
     import_bundle_streaming_for_ui,
     import_sumo_for_ui,
-    import_tos_for_ui,
-    inspect_tos_for_ui,
     safe_import_bundle_for_ui,
     validate_sumo_for_ui,
 )
@@ -126,15 +123,11 @@ def test_sumo_import_preserves_existing_trip_metrics_on_repeat(tmp_path: Path) -
     [
         (UiPage.SUMO_IMPORT, "sumo_registry_path", "Import SUMO Results"),
         (UiPage.BUNDLE_IMPORT, "bundle_registry_path", "Import Accepted Bundle"),
-        (UiPage.TOS_DATA, "tos_registry_path", "Import Evaluation Summaries"),
     ],
 )
 def test_invalid_destination_preserves_selection_and_disables_only_import(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, page: UiPage, field: str, button_label: str
 ) -> None:
-    if page is UiPage.TOS_DATA:
-        package = write_tos_package(tmp_path / "tos")
-        monkeypatch.setenv("TRAFFICTWIN_TOS_DATA_PATH", str(package))
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
     app = app_test.from_file(f"src/traffictwin/ui/{page_script_for(page)}")
     for key, value in deepcopy(default_session_state(load_ui_config())).items():
@@ -146,9 +139,6 @@ def test_invalid_destination_preserves_selection_and_disables_only_import(
     app.session_state["active_registry_path"] = str(active)
     app.run(timeout=30)
     assert not app.exception
-    if page is UiPage.TOS_DATA:
-        next(b for b in app.button if b.label == "Inspect Package").click().run(timeout=30)
-        assert not app.exception
     invalid = tmp_path / "notes.txt"
     invalid.write_text("notes", encoding="utf-8")
     app.text_input(key=field).set_value(str(invalid)).run(timeout=30)
@@ -171,12 +161,6 @@ def test_invalid_destination_preserves_selection_and_disables_only_import(
     assert not new.parent.exists()
     assert app.session_state["active_registry_path"] == str(active)
 
-    if page is UiPage.TOS_DATA:
-        directory = next(t for t in app.text_input if t.label == "TOS Data package directory")
-        directory.set_value(str(tmp_path / "other")).run(timeout=30)
-        assert not app.exception
-        assert not any(b.label == button_label for b in app.button)
-        assert not any(m.label == "Evaluation runs" for m in app.metric)
     if page is UiPage.BUNDLE_IMPORT:
         next(b for b in app.button if b.label == "Stream Validate & Import").click().run(timeout=30)
         assert not app.exception and new.is_file()
@@ -194,15 +178,3 @@ def test_invalid_destination_preserves_selection_and_disables_only_import(
         assert "bundle_batch_summary" not in app.session_state
         assert not any("Imported the bundle metadata" in i.value for i in app.success)
         assert not any(i.value == "Per-bundle outcomes" for i in app.subheader)
-
-
-def test_tos_import_rechecks_summary_files_before_writing(tmp_path: Path) -> None:
-    package = write_tos_package(tmp_path / "simulation")
-    view = inspect_tos_for_ui(package)
-    assert not isinstance(view, ServiceError) and view.report.may_import_summaries
-    with (package / "evals/eval_results_master.csv").open("ab") as f:
-        f.write(b"\n")
-    destination = tmp_path / "other.sqlite"
-    result = import_tos_for_ui(package, destination, view.report)
-    assert isinstance(result, ServiceError) and "changed" in result.message
-    assert not destination.exists()

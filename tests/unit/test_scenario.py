@@ -66,7 +66,7 @@ def test_duplicate_decisions_rejected() -> None:
 
 def test_unknown_fields_rejected() -> None:
     payload = valid_seed_payload()
-    payload["undocumented_randy_field"] = "must not pass"
+    payload["undocumented_provider_field"] = "must not pass"
 
     with pytest.raises(ValidationError):
         ScenarioSeed.model_validate(payload)

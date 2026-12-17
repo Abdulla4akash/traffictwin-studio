@@ -329,7 +329,7 @@ class TestPerAlgorithmCheckpoints:
         ):
             for seed in (0, 1, 2):
                 metric = MetricValue(
-                    metric_key="tos.task.deadline_success.rate",
+                    metric_key="external.task.deadline_success.rate",
                     status=MetricStatus.AVAILABLE,
                     value=base + seed * 1e-3,
                     unit="ratio",
@@ -342,7 +342,7 @@ class TestPerAlgorithmCheckpoints:
                     checkpoint=checkpoint,
                     random_seed=seed,
                     synthetic=True,
-                    environment="randy-vec",
+                    environment="other-simulator",
                     environment_version="v2",
                     environment_commit="0" * 40,
                     computed_at=now,
@@ -366,7 +366,7 @@ class TestPerAlgorithmCheckpoints:
                 "actor_a": "checkpoints/a.npz",
                 "actor_b": "checkpoints/b.npz",
             },
-            metric_key="tos.task.deadline_success.rate",
+            metric_key="external.task.deadline_success.rate",
             bootstrap_repetitions=1_000,
             expected_random_seeds=[0, 1, 2],
         )

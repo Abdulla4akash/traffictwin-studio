@@ -153,7 +153,7 @@ def _controlled_run_section(registry: Path) -> None:
             column_config=table_column_config(output_rows, hide_machine_ids=False),
         )
         st.caption(
-            "Synthetic evidence only: not Manchester traffic, not Randy/VEC evidence, and "
+            "Synthetic evidence only: not Manchester traffic, and "
             "not real-world validation. Inspect the result directory above or open "
             "Run Overview with the registry run ID."
         )

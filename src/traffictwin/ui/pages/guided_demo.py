@@ -16,7 +16,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import streamlit as st
-from streamlit.errors import StreamlitAPIException
 
 from traffictwin.demo.workspace import workspace_status
 from traffictwin.integration.manchester.bods_acquisition import (
@@ -29,7 +28,7 @@ from traffictwin.integration.manchester.bods_live_control import (
     project_bods_live_scene_for_display,
 )
 from traffictwin.reporting.readout import format_measurement
-from traffictwin.ui.components.badges import badge_row, status_badge
+from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.components.cards import (
     fingerprint_summary,
     metadata_card,
@@ -57,7 +56,6 @@ from traffictwin.ui.guided_demo_modes import (
     assess_synthetic_demo,
 )
 from traffictwin.ui.guided_runtime import (
-    GUIDED_LEGACY_PENDING_PAGE_KEY,
     begin_guided_workflow,
     load_guided_progress,
     resume_guided_workflow,
@@ -86,7 +84,6 @@ from traffictwin.ui.manchester_operations import (
     webtris_chart_rows,
 )
 from traffictwin.ui.navigation import (
-    activate_page,
     open_run_pair,
     render_page_header,
     switch_to_script,
@@ -94,39 +91,10 @@ from traffictwin.ui.navigation import (
 from traffictwin.ui.services import ServiceError
 from traffictwin.ui.state import UiConfig
 from traffictwin.ui.tables import changed_input_rows, table_column_config
-from traffictwin.ui.tos_context import active_tos_package
-
-# Stable session-state intent for built-in E2 mode — shared with Home.
-E2_RESOURCE_STRATEGY_INTENT_KEY = "resource_strategy_intent"
-E2_RESOURCE_STRATEGY_INTENT_VALUE = "e2"
-
-# Stable session-state intent for built-in E3 mode — shared with Home.
-E3_RESOURCE_STRATEGY_INTENT_KEY = "resource_strategy_intent"
-E3_RESOURCE_STRATEGY_INTENT_VALUE = "e3"
 
 _PRESENTATION_BOUNDARY = (
     "Autoplay is presentation time only — never simulation time and never a provider timestep."
 )
-
-
-def _open_resource_strategy_explorer(intent_value: str) -> None:
-    """Record the built-in-mode intent, then route on the following rerun.
-
-    Both routers consume their pending-page key before any widget
-    instantiates, so this stays legal outside a widget callback.
-    """
-
-    st.session_state[E2_RESOURCE_STRATEGY_INTENT_KEY] = intent_value
-    if st.session_state.get("_v07_navigation_active") is True:
-        activate_page(UiPage.RESOURCE_STRATEGY_EXPLORER)
-        st.rerun()
-    try:
-        st.session_state["active_page"] = UiPage.RESOURCE_STRATEGY_EXPLORER.value
-    except StreamlitAPIException:
-        # The legacy router's sidebar radio owns this key once instantiated;
-        # queue the route for the router to consume before the next render.
-        st.session_state[GUIDED_LEGACY_PENDING_PAGE_KEY] = UiPage.RESOURCE_STRATEGY_EXPLORER.value
-    st.rerun()
 
 
 def render(config: UiConfig) -> None:
@@ -199,54 +167,9 @@ def _render_landing(config: UiConfig) -> None:
 
 
 def _render_research_entries() -> None:
-    st.info(
-        "TrafficTwin analyses experiment artifacts. The simulation environment produces records; "
-        "TrafficTwin validates, measures, compares, diagnoses, and traces them; the researcher "
-        "interprets the evidence and its limits."
-    )
+    from traffictwin.ui.navigation import navigation_button
 
-    with st.container(border=True):
-        st.markdown("**Real E2 research — Resource Strategy Explorer**")
-        st.caption(
-            "Inspect the bounded admitted E2b/E2c/E2d study with matched-cohort descriptive "
-            "comparison. Preselects the built-in E2 mode in Resource Strategy Explorer via a "
-            "stable session-state intent. This is admitted VEC research, not Manchester "
-            "observation, not a live forecast, and not Kubernetes deployment."
-        )
-        if st.button(
-            "Inspect real E2 research",
-            key="guided_demo_inspect_e2_research",
-            width="stretch",
-            type="primary",
-        ):
-            _open_resource_strategy_explorer(E2_RESOURCE_STRATEGY_INTENT_VALUE)
-        st.caption(
-            "Opens Resource Strategy Explorer with the built-in E2 mode preselected. "
-            "Synthetic demonstration remains available separately in the explorer."
-        )
-
-    with st.container(border=True):
-        st.markdown("**E3 Dynamic Resource V2 — dormant staged design (no results)**")
-        st.caption(
-            "Inspect the bounded E3a/E3b/E3c dormant staged design (14 arms, 56 configs, "
-            "fleet_draw N=4, evaluator_seed 0) with truthful empty state. Preselects the built-in "
-            "E3 mode in Resource Strategy Explorer via a stable session-state "  # noqa: E501
-            "intent. This is dormant "
-            "staged design, not Manchester observation, not a live forecast, and not deployment. "
-            "No E3 research results exist today."
-        )
-        if st.button(
-            "Inspect E3 Dynamic Resource V2",
-            key="guided_demo_inspect_e3_research",
-            width="stretch",
-            type="primary",
-        ):
-            _open_resource_strategy_explorer(E3_RESOURCE_STRATEGY_INTENT_VALUE)
-        st.caption(
-            "Opens Resource Strategy Explorer with the built-in E3 mode preselected. "
-            "Dormant design only; every numeric surface renders NOT_EXECUTED / "
-            "NO_E3_RESEARCH_RESULTS_AVAILABLE explicitly."
-        )
+    navigation_button(st.button, "Open Benchmarks", UiPage.BENCHMARKS)
 
 
 def _render_manual_workflow(config: UiConfig) -> None:
@@ -384,26 +307,6 @@ def _render_track_status(config: UiConfig, track: DemoTrack) -> None:
         if status.messages:
             st.caption("; ".join(status.messages))
         return
-
-    badge_row(["IMPORTED SIMULATION", "HISTORICAL", "READ-ONLY"])
-    package = active_tos_package(config)
-    if package is None:
-        return
-    inventory = package.report.inventory
-    status_badge(package.report.status.value)
-    st.markdown(
-        f"**Evaluation rows:** {inventory.evaluation_rows} | "
-        f"**Per-step arrays:** {inventory.perstep_files} | "
-        f"**Per-task arrays:** {inventory.pertask_files} | "
-        f"**Mobility traces:** {inventory.trace_files}"
-    )
-    st.markdown(
-        f"**Training histories:** {inventory.training_csv_files} | "
-        f"**Training summaries:** {inventory.training_summary_files} | "
-        f"**Instrumented runs:** {len(package.instrumented_runs)}"
-    )
-    if package.report.package_fingerprint:
-        st.caption(f"Package fingerprint: {package.report.package_fingerprint}")
 
 
 # ---------------------------------------------------------------------------

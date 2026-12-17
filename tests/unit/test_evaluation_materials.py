@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def test_evaluation_kit_is_draft_and_schema_excludes_direct_identifiers() -> None:
-    directory = Path("docs/evaluation")
+    directory = Path("docs/quality/usability")
     expected = {
         "README.md",
         "ethics_application_draft.md",

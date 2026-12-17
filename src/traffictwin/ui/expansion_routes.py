@@ -89,9 +89,7 @@ NAVIGATION_OVERLAP_NOTE = (
     "Manchester Operations (Overview, additive) vs Manchester Source Operations "
     "(Source evidence, expansion) — the former is live Manchester Operations; "
     "the latter is the typed source-operations catalogue (secret-free, offline). "
-    "TOS Replay (Source evidence, normative) vs Replay Observatory (Source evidence, "
-    "expansion) — the former is generic replay, the latter is the deterministic "
-    "Replay Observatory over immutable event streams."
+    "Replay Observatory provides deterministic playback over immutable event streams."
 )
 
 

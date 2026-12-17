@@ -412,151 +412,6 @@ from traffictwin.integration.sumo_execution.models import (
     SumoWorkflowRequest,
 )
 from traffictwin.integration.sumo_execution.service import sumo_execution_contract
-from traffictwin.integration.tos.analysis import tos_analysis_catalogue
-from traffictwin.integration.tos.analysis_models import (
-    TosCampaignComparisonReport,
-    TosEvaluationMatrix,
-    TosGeneralisationMatrix,
-    TosReproducibilityAudit,
-    TosRsuRunSummary,
-    TosTaskOutcomeSummary,
-    TosTraceSummary,
-    TosTrainingRun,
-)
-from traffictwin.integration.tos.contract import TosSourceContract, tos_source_contract
-from traffictwin.integration.tos.contract_v2 import (
-    ArtifactValidationReport,
-    AuditedSourceFile,
-    ObservedArraySchema,
-    OccupancyReconciliationReport,
-    OccupancySpan,
-    TosSourceContractV2,
-    UnavailableField,
-    V2Finding,
-    VecTaskActionObservation,
-    VecTripJoin,
-    VecVehicleAttributeObservation,
-    tos_source_contract_v2,
-)
-from traffictwin.integration.tos.metrics import tos_metric_catalogue
-from traffictwin.integration.tos.models import (
-    TosEvaluationRun,
-    TosReplayFrame,
-    TosTaskSample,
-    TosValidationReport,
-)
-from traffictwin.integration.tos.publication import (
-    ExcludedArtifact,
-    IncludedArtifact,
-    PublicationPermissionBasis,
-    PublicationSourceLabels,
-    RepositoryCitation,
-    SanitisationDeclaration,
-    TosPublicationManifest,
-    default_excluded_inventory,
-    permitted_artifact_kinds,
-)
-from traffictwin.integration.tos.readiness import TosIntegrationReadinessReport
-from traffictwin.integration.tos.supervisor import TosSupervisorPackManifest
-from traffictwin.integration.vec_identity.models import (
-    VecIdentityContract,
-    VecIdentityCoverageReport,
-    VecIdentityFinding,
-    VecIdentitySnapshot,
-    VecVehicleMobilityObservation,
-    vec_identity_contract,
-)
-from traffictwin.integration.vec_interface.models import (
-    VecAdmissionComparison,
-    VecArtifactInspection,
-    VecInterfaceContract,
-    VecInterfaceSnapshot,
-    VecMetricDelta,
-    VecOperationStatus,
-    VecRepositorySnapshot,
-    vec_interface_contract,
-)
-from traffictwin.integration.vec_orchestration.models import (
-    VecExecutionImportRecord,
-    VecImportOutcome,
-    VecOrchestrationContract,
-    VecPresetWorkload,
-    VecWorkflowReceipt,
-    VecWorkflowRequest,
-    VecWorkflowStage,
-)
-from traffictwin.integration.vec_orchestration.service import vec_orchestration_contract
-from traffictwin.integration.vec_preprocessing.models import (
-    VecFcdMetadata,
-    VecFcdPreflightReport,
-    VecFcdPreprocessingContract,
-    VecFcdPreprocessReceipt,
-    VecFcdPreprocessRequest,
-    VecFileEvidence,
-    VecGreedyUrbanPlacement,
-    VecNetworkMetadata,
-    VecPreflightFinding,
-    VecPreprocessCommand,
-    VecSourceScriptEvidence,
-    vec_fcd_preprocessing_contract,
-)
-from traffictwin.integration.vec_publication.models import (
-    VecDissertationPackContract,
-    VecDissertationPackManifest,
-    VecSanitisedMatchedSample,
-    vec_dissertation_pack_contract,
-)
-from traffictwin.integration.vec_reproduction.models import (
-    VecNumericTolerance,
-    VecRepeatRunEvidence,
-    VecReproductionCheck,
-    VecReproductionContract,
-    VecReproductionReport,
-    VecReproductionRequest,
-    VecReproductionSource,
-    VecReproductionSummary,
-    vec_reproduction_contract,
-)
-from traffictwin.integration.vec_research.models import (
-    VecEndToEndContract,
-    VecEndToEndManifest,
-    VecEndToEndReceipt,
-    VecEndToEndVerification,
-    vec_end_to_end_contract,
-)
-from traffictwin.integration.vec_runner.models import (
-    VecExecutionReceipt,
-    VecRepositoryEvidence,
-    VecRunnerContract,
-    VecRunnerFileEvidence,
-    VecRunnerFinding,
-    VecRunnerPreflightReport,
-    VecRunRequest,
-    VecRuntimeEvidence,
-    vec_runner_contract,
-)
-from traffictwin.integration.vec_science.models import (
-    VecMetricAdmissionDecision,
-    VecRuleReadiness,
-    VecScientificAdmissionContract,
-    VecScientificAdmissionReport,
-    vec_scientific_admission_contract,
-)
-from traffictwin.integration.vec_task_join.models import (
-    VecJoinedTaskObservation,
-    VecTaskJoinContract,
-    VecTaskJoinReport,
-    vec_task_join_contract,
-)
-from traffictwin.integration.vec_trip_join.models import (
-    VecJourneyDurationSummary,
-    VecMatchedTrip,
-    VecTripExclusion,
-    VecTripJoinContract,
-    VecTripJoinDataset,
-    VecTripJoinReport,
-    vec_trip_join_contract,
-)
 from traffictwin.metrics.catalogue import metric_catalogue
 from traffictwin.metrics.engine_config import MetricEngineConfig
 from traffictwin.metrics.plugins import (
@@ -992,61 +847,6 @@ MODEL_TYPES: dict[str, type[BaseModel]] = {
     "SumoValidationResult": SumoValidationResult,
     "SumoImportResult": SumoImportResult,
     "SumoSourceContract": SumoSourceContract,
-    "VecGreedyUrbanPlacement": VecGreedyUrbanPlacement,
-    "VecFcdPreprocessRequest": VecFcdPreprocessRequest,
-    "VecFileEvidence": VecFileEvidence,
-    "VecSourceScriptEvidence": VecSourceScriptEvidence,
-    "VecNetworkMetadata": VecNetworkMetadata,
-    "VecFcdMetadata": VecFcdMetadata,
-    "VecPreflightFinding": VecPreflightFinding,
-    "VecFcdPreflightReport": VecFcdPreflightReport,
-    "VecPreprocessCommand": VecPreprocessCommand,
-    "VecFcdPreprocessReceipt": VecFcdPreprocessReceipt,
-    "VecFcdPreprocessingContract": VecFcdPreprocessingContract,
-    "VecIdentityFinding": VecIdentityFinding,
-    "VecIdentityCoverageReport": VecIdentityCoverageReport,
-    "VecIdentitySnapshot": VecIdentitySnapshot,
-    "VecVehicleMobilityObservation": VecVehicleMobilityObservation,
-    "VecIdentityContract": VecIdentityContract,
-    "VecRepositorySnapshot": VecRepositorySnapshot,
-    "VecOperationStatus": VecOperationStatus,
-    "VecInterfaceSnapshot": VecInterfaceSnapshot,
-    "VecMetricDelta": VecMetricDelta,
-    "VecAdmissionComparison": VecAdmissionComparison,
-    "VecArtifactInspection": VecArtifactInspection,
-    "VecInterfaceContract": VecInterfaceContract,
-    "VecNumericTolerance": VecNumericTolerance,
-    "VecReproductionRequest": VecReproductionRequest,
-    "VecReproductionCheck": VecReproductionCheck,
-    "VecReproductionSource": VecReproductionSource,
-    "VecReproductionSummary": VecReproductionSummary,
-    "VecRepeatRunEvidence": VecRepeatRunEvidence,
-    "VecReproductionReport": VecReproductionReport,
-    "VecReproductionContract": VecReproductionContract,
-    "VecJoinedTaskObservation": VecJoinedTaskObservation,
-    "VecTaskJoinReport": VecTaskJoinReport,
-    "VecTaskJoinContract": VecTaskJoinContract,
-    "VecMatchedTrip": VecMatchedTrip,
-    "VecTripExclusion": VecTripExclusion,
-    "VecJourneyDurationSummary": VecJourneyDurationSummary,
-    "VecTripJoinReport": VecTripJoinReport,
-    "VecTripJoinDataset": VecTripJoinDataset,
-    "VecTripJoinContract": VecTripJoinContract,
-    "VecRunRequest": VecRunRequest,
-    "VecRunnerFinding": VecRunnerFinding,
-    "VecRunnerFileEvidence": VecRunnerFileEvidence,
-    "VecRepositoryEvidence": VecRepositoryEvidence,
-    "VecRuntimeEvidence": VecRuntimeEvidence,
-    "VecRunnerPreflightReport": VecRunnerPreflightReport,
-    "VecExecutionReceipt": VecExecutionReceipt,
-    "VecRunnerContract": VecRunnerContract,
-    "VecPresetWorkload": VecPresetWorkload,
-    "VecWorkflowRequest": VecWorkflowRequest,
-    "VecWorkflowStage": VecWorkflowStage,
-    "VecExecutionImportRecord": VecExecutionImportRecord,
-    "VecImportOutcome": VecImportOutcome,
-    "VecWorkflowReceipt": VecWorkflowReceipt,
-    "VecOrchestrationContract": VecOrchestrationContract,
     "SumoRunPreset": SumoRunPreset,
     "SumoRuntimeStatus": SumoRuntimeStatus,
     "SumoRunRequest": SumoRunRequest,
@@ -1057,10 +857,6 @@ MODEL_TYPES: dict[str, type[BaseModel]] = {
     "SumoWorkflowRequest": SumoWorkflowRequest,
     "SumoWorkflowReceipt": SumoWorkflowReceipt,
     "SumoRunnerContract": SumoRunnerContract,
-    "VecMetricAdmissionDecision": VecMetricAdmissionDecision,
-    "VecRuleReadiness": VecRuleReadiness,
-    "VecScientificAdmissionReport": VecScientificAdmissionReport,
-    "VecScientificAdmissionContract": VecScientificAdmissionContract,
     "MetricEngineConfig": MetricEngineConfig,
     "PluginTableRequirement": PluginTableRequirement,
     "PluginOutputSchema": PluginOutputSchema,
@@ -1187,46 +983,6 @@ MODEL_TYPES: dict[str, type[BaseModel]] = {
     "MockParticipantDataset": MockParticipantDataset,
     "ParticipantAnalysisReport": ParticipantAnalysisReport,
     "AccessibilityAuditReport": AccessibilityAuditReport,
-    "TosEvaluationRun": TosEvaluationRun,
-    "TosReplayFrame": TosReplayFrame,
-    "TosTaskSample": TosTaskSample,
-    "TosValidationReport": TosValidationReport,
-    "TosSourceContract": TosSourceContract,
-    "AuditedSourceFile": AuditedSourceFile,
-    "ObservedArraySchema": ObservedArraySchema,
-    "UnavailableField": UnavailableField,
-    "TosSourceContractV2": TosSourceContractV2,
-    "OccupancySpan": OccupancySpan,
-    "VecVehicleAttributeObservation": VecVehicleAttributeObservation,
-    "VecTaskActionObservation": VecTaskActionObservation,
-    "VecTripJoin": VecTripJoin,
-    "V2Finding": V2Finding,
-    "ArtifactValidationReport": ArtifactValidationReport,
-    "OccupancyReconciliationReport": OccupancyReconciliationReport,
-    "RepositoryCitation": RepositoryCitation,
-    "PublicationPermissionBasis": PublicationPermissionBasis,
-    "SanitisationDeclaration": SanitisationDeclaration,
-    "PublicationSourceLabels": PublicationSourceLabels,
-    "IncludedArtifact": IncludedArtifact,
-    "ExcludedArtifact": ExcludedArtifact,
-    "TosPublicationManifest": TosPublicationManifest,
-    "VecSanitisedMatchedSample": VecSanitisedMatchedSample,
-    "VecDissertationPackManifest": VecDissertationPackManifest,
-    "VecDissertationPackContract": VecDissertationPackContract,
-    "VecEndToEndManifest": VecEndToEndManifest,
-    "VecEndToEndContract": VecEndToEndContract,
-    "VecEndToEndReceipt": VecEndToEndReceipt,
-    "VecEndToEndVerification": VecEndToEndVerification,
-    "TosEvaluationMatrix": TosEvaluationMatrix,
-    "TosCampaignComparisonReport": TosCampaignComparisonReport,
-    "TosGeneralisationMatrix": TosGeneralisationMatrix,
-    "TosTrainingRun": TosTrainingRun,
-    "TosTraceSummary": TosTraceSummary,
-    "TosRsuRunSummary": TosRsuRunSummary,
-    "TosTaskOutcomeSummary": TosTaskOutcomeSummary,
-    "TosReproducibilityAudit": TosReproducibilityAudit,
-    "TosIntegrationReadinessReport": TosIntegrationReadinessReport,
-    "TosSupervisorPackManifest": TosSupervisorPackManifest,
     "SyntheticStaticSiteManifest": SyntheticStaticSiteManifest,
     "RuleSetConfig": RuleSetConfig,
     "R8EnergyDiagnosisContract": R8EnergyDiagnosisContract,
@@ -1254,52 +1010,8 @@ def main() -> None:
     _write_command_index(commands)
     _write_json("sumo_source_contract.json", sumo_source_contract().model_dump(mode="json"))
     _write_json(
-        "vec_fcd_preprocessing_contract.json",
-        vec_fcd_preprocessing_contract().model_dump(mode="json"),
-    )
-    _write_json(
-        "vec_identity_contract.json",
-        vec_identity_contract().model_dump(mode="json"),
-    )
-    _write_json(
-        "vec_runner_contract.json",
-        vec_runner_contract().model_dump(mode="json"),
-    )
-    _write_json(
-        "vec_reproduction_contract.json",
-        vec_reproduction_contract().model_dump(mode="json"),
-    )
-    _write_json(
-        "vec_task_join_contract.json",
-        vec_task_join_contract().model_dump(mode="json"),
-    )
-    _write_json(
-        "vec_trip_join_contract.json",
-        vec_trip_join_contract().model_dump(mode="json"),
-    )
-    _write_json(
-        "vec_scientific_admission_contract.json",
-        vec_scientific_admission_contract().model_dump(mode="json"),
-    )
-    _write_json(
-        "vec_dissertation_pack_contract.json",
-        vec_dissertation_pack_contract().model_dump(mode="json"),
-    )
-    _write_json(
-        "vec_interface_contract.json",
-        vec_interface_contract().model_dump(mode="json"),
-    )
-    _write_json(
-        "vec_orchestration_contract.json",
-        vec_orchestration_contract().model_dump(mode="json"),
-    )
-    _write_json(
         "sumo_execution_contract.json",
         sumo_execution_contract().model_dump(mode="json"),
-    )
-    _write_json(
-        "vec_end_to_end_contract.json",
-        vec_end_to_end_contract().model_dump(mode="json"),
     )
     _write_json(
         "measurement_impairment_contract.json",
@@ -1308,26 +1020,6 @@ def main() -> None:
     _write_json(
         "manifest_inference_contract.json",
         manifest_inference_contract().model_dump(mode="json"),
-    )
-    _write_json("tos_source_contract.json", tos_source_contract().model_dump(mode="json"))
-    _write_json(
-        "tos_source_contract_v2.json",
-        tos_source_contract_v2().model_dump(mode="json"),
-    )
-    _write_json(
-        "tos_publication_policy.json",
-        {
-            "policy_version": "tos-publication-policy-1.0",
-            "status": "accepted",
-            "required_engine_version": "v2_post_nrsus_fix",
-            "permitted_artifact_kinds": [item.value for item in permitted_artifact_kinds()],
-            "mandatory_excluded_inventory": [
-                item.model_dump(mode="json") for item in default_excluded_inventory()
-            ],
-            "capability_implemented": True,
-            "blocker": None,
-            "accepted_pack": "vec_dissertation_pack/manifest.json",
-        },
     )
     _write_json(
         "external_source_contract.json",
@@ -1493,13 +1185,6 @@ def main() -> None:
             ],
         },
     )
-    _write_json(
-        "tos_analysis_catalogue.json",
-        {
-            "_meta": _metadata("traffictwin.integration.tos.analysis.tos_analysis_catalogue"),
-            "measures": [item.model_dump(mode="json") for item in tos_analysis_catalogue()],
-        },
-    )
 
 
 def _metadata(kind: str) -> dict[str, str]:
@@ -1518,12 +1203,9 @@ def _schemas() -> dict[str, Any]:
 
 
 def _metric_catalogue() -> dict[str, Any]:
-    catalogue = {**metric_catalogue(), **tos_metric_catalogue()}
+    catalogue = metric_catalogue()
     return {
-        "_meta": _metadata(
-            "traffictwin.metrics.catalogue.metric_catalogue and "
-            "traffictwin.integration.tos.metrics.tos_metric_catalogue"
-        ),
+        "_meta": _metadata("traffictwin.metrics.catalogue.metric_catalogue"),
         "metrics": {
             key: definition.model_dump(mode="json") for key, definition in sorted(catalogue.items())
         },

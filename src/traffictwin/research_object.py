@@ -423,8 +423,8 @@ def research_object_contract() -> ResearchObjectContract:
 
     return ResearchObjectContract(
         source_boundary=(
-            "One accepted ordinary generic directory or ZIP bundle. SUMO and TOS remain explicit "
-            "unsupported source-specific boundaries for OPS-04 v1."
+            "One accepted ordinary generic directory or ZIP bundle. SUMO results are "
+            "outside the scope of OPS-04 v1."
         ),
         raw_evidence_modes={
             "embed": "Copy bounded raw files only for synthetic or explicitly permitted evidence.",

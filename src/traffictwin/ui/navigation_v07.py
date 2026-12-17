@@ -56,14 +56,6 @@ class V07AdditivePageSpec:
     icon: str
 
 
-EXPERIMENTAL_RESULTS_PAGE_SPEC = V07AdditivePageSpec(
-    title="Experimental Results",
-    group="Results",
-    script="app_pages/experimental_results.py",
-    url_path="experimental-results",
-    icon=":material/science:",
-)
-
 MATCH_REVIEW_PAGE_SPEC = V07AdditivePageSpec(
     title="Match Review",
     group="Source evidence",
@@ -304,17 +296,10 @@ V07_PAGE_SPECS: tuple[V07PageSpec, ...] = (
         ":material/traffic:",
     ),
     V07PageSpec(
-        UiPage.TOS_DATA,
+        UiPage.BENCHMARKS,
         "Build & run",
-        "app_pages/tos_import.py",
-        "tos-import",
-        ":material/database:",
-    ),
-    V07PageSpec(
-        UiPage.VEC_WORKBENCH,
-        "Build & run",
-        "app_pages/vec.py",
-        "vec",
+        "app_pages/benchmarks.py",
+        "benchmarks",
         ":material/memory:",
     ),
     V07PageSpec(
@@ -486,27 +471,6 @@ V07_PAGE_SPECS: tuple[V07PageSpec, ...] = (
         ":material/compare_arrows:",
     ),
     V07PageSpec(
-        UiPage.TOS_RESULTS,
-        "Source evidence",
-        "app_pages/tos_results.py",
-        "tos-results",
-        ":material/analytics:",
-    ),
-    V07PageSpec(
-        UiPage.TOS_REPLAY,
-        "Source evidence",
-        "app_pages/tos_replay.py",
-        "tos-replay",
-        ":material/play_circle:",
-    ),
-    V07PageSpec(
-        UiPage.TOS_TRAINING,
-        "Source evidence",
-        "app_pages/tos_training.py",
-        "tos-training",
-        ":material/model_training:",
-    ),
-    V07PageSpec(
         UiPage.OPERATIONS,
         "Source evidence",
         "app_pages/replay.py",
@@ -666,7 +630,6 @@ def validate_v07_page_specs(base: Path | None = None) -> None:
             f"expansion routes must contain exactly 4 specs, got {len(_expansion_specs)}"
         )
     additive_specs = (
-        EXPERIMENTAL_RESULTS_PAGE_SPEC,
         MANCHESTER_PAGE_SPEC,
         SOURCE_HEALTH_PAGE_SPEC,
         MATCH_REVIEW_PAGE_SPEC,
@@ -723,15 +686,6 @@ def v07_navigation_pages() -> dict[str, list[object]]:
     }
     for group in V07_NAVIGATION_GROUPS:
         group_pages: list[object] = []
-        if group == EXPERIMENTAL_RESULTS_PAGE_SPEC.group:
-            group_pages.append(
-                st.Page(
-                    page_path(EXPERIMENTAL_RESULTS_PAGE_SPEC.script),
-                    title=EXPERIMENTAL_RESULTS_PAGE_SPEC.title,
-                    icon=EXPERIMENTAL_RESULTS_PAGE_SPEC.icon,
-                    url_path=EXPERIMENTAL_RESULTS_PAGE_SPEC.url_path,
-                )
-            )
         for spec in V07_PAGE_SPECS:
             if spec.group != group:
                 continue

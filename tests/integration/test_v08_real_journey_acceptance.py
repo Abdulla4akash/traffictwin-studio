@@ -446,7 +446,7 @@ def test_temp_copy_executable_journey_forces_import_root() -> None:
             "src/traffictwin/ui/pages/compare.py",
             "src/traffictwin/ui/navigation_v07.py",
             "src/traffictwin/ui/labels.py",
-            "scripts/validate_v08_requirements_closure.py",
+            "scripts/validate_comparison.py",
         ]:
             src = repo_root / rel
             dst = tmp_root / rel
@@ -484,7 +484,6 @@ def test_temp_copy_executable_journey_forces_import_root() -> None:
         )
         # Copy docs needed for validator
         for rel in [
-            "docs/closure/v08_alignment",
             "scripts",
         ]:
             src = repo_root / rel
@@ -526,19 +525,19 @@ def test_temp_copy_executable_journey_forces_import_root() -> None:
         # Verify validator detects the mutation on temp copy (in-process, no subprocess)
         env_key = "V08_VALIDATOR_ROOT"
         old_env = os.environ.get(env_key)
-        old_validator = sys.modules.get("validate_v08_requirements_closure")
+        old_validator = sys.modules.get("validate_comparison")
         try:
             os.environ[env_key] = str(tmp_root)
             for key in list(sys.modules):
-                if key == "validate_v08_requirements_closure" or key.startswith("validate_v08"):
+                if key == "validate_comparison" or key.startswith("validate_v08"):
                     del sys.modules[key]
             spec = importlib.util.spec_from_file_location(
-                "validate_v08_requirements_closure",
-                tmp_root / "scripts/validate_v08_requirements_closure.py",
+                "validate_comparison",
+                tmp_root / "scripts/validate_comparison.py",
             )
             assert spec is not None and spec.loader is not None, "validator spec not found"
             mod = importlib.util.module_from_spec(spec)
-            sys.modules["validate_v08_requirements_closure"] = mod
+            sys.modules["validate_comparison"] = mod
             spec.loader.exec_module(mod)
             errors = mod.validate()
             assert errors, "temp validator should fail on mutated compare.py"
@@ -546,10 +545,10 @@ def test_temp_copy_executable_journey_forces_import_root() -> None:
                 f"validator errors missing strip/rollback: {errors}"
             )
         finally:
-            if "validate_v08_requirements_closure" in sys.modules:
-                del sys.modules["validate_v08_requirements_closure"]
+            if "validate_comparison" in sys.modules:
+                del sys.modules["validate_comparison"]
             if old_validator is not None:
-                sys.modules["validate_v08_requirements_closure"] = old_validator
+                sys.modules["validate_comparison"] = old_validator
             if old_env is None:
                 os.environ.pop(env_key, None)
             else:

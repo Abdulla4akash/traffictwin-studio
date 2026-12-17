@@ -23,7 +23,6 @@ from traffictwin.evidence.builder import build_evidence_pack
 from traffictwin.experiments.statistical_study import evaluate_paired_statistical_study
 from traffictwin.ingestion.bundle import validate_bundle
 from traffictwin.integration.sumo.contract import sumo_results_capability_manifest
-from traffictwin.integration.tos.capabilities import tos_data_capability_manifest
 from traffictwin.metrics.comparison import compare_metric_collections
 from traffictwin.metrics.engine import compute_metrics_for_bundle
 from traffictwin.reporting.latex import (
@@ -89,7 +88,6 @@ def test_contract_closes_artifacts_formats_bounds_and_scientific_boundary() -> N
     assert (
         sumo_results_capability_manifest().supports.latex_research_export is CapabilitySupport.FALSE
     )
-    assert tos_data_capability_manifest().supports.latex_research_export is CapabilitySupport.FALSE
 
 
 def test_latex_escaping_and_absolute_path_redaction_are_deterministic() -> None:

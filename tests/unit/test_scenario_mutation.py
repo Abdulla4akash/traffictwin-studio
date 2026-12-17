@@ -30,7 +30,6 @@ from traffictwin.experiments.scenario_mutation import (
 )
 from traffictwin.ingestion.bundle import validate_bundle
 from traffictwin.integration.sumo.contract import sumo_results_capability_manifest
-from traffictwin.integration.tos.capabilities import tos_data_capability_manifest
 
 FIXTURE = Path("tests/fixtures/bundles/baseline_valid")
 FIXED_TIME = datetime(2026, 7, 21, 12, 0, tzinfo=UTC)
@@ -315,9 +314,5 @@ def test_source_destination_overlap_and_failed_publish_preserve_existing_data(
 def test_source_specific_adapters_do_not_claim_mutation_support() -> None:
     assert (
         sumo_results_capability_manifest().supports.scenario_mutation_operators
-        is CapabilitySupport.FALSE
-    )
-    assert (
-        tos_data_capability_manifest().supports.scenario_mutation_operators
         is CapabilitySupport.FALSE
     )

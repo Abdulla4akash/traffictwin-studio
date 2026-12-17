@@ -74,7 +74,7 @@ from traffictwin.integration.sumo_execution.models import (
 )
 from traffictwin.storage.registry import Registry, RegistryConflictError
 
-_HASH_CHUNK_BYTES = 1_048_576
+_HASH_CHUNK_BYTES = 1057_576
 _LOG_LIMIT_BYTES = 64_000
 _OUTPUT_LIMIT_BYTES = 50_000_000
 _RECEIPT_LIMIT_BYTES = 2_000_000
@@ -107,7 +107,7 @@ _PINNED_INPUTS = {
         538,
     ),
     SCENARIO_NET_FILE: (
-        "9dba208715f894606119533ab3c6d3d95133cabe32a910eecc96fd1a47d52126",
+        "51dfd371aa523b5d8f1769dc770ea0b236967edb6dfbff507b65c3ef33cc11fb",
         1_048,
     ),
     SCENARIO_ROUTE_FILE: (
@@ -155,7 +155,7 @@ def preset_definition(preset: SumoExecutionPreset) -> SumoRunPreset:
         ),
         description=(
             "Two-minute synthetic smoke run proving controlled local SUMO execution "
-            "only; never Manchester traffic, Randy/VEC evidence, or real-world "
+            "only; never Manchester traffic, external evaluator evidence, or real-world "
             "validation."
         ),
     )
@@ -883,7 +883,7 @@ def sumo_execution_contract() -> SumoRunnerContract:
             "arbitrary executables, shell text, sumo-gui, scripts, flags, environment "
             "variables, URLs, or dynamic modules",
             "remote execution, background queues, SLURM, package installation, Git "
-            "operations, live feeds, or Randy/VEC controls",
+            "operations, live feeds, or external evaluator controls",
             "non-preset scenarios, symlinked or mutated inputs, unsafe destinations, and "
             "existing output directories",
             "failed, timed-out, cancelled, malformed, or input-mutating executions never import",

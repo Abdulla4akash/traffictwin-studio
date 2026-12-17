@@ -14,7 +14,6 @@ from traffictwin.config.capabilities import (
     default_export_import_manifest,
 )
 from traffictwin.integration.sumo import sumo_results_capability_manifest
-from traffictwin.integration.tos import tos_data_capability_manifest
 from traffictwin.storage.migrations import (
     CURRENT_REGISTRY_SCHEMA_VERSION,
     REGISTRY_MIGRATIONS,
@@ -357,9 +356,5 @@ def test_registry_migration_capability_is_local_not_source_adapter_support() -> 
     )
     assert (
         sumo_results_capability_manifest().supports.registry_schema_migrations
-        is CapabilitySupport.FALSE
-    )
-    assert (
-        tos_data_capability_manifest().supports.registry_schema_migrations
         is CapabilitySupport.FALSE
     )

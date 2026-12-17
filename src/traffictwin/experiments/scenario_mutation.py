@@ -1019,7 +1019,7 @@ def _limitations() -> list[str]:
         "Mutation behavior is deterministic software robustness evidence, not a physical sensor, "
         "traffic, network, failure, or simulator model.",
         "RSU removal does not infer rerouting, rescheduling, retraining, or policy response.",
-        "No mode launches SUMO, Randy VEC/TOS, training, or another external simulator.",
+        "No mode launches SUMO, training, or another external simulator.",
         "Empty, symbolic-link, current/home/root, and current/home ancestor destinations are "
         "rejected before materialisation.",
         "A destination must not equal, contain, or sit inside its parent bundle; failed overwrite "

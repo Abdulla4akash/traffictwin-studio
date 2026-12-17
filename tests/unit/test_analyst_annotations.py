@@ -20,7 +20,6 @@ from traffictwin.annotations import (
 )
 from traffictwin.config.capabilities import CapabilitySupport, default_export_import_manifest
 from traffictwin.integration.sumo.contract import sumo_results_capability_manifest
-from traffictwin.integration.tos.capabilities import tos_data_capability_manifest
 from traffictwin.reporting.annotation_rendering import (
     ReportAnnotationError,
     attach_analyst_annotations,
@@ -64,7 +63,6 @@ def test_annotation_contract_is_closed_and_deterministic() -> None:
     assert (
         sumo_results_capability_manifest().supports.analyst_annotations is CapabilitySupport.FALSE
     )
-    assert tos_data_capability_manifest().supports.analyst_annotations is CapabilitySupport.FALSE
 
 
 def test_annotation_inputs_reject_paths_controls_and_blank_notes() -> None:

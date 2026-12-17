@@ -96,7 +96,7 @@ def run_launch_plan(plan: LaunchPlan) -> None:
 
     env = {**os.environ, **plan.environment}
     # An example must never activate a source configured in the parent shell.
-    for key in ("BODS_API_KEY", "NATIONAL_HIGHWAYS_API_KEY", "TRAFFICTWIN_TOS_DATA_PATH"):
+    for key in ("BODS_API_KEY", "NATIONAL_HIGHWAYS_API_KEY"):
         env.pop(key, None)
     result = subprocess.run(plan.command, env=env, check=False)  # noqa: S603 - fixed argv, no shell
     if result.returncode:

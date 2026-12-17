@@ -26,7 +26,6 @@ from traffictwin.ingestion.cache import (
     canonical_cache_key,
 )
 from traffictwin.integration.sumo import sumo_results_capability_manifest
-from traffictwin.integration.tos import tos_data_capability_manifest
 from traffictwin.metrics.engine import compute_metrics_for_bundle
 from traffictwin.synthetic.bundles import write_synthetic_bundle
 from traffictwin.synthetic.scenarios import preset_config
@@ -78,9 +77,6 @@ def test_cache_contract_binds_every_required_identity_and_capability_boundary() 
     assert (
         sumo_results_capability_manifest().supports.canonical_table_caching
         is CapabilitySupport.FALSE
-    )
-    assert (
-        tos_data_capability_manifest().supports.canonical_table_caching is CapabilitySupport.FALSE
     )
 
 

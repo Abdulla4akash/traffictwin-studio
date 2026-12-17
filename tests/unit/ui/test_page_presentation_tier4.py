@@ -58,8 +58,8 @@ def test_energy_evidence_is_coverage_first_with_family_states() -> None:
     # Efficiency/superiority is explicitly never inferred from a lower energy value.
     assert "efficiency" in body.lower()
     assert "superior" in body.lower()
-    # The Randy/TOS physical-energy limitation stays visible.
-    assert "Randy/TOS" in body
+    # The Unmeasured physical-energy limitation stays visible.
+    assert "Unmeasured" in body
     # The categorical R8 status is a badge, not a numeric st.metric.
     assert "R8 status" not in labels
     assert "R8 status:" in body

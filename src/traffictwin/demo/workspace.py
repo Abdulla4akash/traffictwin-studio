@@ -925,7 +925,7 @@ def _write_workspace_manifest(workspace: Path, bundle_paths: list[Path], *, star
         ],
         "disclaimer": (
             "Synthetic data supports software demonstration only; it is not real Manchester, "
-            "Randy/VEC, or SUMO output."
+            "SUMO output."
         ),
     }
     if starter:

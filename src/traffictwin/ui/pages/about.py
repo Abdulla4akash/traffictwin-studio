@@ -21,8 +21,7 @@ def render() -> None:
     st.info(
         "TrafficTwin is a standalone research prototype, free to use under Apache-2.0. "
         "Please cite it in research. "
-        "Audited Randy/VEC import and conditional foreground evaluation are available through "
-        "the dedicated workbench; general SUMO launch and live Manchester data are unavailable."
+        "Run synthetic policy comparisons in Benchmarks or inspect completed simulation runs."
     )
     info = about_info_for_ui()
     metadata_card(

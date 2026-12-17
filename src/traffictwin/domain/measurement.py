@@ -283,7 +283,7 @@ def measurement_impairment_limitations() -> list[str]:
         "it is not a learned or empirical missingness process.",
         "Every output remains labelled synthetic/evaluation evidence and cannot establish "
         "external validity or real-world robustness.",
-        "No configuration launches SUMO, Randy VEC/TOS, training, or another external simulator.",
+        "No configuration launches SUMO, training, or another external simulator.",
     ]
 
 

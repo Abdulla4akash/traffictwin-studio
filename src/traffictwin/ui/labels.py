@@ -28,11 +28,7 @@ class UiPage(StrEnum):
     BUNDLE_IMPORT = "Bundle Import & Validation"
     MANIFEST_WIZARD = "Manifest Inference Wizard"
     SUMO_IMPORT = "SUMO Output Import"
-    TOS_DATA = "TOS Data Import"
-    VEC_WORKBENCH = "VEC Reproduction Workbench"
-    TOS_RESULTS = "TOS Results"
-    TOS_REPLAY = "TOS Mobility & RSU Replay"
-    TOS_TRAINING = "TOS Training & Audit"
+    BENCHMARKS = "Benchmarks"
     EXPERIMENT_MANAGER = "Experiment Manager"
     TRIVIALITY = "Triviality & Winner Map"
     OPERATIONS = "Replay"
@@ -99,22 +95,7 @@ PAGE_DESCRIPTIONS: dict[UiPage, str] = {
         "Suggest CSV mappings deterministically, edit them, and confirm before analysis."
     ),
     UiPage.SUMO_IMPORT: ("Explore completed SUMO output or run the controlled synthetic example."),
-    UiPage.TOS_DATA: (
-        "Inspect and import documented TOS evaluation summaries and historical source arrays."
-    ),
-    UiPage.VEC_WORKBENCH: (
-        "Inspect pinned VEC sources and run typed validation, preprocessing, execution, "
-        "inspection, comparison, and export workflows."
-    ),
-    UiPage.TOS_RESULTS: (
-        "Explore the imported evaluation matrix, paired campaign deltas, and domain labels."
-    ),
-    UiPage.TOS_REPLAY: (
-        "Replay documented source steps and inspect processed mobility, RSU, and task evidence."
-    ),
-    UiPage.TOS_TRAINING: (
-        "Inspect source training histories, reproducibility checks, and research-safe exports."
-    ),
+    UiPage.BENCHMARKS: "Run and compare policies on a shared synthetic workload.",
     UiPage.EXPERIMENT_MANAGER: (
         "Browse experiments, runs, seeds, comparisons, and provenance links."
     ),
@@ -241,8 +222,8 @@ ADVANCED_DISCLOSURE_PREFIX = "Advanced:"
 
 REQUIRED_PROTOTYPE_NOTICE = (
     "Current prototype supports synthetic fixtures, imported run bundles, historical replay, and "
-    "deterministic diagnostic hypotheses. Exact VEC execution is request-preflight-gated in its "
-    "dedicated workbench. The opt-in Manchester Operations workflow supports private, controlled "
+    "deterministic diagnostic hypotheses. Benchmarks run seeded simulations in "
+    "TrafficTwin. The opt-in Manchester Operations workflow supports private, controlled "
     "BODS bus-position and National Highways operational snapshots. Only the controlled "
     "synthetic preset can run in SUMO. Continuous city-road telemetry remains unavailable. "
     "Configured BODS polling runs every "

@@ -17,7 +17,7 @@ from traffictwin.evaluation.participants import (
 
 
 def test_mock_participant_analysis_excludes_withdrawn_records() -> None:
-    dataset = load_mock_participant_dataset("docs/evaluation/mock_results.json")
+    dataset = load_mock_participant_dataset("src/traffictwin/resources/examples/mock_results.json")
 
     report = analyse_participant_results(dataset)
 
@@ -33,7 +33,9 @@ def test_mock_participant_analysis_excludes_withdrawn_records() -> None:
 
 
 def test_participant_dataset_requires_explicit_mock_label() -> None:
-    payload = json.loads(Path("docs/evaluation/mock_results.json").read_text(encoding="utf-8"))
+    payload = json.loads(
+        Path("src/traffictwin/resources/examples/mock_results.json").read_text(encoding="utf-8")
+    )
     payload["dataset_mode"] = "collected"
 
     with pytest.raises(ValidationError):
@@ -43,7 +45,11 @@ def test_participant_dataset_requires_explicit_mock_label() -> None:
 def test_participant_analysis_cli_emits_labelled_json() -> None:
     result = CliRunner().invoke(
         app,
-        ["participant-evaluation", "analyse-mock", "docs/evaluation/mock_results.json"],
+        [
+            "participant-evaluation",
+            "analyse-mock",
+            "src/traffictwin/resources/examples/mock_results.json",
+        ],
     )
 
     assert result.exit_code == 0

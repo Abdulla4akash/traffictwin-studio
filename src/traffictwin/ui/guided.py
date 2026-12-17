@@ -14,7 +14,6 @@ class DemoTrack(StrEnum):
     """Evidence tracks available in the guided demo."""
 
     STANDALONE = "Standalone synthetic"
-    TOS = "Randy/TOS imported simulation"
 
 
 class GuidedCompletionMode(StrEnum):
@@ -195,67 +194,9 @@ STANDALONE_STEPS: tuple[GuidedDemoStep, ...] = (
 )
 
 
-TOS_STEPS: tuple[GuidedDemoStep, ...] = (
-    GuidedDemoStep(
-        key="tos-inspect",
-        title="Inspect Randy's artifact package",
-        target_page=UiPage.TOS_DATA,
-        input_label="Evaluation CSV, NPZ arrays, JSON summaries, traces, and training records.",
-        operation_label="Validate documented contracts without modifying the source package.",
-        output_label="Artifact inventory, source findings, capabilities, and package fingerprint.",
-        boundary="This is imported simulation evidence, not a direct simulator connection.",
-        instruction=(
-            "Inspect the configured package and review its inventory, findings, capabilities, "
-            "and immutable package fingerprint."
-        ),
-    ),
-    GuidedDemoStep(
-        key="tos-results",
-        title="Explore the evaluation matrix",
-        target_page=UiPage.TOS_RESULTS,
-        input_label="Validated source evaluation rows across campaigns, cells, fleets, and seeds.",
-        operation_label="Group source-reported outcomes and align compatible campaign pairs.",
-        output_label="Evaluation matrix, paired deltas, and documented domain labels.",
-        boundary="TrafficTwin preserves source definitions rather than silently redefining them.",
-        instruction=(
-            "Choose one source measure and inspect its matrix, sample counts, unit, and "
-            "documented limitations."
-        ),
-    ),
-    GuidedDemoStep(
-        key="tos-replay",
-        title="Replay mobility and RSU evidence",
-        target_page=UiPage.TOS_REPLAY,
-        input_label="Documented trace and per-step NPZ arrays from matched runs.",
-        operation_label="Read bounded historical windows using confirmed source units.",
-        output_label="Mobility, action, task, and RSU pressure views for source steps.",
-        boundary="The replay is historical and file-backed; it is not live SUMO telemetry.",
-        instruction=(
-            "Select an instrumented run, move its source-step replay, and inspect one mobility, "
-            "task, or RSU view."
-        ),
-    ),
-    GuidedDemoStep(
-        key="tos-audit",
-        title="Audit training and reproducibility",
-        target_page=UiPage.TOS_TRAINING,
-        input_label="Training histories, greedy summaries, actors, records, and source commits.",
-        operation_label="Cross-reference source artifacts and preserve unresolved gaps.",
-        output_label="Reproducibility audit and research-safe supervisor exports.",
-        boundary="TrafficTwin inspects existing training artifacts and does not train a model.",
-        instruction=(
-            "Inspect one training history and the reproducibility audit, then review which "
-            "claims remain unavailable."
-        ),
-    ),
-)
-
-
 def steps_for_track(track: DemoTrack) -> tuple[GuidedDemoStep, ...]:
     """Return the stable stages for an evidence track."""
 
-    if track is DemoTrack.TOS:
-        return TOS_STEPS
     return STANDALONE_STEPS
 
 

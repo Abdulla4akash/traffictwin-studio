@@ -383,7 +383,7 @@ def parameter_sweep_contract() -> ParameterSweepContract:
         limitations=[
             "Mix-valued, incident-list, placement, failure-list, and arbitrary nested fields are "
             "outside the v1 closed parameter catalogue.",
-            "The composer does not launch SUMO, Randy VEC/TOS, training, or another simulator.",
+            "The composer does not launch SUMO, training, or another simulator.",
             "Sweep outputs are synthetic/evaluation evidence and are not real-world validation.",
             "Only core numeric metrics are admitted to the v1 response-surface table.",
             "Local requests whose deterministic declared-row estimate exceeds 2,000,000 are "

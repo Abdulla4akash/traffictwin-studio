@@ -4,9 +4,9 @@ This is a bounded post-v0.6 extension over the accepted import-only SUMO
 adapter (`ING-01`). It defines one closed repository-owned synthetic preset,
 read-only preflight evidence, a typed execution receipt, and an immutable
 import record. It is not a general-purpose SUMO launcher: no arbitrary
-executable, flag, environment variable, script, URL, GUI, or Randy/VEC control
+executable, flag, environment variable, script, URL, GUI, or external evaluator control
 is representable, generic ``direct_launch`` stays false, and a synthetic run
-is never Manchester traffic, Randy evidence, or real-world validation.
+is never Manchester traffic, external evidence, or real-world validation.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ RESULT_RECEIPT_FILE = "execution_receipt.json"
 RESULT_IMPORT_RECORD_FILE = "execution_import_record.json"
 IMPORT_BUNDLE_PREFIX = "sumo-exec-"
 SYNTHETIC_LIMITATIONS = (
-    "Synthetic TrafficTwin-authored smoke scenario: not Manchester traffic, not Randy/VEC "
+    "Synthetic TrafficTwin-authored smoke scenario: not Manchester traffic, not external evaluator "
     "evidence, and not real-world validation.",
     "SUMO summary occupancy is never mapped to canonical traffic counts; no FCD, task, RSU, "
     "offloading, energy, or VEC quantity is invented.",
@@ -98,7 +98,7 @@ class SumoRunPreset(SumoExecutionModel):
     expected_outputs: list[str] = Field(min_length=1, max_length=8)
     synthetic: Literal[True] = True
     manchester_traffic: Literal[False] = False
-    randy_vec_evidence: Literal[False] = False
+    external_evaluator_evidence: Literal[False] = False
     real_world_validation: Literal[False] = False
     provenance: str = Field(min_length=10, max_length=1_000)
     licence_statement: str = Field(min_length=10, max_length=1_000)
@@ -389,7 +389,7 @@ class SumoExecutionImportRecord(SumoExecutionModel):
     imported_at_utc: str
     synthetic: Literal[True] = True
     manchester_traffic: Literal[False] = False
-    randy_vec_evidence: Literal[False] = False
+    external_evaluator_evidence: Literal[False] = False
     real_world_validation: Literal[False] = False
     limitations: list[str] = Field(min_length=1, max_length=8)
 

@@ -16,7 +16,6 @@ from traffictwin.config.capabilities import CapabilitySupport, default_export_im
 from traffictwin.domain.experiment import Experiment
 from traffictwin.domain.run import Run
 from traffictwin.integration.sumo import sumo_results_capability_manifest
-from traffictwin.integration.tos import tos_data_capability_manifest
 from traffictwin.registry_search import (
     ABSOLUTE_PATH_REDACTION,
     RegistrySearchError,
@@ -161,9 +160,6 @@ def test_search_contract_and_capabilities_are_closed() -> None:
     assert (
         sumo_results_capability_manifest().supports.full_text_registry_search
         is CapabilitySupport.FALSE
-    )
-    assert (
-        tos_data_capability_manifest().supports.full_text_registry_search is CapabilitySupport.FALSE
     )
 
 

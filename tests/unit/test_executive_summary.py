@@ -9,7 +9,6 @@ from pypdf import PdfReader
 
 from traffictwin.config.capabilities import CapabilitySupport, default_export_import_manifest
 from traffictwin.integration.sumo.contract import sumo_results_capability_manifest
-from traffictwin.integration.tos.capabilities import tos_data_capability_manifest
 from traffictwin.reporting.builder import build_comparison_report, build_run_report
 from traffictwin.reporting.executive import (
     EXECUTIVE_SUMMARY_BOUNDARY_WARNING,
@@ -47,10 +46,6 @@ def test_executive_summary_contract_and_capabilities_are_closed() -> None:
     )
     assert (
         sumo_results_capability_manifest().supports.one_page_executive_summary
-        is CapabilitySupport.FALSE
-    )
-    assert (
-        tos_data_capability_manifest().supports.one_page_executive_summary
         is CapabilitySupport.FALSE
     )
 

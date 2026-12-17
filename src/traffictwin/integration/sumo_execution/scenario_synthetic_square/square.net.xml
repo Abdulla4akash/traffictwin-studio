@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- TrafficTwin original synthetic smoke-test network. One edge traces a 100 m
      square perimeter between two dead-end junctions. Synthetic test geometry:
-     not Manchester, not Randy/VEC evidence, not derived from Eclipse SUMO
+     not Manchester, not external evaluator evidence, not derived from Eclipse SUMO
      scenario files. -->
 <net version="1.20" junctionCornerDetail="5" limitTurnSpeed="5.50" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/net_file.xsd">
     <location netOffset="0.00,0.00" convBoundary="0.00,0.00,100.00,100.00" origBoundary="0.00,0.00,100.00,100.00" projParameter="!"/>

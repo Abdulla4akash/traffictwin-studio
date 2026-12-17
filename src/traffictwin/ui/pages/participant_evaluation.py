@@ -52,7 +52,7 @@ def render() -> None:
         column_config=table_column_config(prerequisites),
     )
     st.caption(
-        "Every prerequisite is unavailable. Draft evaluation materials under docs/evaluation/ "
+        "Every prerequisite is unavailable. Draft evaluation materials in the usability guide "
         "remain unsubmitted drafts, not approvals."
     )
 
@@ -60,7 +60,7 @@ def render() -> None:
     path = Path(
         st.text_input(
             "Labelled mock result file",
-            value="docs/evaluation/mock_results.json",
+            value=str(Path(__file__).resolve().parents[2] / "resources/examples/mock_results.json"),
         )
     )
     if not path.is_file():
