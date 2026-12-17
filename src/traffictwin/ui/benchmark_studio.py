@@ -39,6 +39,7 @@ from pydantic import (
 )
 
 from traffictwin import __version__
+from traffictwin.benchmark_json import DuplicateKeyError, unique_object
 from traffictwin.env.bench import NAME_PATTERN, PolicySet, benchmark_markdown, run_benchmark
 from traffictwin.env.mobility import grid_mobility
 from traffictwin.env.model import EVIDENCE_LABEL, MODEL_VERSION, PeerLink, Rsu, Scenario
@@ -742,10 +743,16 @@ def load_export(data: bytes) -> tuple[BenchmarkConfig, dict[str, Any]]:
     if len(data) > MAX_EXPORT_BYTES:
         raise BenchmarkInputError("the file is larger than a page export can be")
     try:
-        payload = json.loads(data.decode("utf-8"))
+        # A repeated member name (also when escaped) would let two readers see different
+        # values under the same digest, so it is refused at every level.
+        payload = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object)
         # Reject non-finite numbers, unpaired surrogates and excessive nesting before
         # displaying any imported values or starting simulation.
         _digest(payload)
+    except DuplicateKeyError as exc:
+        raise BenchmarkInputError(
+            f"the export repeats the member name {exc.name}; a page export never does"
+        ) from exc
     except (ValueError, RecursionError, OverflowError) as exc:
         raise BenchmarkInputError(f"the file is not valid UTF-8 JSON: {exc}") from exc
     if not isinstance(payload, dict) or payload.get("schema") != EXPORT_SCHEMA:
