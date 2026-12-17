@@ -13,7 +13,7 @@ import heapq
 import math
 import random
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -462,8 +462,15 @@ class Simulation:
 
     def _links(self, task: Task) -> tuple[LinkOption, ...]:
         position = self.scenario.mobility.position(task.vehicle_id, task.arrival_us)
+        return self._links_from(task, position, self.scenario.rsus)
+
+    def _links_from(
+        self, task: Task, position: tuple[float, float] | None, candidates: Iterable[Rsu]
+    ) -> tuple[LinkOption, ...]:
+        """Resolve coverage, rates and ordering for a conservative set of candidates."""
+
         options: list[LinkOption] = []
-        for rsu in self.scenario.rsus:
+        for rsu in candidates:
             if task.ingress is not None:
                 if rsu.rsu_id != task.ingress:
                     continue
