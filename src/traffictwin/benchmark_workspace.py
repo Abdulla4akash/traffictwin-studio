@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import itertools
 import json
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NoReturn
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
@@ -51,6 +54,40 @@ class _Report(BaseModel):
     seeds: list[NonNegativeInt] = Field(min_length=1)
     tasks_per_seed: list[float]
     policy_sets: list[_Policy] = Field(min_length=1)
+
+
+class _NonFiniteError(ValueError):
+    pass
+
+
+def _finite_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise _NonFiniteError(text[:32])
+    return value
+
+
+def _illegal_constant(name: str) -> NoReturn:
+    raise _NonFiniteError(name)
+
+
+def _check_finite_json(raw: bytes) -> None:
+    """Reject NaN, Infinity and overflowing exponents anywhere, including unconsumed keys."""
+    try:
+        json.loads(raw, parse_constant=_illegal_constant, parse_float=_finite_float)
+    except _NonFiniteError as exc:
+        raise ValueError(f"Invalid benchmark report: non-finite number {exc}") from exc
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("Invalid benchmark report") from exc
+
+
+def _count_csv_rows(path: Path, limit: int) -> int:
+    """Stream data rows with the ingestion CSV dialect, stopping just past ``limit``."""
+    try:
+        with path.open(newline="", encoding="utf-8-sig") as handle:
+            return sum(1 for _ in itertools.islice(csv.DictReader(handle), limit + 1))
+    except (csv.Error, UnicodeError) as exc:
+        raise ValueError(f"Unreadable CSV file: {path.name}") from exc
 
 
 def _regular(path: Path) -> None:
@@ -126,6 +163,10 @@ class BenchmarkRun:
             or (verify_hashes and sha256_file(self.path / DECISIONS_FILE) != digest)
         ):
             raise ValueError(f"Invalid decision checksum for {self.label}")
+        if verify_hashes and _count_csv_rows(self.path / "tasks.csv", self.tasks) != self.tasks:
+            raise ValueError(
+                f"tasks.csv row count differs from the report's tasks_per_seed for {self.label}"
+            )
         if marker and verify_hashes:
             with (self.path / DECISIONS_FILE).open("rb") as stream:
                 _check_header(stream.readline(), manifest, self.path)
@@ -140,8 +181,10 @@ def discover_runs(root: Path) -> list[BenchmarkRun]:
     _regular(report_path)
     if not (root / "runs").is_dir():
         raise ValueError("No run bundles. A report alone cannot be replayed.")
+    raw = report_path.read_bytes()
+    _check_finite_json(raw)
     try:
-        report = _Report.model_validate_json(report_path.read_bytes(), strict=True)
+        report = _Report.model_validate_json(raw, strict=True)
     except ValueError as exc:
         raise ValueError("Invalid benchmark report") from exc
     scenario = report.scenario
