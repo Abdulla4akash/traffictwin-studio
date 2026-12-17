@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol, cast
 from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict
@@ -19,38 +17,23 @@ from traffictwin.platform.analytics_monitor import (
     LocalQualityReportStore,
 )
 from traffictwin.platform.decision_safety import (
-    CONFIRMATORY_RECORD_PATH,
-    CONFIRMATORY_RECORD_SHA256,
     DecisionOption,
     DecisionSafetyError,
     DecisionSafetyPolicy,
     DecisionSupportAssessment,
-    SafetyNotice,
     assess,
-    confirmed_capacity_notice,
+    storage_demo,
 )
 from traffictwin.platform.evidence_matrix import (
-    CoverageSummary,
+    CANDIDATES,
+    RECONCILIATION,
+    SCHEDULE,
     EvidenceMatrix,
     EvidenceMatrixError,
-    EvidenceRole,
-    MatrixSelection,
-    RowStatus,
+    SourceBinding,
     build_evidence_matrix,
-    filter_rows,
-    summarise_coverage,
 )
-from traffictwin.platform.observatory import (
-    EvidenceRole as ObservatoryEvidenceRole,
-)
-from traffictwin.platform.observatory import (
-    MechanismCard,
-    ObservatoryBundle,
-    ObservatoryError,
-    StudyCard,
-    build_observatory_bundle,
-    select_mechanism_cards,
-)
+from traffictwin.platform.observatory import ObservatoryBundle, build_observatory_bundle
 from traffictwin.ui.source_links import SOURCE_BASE as PUBLIC_SOURCE_BASE
 
 ANALYTICS_REPORTS_RELATIVE = Path("manchester") / "analytics" / "quality-reports"
@@ -109,16 +92,11 @@ class AnalyticsConsole(ConsoleModel):
 
 class EvidenceConsole(ConsoleModel):
     matrix: EvidenceMatrix
-    selection: MatrixSelection
-    summary: CoverageSummary
-    exclusions: dict[str, str]
     source_links: tuple[SourceLink, ...]
 
 
 class ObservatoryConsole(ConsoleModel):
     bundle: ObservatoryBundle
-    studies: tuple[StudyCard, ...]
-    mechanism_cards: tuple[MechanismCard, ...]
     source_links: tuple[SourceLink, ...]
 
 
@@ -126,13 +104,7 @@ class DecisionConsole(ConsoleModel):
     policy: DecisionSafetyPolicy
     options: tuple[DecisionOption, ...]
     assessment: DecisionSupportAssessment
-    required_notice: SafetyNotice
     source_links: tuple[SourceLink, ...]
-
-
-class _SourceBinding(Protocol):
-    path: str
-    sha256: str
 
 
 def _screen(value: str, context: str) -> str:
@@ -153,7 +125,7 @@ def _screen_model(model: BaseModel, context: str) -> None:
     _screen(model.model_dump_json(), context)
 
 
-def _source_link(binding: _SourceBinding) -> SourceLink:
+def _source_link(binding: SourceBinding) -> SourceLink:
     path = binding.path
     if (
         not _SAFE_REPOSITORY_PATH.fullmatch(path)
@@ -171,7 +143,7 @@ def _source_link(binding: _SourceBinding) -> SourceLink:
     )
 
 
-def _source_links(bindings: Iterable[_SourceBinding]) -> tuple[SourceLink, ...]:
+def _source_links(bindings: Iterable[SourceBinding]) -> tuple[SourceLink, ...]:
     links: dict[tuple[str, str], SourceLink] = {}
     for binding in bindings:
         link = _source_link(binding)
@@ -236,200 +208,42 @@ def load_analytics_console(workspace_path: Path | None) -> AnalyticsConsole:
     )
 
 
-def load_evidence_console(
-    repo_root: Path,
-    *,
-    trace_family: str | None = None,
-    status: RowStatus | None = None,
-    evidence_role: EvidenceRole | None = None,
-    include_non_admitted: bool = False,
-) -> EvidenceConsole:
-    """Build and filter the code-registered matrix without changing standing."""
-
+def load_evidence_console(repo_root: Path) -> EvidenceConsole:
     try:
         matrix = build_evidence_matrix(repo_root)
-        selection = filter_rows(
-            matrix,
-            trace_family=trace_family,
-            status=status,
-            evidence_role=evidence_role,
-            include_non_admitted=include_non_admitted,
-        )
-        summary = summarise_coverage(selection)
     except EvidenceMatrixError as exc:
         raise PlatformConsoleError("EVIDENCE_MATRIX_UNAVAILABLE", str(exc)) from exc
     _screen_model(matrix, "evidence matrix")
-    selected_ids = set(selection.row_ids)
-    exclusions: dict[str, str] = {}
-    for row in matrix.rows:
-        if row.design_id in selected_ids:
-            continue
-        if row.status == "non_admitted" and not include_non_admitted:
-            reason = "NON_ADMITTED_SEPARATE_VIEW"
-        elif trace_family is not None and row.trace_family != trace_family:
-            reason = "TRACE_FILTER"
-        elif status is not None and row.status != status:
-            reason = "STATUS_FILTER"
-        elif evidence_role is not None and row.evidence_role != evidence_role:
-            reason = "EVIDENCE_ROLE_FILTER"
-        else:
-            reason = "NOT_SELECTED"
-        exclusions[row.design_id] = reason
-    links = _source_links(
-        binding
-        for row in selection.rows
-        for binding in cast(tuple[_SourceBinding, ...], row.sources)
-    )
     return EvidenceConsole(
-        matrix=matrix,
-        selection=selection,
-        summary=summary,
-        exclusions=exclusions,
-        source_links=links,
+        matrix=matrix, source_links=_source_links(row.source for row in matrix.rows)
     )
 
 
-def load_observatory_console(
-    repo_root: Path,
-    *,
-    evidence_role: ObservatoryEvidenceRole | None = None,
-    include_non_admitted_appendix: bool = False,
-) -> ObservatoryConsole:
-    """Build the digest-pinned observatory and select cards without pooling roles."""
-
+def load_observatory_console(repo_root: Path) -> ObservatoryConsole:
     try:
         bundle = build_observatory_bundle(repo_root)
-        cards = select_mechanism_cards(
-            bundle,
-            evidence_role=evidence_role,
-            include_non_admitted_appendix=include_non_admitted_appendix,
-        )
-    except ObservatoryError as exc:
+    except EvidenceMatrixError as exc:
         raise PlatformConsoleError("OBSERVATORY_UNAVAILABLE", str(exc)) from exc
     _screen_model(bundle, "observatory bundle")
-    studies = tuple(
-        study
-        for study in bundle.studies
-        if evidence_role is None or study.evidence_role == evidence_role
-    )
-    bindings: list[_SourceBinding] = []
-    for study in studies:
-        bindings.extend(cast(tuple[_SourceBinding, ...], study.sources))
-    for card in cards:
-        bindings.extend(cast(tuple[_SourceBinding, ...], card.sources))
-    bindings.extend(cast(tuple[_SourceBinding, ...], bundle.headline.sources))
-    bindings.extend(cast(tuple[_SourceBinding, ...], bundle.action_invariance.sources))
-    for check in bundle.coherence_checks:
-        bindings.extend(cast(tuple[_SourceBinding, ...], check.sources))
-    for contract in bundle.policy_contracts:
-        bindings.extend(cast(tuple[_SourceBinding, ...], contract.sources))
     return ObservatoryConsole(
-        bundle=bundle,
-        studies=studies,
-        mechanism_cards=cards,
-        source_links=_source_links(bindings),
+        bundle=bundle, source_links=_source_links((CANDIDATES, RECONCILIATION))
     )
 
 
 def load_decision_console(repo_root: Path) -> DecisionConsole:
-    """Run Ruleset v2 on the validated confirmed-capacity comparison only."""
-
     try:
-        bundle = build_observatory_bundle(repo_root)
-        required_notice = confirmed_capacity_notice(repo_root)
-    except (ObservatoryError, DecisionSafetyError) as exc:
-        raise PlatformConsoleError("DECISION_SAFETY_UNAVAILABLE", str(exc)) from exc
-    headline = bundle.headline
-    contract_material = {
-        "bundle_digest": bundle.bundle_digest,
-        "design_fingerprint": "f289db31ce28b636",
-        "trace": "inc",
-        "actor": "ukfleettrain_mappo_model_c_17",
-        "capacities": (2.5, 0.75),
-        "metric": "paired mean task latency delta versus cap-2.5 (ms)",
-    }
-    contract_digest = hashlib.sha256(
-        json.dumps(contract_material, sort_keys=True).encode()
-    ).hexdigest()
-    companions = ("deadline_attainment", "action_change", "failure_locus")
-    policy = DecisionSafetyPolicy(
-        policy_id="confirmed-capacity-console-policy",
-        policy_version="2.0",
-        source_digest=CONFIRMATORY_RECORD_SHA256,
-        comparison_contract_digest=contract_digest,
-        minimum_support_count=5,
-        required_overall_service_companions=companions,
-        ranking_allowed=True,
-        advisory_recommendation_allowed=True,
-        execution_instruction_drafts_allowed=True,
-        maximum_cause_scope="none",
-    )
-    common: dict[str, object] = {
-        "kind": "admitted_analysis",
-        "source_digest": CONFIRMATORY_RECORD_SHA256,
-        "comparison_contract_digest": contract_digest,
-        "compatibility_group": "confirmed-capacity-inc-latency",
-        "trace": "inc",
-        "actor": "ukfleettrain_mappo_model_c_17",
-        "inside_measured_envelope": True,
-        "actor_capacity_measured": True,
-        "matched_budget": True,
-        "comparison_predeclared": True,
-        "support_count": 5,
-        "interval_status": "available",
-        "primary_metric_name": "paired mean task latency delta versus cap-2.5 (ms)",
-        "metric_direction": "lower_is_better",
-        "overall_service_claimed": False,
-        "service_endpoint_present": True,
-        "companions_present": companions,
-        "cause_scope": "none",
-        "citation_reference": bundle.citation_reference,
-    }
-    baseline = DecisionOption.model_validate(
-        {
-            **common,
-            "option_id": "cap-2.5-reference",
-            "capacity": 2.5,
-            "primary_metric_value": 0.0,
-            "headline_improvement_claimed": False,
-            "wording": "Reference arm for the paired latency difference; not a zero measurement.",
-        }
-    )
-    variation = DecisionOption.model_validate(
-        {
-            **common,
-            "option_id": "cap-0.75",
-            "capacity": 0.75,
-            "primary_metric_value": headline.mean_latency_delta_ms,
-            "headline_improvement_claimed": True,
-            "execution_instruction_draft": (
-                "Review a simulation-only instruction for the already predeclared cap-0.75 "
-                "comparison arm; this draft cannot execute."
-            ),
-            "wording": (
-                "Metric-specific latency result inside the measured simulation comparison only."
-            ),
-        }
-    )
-    options = (baseline, variation)
-    try:
-        assessment = assess(
-            options,
-            policy=policy,
-            request_ranking=True,
-            request_advisory_recommendation=True,
+        schedule = json.loads(SCHEDULE.read(repo_root))
+        policy, options = storage_demo(
+            tuple(item["snapshots"] for item in schedule["sessions"]), SCHEDULE.sha256
         )
-    except DecisionSafetyError as exc:
+        assessment = assess(options, policy=policy, request_ranking=True)
+    except (EvidenceMatrixError, DecisionSafetyError) as exc:
         raise PlatformConsoleError("DECISION_SAFETY_UNAVAILABLE", str(exc)) from exc
-    for model in (policy, *options, assessment, required_notice):
+    for model in (policy, *options, assessment):
         _screen_model(model, "decision-safety output")
-    source_binding = next(
-        binding for binding in headline.sources if binding.path == CONFIRMATORY_RECORD_PATH
-    )
     return DecisionConsole(
         policy=policy,
         options=options,
         assessment=assessment,
-        required_notice=required_notice,
-        source_links=_source_links((cast(_SourceBinding, source_binding),)),
+        source_links=_source_links((SCHEDULE,)),
     )

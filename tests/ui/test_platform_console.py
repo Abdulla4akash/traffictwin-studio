@@ -9,6 +9,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
+import pytest
 from pytest import MonkeyPatch
 
 from traffictwin.platform.analytics_monitor import (
@@ -17,11 +18,13 @@ from traffictwin.platform.analytics_monitor import (
     LocalQualityReportStore,
     QualityObservation,
 )
+from traffictwin.resources import studio
 from traffictwin.ui.platform_console_services import ANALYTICS_REPORTS_RELATIVE
+from traffictwin.ui.source_links import SOURCE_BASE
 from traffictwin.ui.state import default_session_state, load_ui_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SOURCE_BASE = "https://github.com/Abdulla4akash/traffictwin-studio/blob/main/docs/"
+
 _LABEL_KINDS = ("button", "checkbox", "selectbox", "multiselect", "text_input")
 
 
@@ -172,27 +175,6 @@ def test_analytics_private_report_fails_closed_without_echoing_the_path(
     assert "/Users/private/source" not in rendered
 
 
-def test_evidence_matrix_default_keeps_non_admitted_separate_and_links_sources(
-    tmp_path: Path, monkeypatch: MonkeyPatch
-) -> None:
-    workspace = tmp_path / "workspace"
-    app = _app(monkeypatch, workspace, "platform_evidence_matrix.py").run(timeout=30)
-    assert not app.exception
-    rendered = _text(app) + _tables(app)
-    assert "Evidence Matrix" in rendered
-    assert "NO META-ANALYSIS" in rendered
-    assert "bbus-sparse64-clean-rerun" in rendered
-    assert "admitted_with_execution_deviation" in rendered
-    assert "bbus-sparse64-homecoming" in rendered
-    assert "NON_ADMITTED_SEPARATE_VIEW" in rendered
-    assert "vec-fleet-composition-prediction" in rendered
-    assert "proposed" in rendered
-    assert SOURCE_BASE in rendered
-    assert "producer_citation_requirements.md" in rendered
-    assert not workspace.exists()
-    _assert_labels_unique(app)
-
-
 def test_analytics_credential_token_fails_closed_without_echo(
     tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
@@ -206,84 +188,62 @@ def test_analytics_credential_token_fails_closed_without_echo(
     assert token not in rendered
 
 
-def test_evidence_matrix_non_admitted_toggle_never_promotes_standing(
-    tmp_path: Path, monkeypatch: MonkeyPatch
+@pytest.mark.parametrize(
+    ("script", "title", "record"),
+    (
+        ("platform_evidence_matrix.py", "Evidence Matrix", "bods_schedule.json"),
+        (
+            "platform_observatory.py",
+            "Mechanism Observatory",
+            "manchester_map_match_policy_v11_20260725.json",
+        ),
+        ("platform_decision_safety.py", "Decision Safety", "bods_schedule.json"),
+    ),
+)
+def test_installed_console(
+    monkeypatch: MonkeyPatch, tmp_path: Path, script: str, title: str, record: str
 ) -> None:
-    app = _app(monkeypatch, tmp_path / "workspace", "platform_evidence_matrix.py")
-    app.run(timeout=30)
-    checkbox = next(
-        item for item in app.checkbox if item.label == "Include the separate NON_ADMITTED view"
-    )
-    checkbox.set_value(True).run(timeout=30)
-    assert not app.exception
-    rendered = _text(app) + _tables(app)
-    assert "bbus-sparse64-homecoming" in rendered
-    assert "non_admitted" in rendered
-    assert "NON_ADMITTED included: `true`" in rendered
-
-
-def test_observatory_preserves_coherence_deviation_limits_and_citations(
-    tmp_path: Path, monkeypatch: MonkeyPatch
-) -> None:
+    monkeypatch.setattr(studio, "_checkout", lambda: None)
     workspace = tmp_path / "workspace"
-    app = _app(monkeypatch, workspace, "platform_observatory.py").run(timeout=30)
+    app = _app(monkeypatch, workspace, script).run(timeout=30)
     assert not app.exception
-    rendered = _text(app) + _tables(app)
-    assert "Mechanism Observatory" in rendered
-    assert "NO CAUSAL DIAGNOSIS" in rendered
-    assert "-8,310.9" in rendered
-    assert "p=0.0625" in rendered
-    assert "effectively flat" in rendered
-    assert "already-failed" in rendered
-    assert "bit-identical" in rendered
-    assert "admitted_with_execution_deviation" in rendered
-    assert "first complete archive was overwritten" in rendered
-    assert "producer_citation_requirements.md" in rendered
-    assert SOURCE_BASE in rendered
-    assert "globally optimal" not in rendered.lower()
-    assert "validated policy" not in rendered.lower()
+    assert title in _text(app)
+    assert app.dataframe
+    assert any(
+        SOURCE_BASE + "docs/" in item.value and record in item.value for item in app.markdown
+    )
     assert not workspace.exists()
     _assert_labels_unique(app)
 
 
-def test_observatory_appendix_is_explicitly_non_admitted(
-    tmp_path: Path, monkeypatch: MonkeyPatch
-) -> None:
-    app = _app(monkeypatch, tmp_path / "workspace", "platform_observatory.py")
-    app.run(timeout=30)
-    checkbox = next(
-        item for item in app.checkbox if item.label == "Include the separate NON_ADMITTED appendix"
-    )
-    checkbox.set_value(True).run(timeout=30)
+def test_matrix_selection_limits_links_and_rows(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
+    app = _app(monkeypatch, tmp_path / "workspace", "platform_evidence_matrix.py").run(timeout=30)
+    app.selectbox[0].select("collection plan").run(timeout=30)
     assert not app.exception
-    rendered = _text(app) + _tables(app)
-    assert "Earlier Sparse-64 147-repeat return — NON_ADMITTED appendix" in rendered
-    assert "never join admitted views" in rendered
+    assert "planned snapshots" in _tables(app)
+    assert "map_match" not in _text(app)
+    assert len(app.dataframe[0].value) == 1
 
 
-def test_decision_safety_shows_bounded_advice_and_non_executable_draft(
-    tmp_path: Path, monkeypatch: MonkeyPatch
+def test_observatory_selection_retains_denominator(
+    monkeypatch: MonkeyPatch, tmp_path: Path
 ) -> None:
-    workspace = tmp_path / "workspace"
-    app = _app(monkeypatch, workspace, "platform_decision_safety.py").run(timeout=30)
+    app = _app(monkeypatch, tmp_path / "workspace", "platform_observatory.py").run(timeout=30)
+    app.selectbox[0].select("owner_policy_accepted_candidate").run(timeout=30)
     assert not app.exception
-    rendered = _text(app) + _tables(app)
-    assert "Decision Safety" in rendered
-    assert "NO EXECUTION AUTHORITY" in rendered
-    assert "cap-0.75, cap-2.5-reference" in rendered
-    assert "Metric winner(s):** cap-0.75" in rendered
-    assert "within this measured comparison only" in rendered
-    assert "not an overall-service ranking" in rendered
-    assert "p=0.0625" in rendered
-    assert "executable" in rendered
-    assert "False" in rendered
-    assert "creates new evidence" in rendered.lower()
-    assert "none was asserted" in rendered
-    assert SOURCE_BASE in rendered
-    assert "globally optimal" not in rendered.lower()
-    assert "proven safest" not in rendered.lower()
-    assert not workspace.exists()
-    _assert_labels_unique(app)
+    assert "131 of 305 sites" in _text(app)
+    assert "NO CAUSAL DIAGNOSIS" in _text(app)
+    assert "exact_reference_family_override" in _tables(app)
+
+
+def test_decision_demo_exclusions_and_standing(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
+    app = _app(monkeypatch, tmp_path / "workspace", "platform_decision_safety.py").run(timeout=30)
+    assert not app.exception
+    assert "Synthetic demonstration only" in _text(app)
+    assert "8-slot blocks, 16-slot blocks" in _text(app)
+    assert "SUPPORT_INSUFFICIENT" in _tables(app)
+    assert "NO EXECUTION AUTHORITY" in _text(app)
+    assert "No advisory" in _text(app)
 
 
 def test_console_sources_have_no_mutation_or_external_call_surface() -> None:

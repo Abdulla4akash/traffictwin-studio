@@ -12,23 +12,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 METHOD_VERSION: Literal["decision-safety-2.0"] = "decision-safety-2.0"
-DESIGN_REFERENCE: Literal["docs/platform/decision_safety_layer_design.md"] = (
-    "docs/platform/decision_safety_layer_design.md"
-)
-CITATION_REFERENCE: Literal["docs/producer_citation_requirements.md"] = (
-    "docs/producer_citation_requirements.md"
-)
-
-CONFIRMATORY_RECORD_PATH = "docs/evaluation/capacity_confirmatory_results_20260728.md"
-CONFIRMATORY_RECORD_SHA256 = "5659be5530dc0dce97123206e35359c6a1d7bf84e95a7ebaee54a4a69600ed76"
-
-OptionKind = Literal["prediction", "forecast", "proposed", "admitted_analysis", "non_admitted"]
+OptionKind = Literal[
+    "prediction", "forecast", "proposed", "admitted_analysis", "non_admitted", "synthetic"
+]
 IntervalStatus = Literal["available", "zero_width", "unavailable"]
 MetricDirection = Literal["higher_is_better", "lower_is_better"]
 CauseScope = Literal["none", "simulation_internal", "real_world"]
@@ -40,7 +31,6 @@ DISPLAY_ORDER = (
     "uncertainty_and_support",
     "companion_metrics",
     "ranking_advice_default_and_drafts",
-    "citations",
 )
 
 _PRIVATE_MARKERS = ("/Users/", "/home/", "\\Users\\")
@@ -89,7 +79,7 @@ class DecisionSafetyPolicy(SafetyModel):
     cause_design_authorities: tuple[CauseDesignAuthority, ...] = ()
     fixed_display_order: tuple[str, ...] = DISPLAY_ORDER
     thresholds_predeclared: Literal[True] = True
-    owner_approved: Literal[True] = True
+    owner_approved: bool = True
 
     @model_validator(mode="after")
     def validate_policy(self) -> DecisionSafetyPolicy:
@@ -135,7 +125,6 @@ class DecisionOption(SafetyModel):
     cause_design_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     execution_instruction_draft: str | None = None
     wording: str = ""
-    citation_reference: str = CITATION_REFERENCE
 
     @model_validator(mode="after")
     def validate_cause_binding(self) -> DecisionOption:
@@ -170,7 +159,6 @@ class DecisionSupportAssessment(SafetyModel):
 
     schema_version: Literal["2.0"] = "2.0"
     method_version: Literal["decision-safety-2.0"] = METHOD_VERSION
-    design_reference: Literal["docs/platform/decision_safety_layer_design.md"] = DESIGN_REFERENCE
     status: Literal["presentable_with_cautions", "refused"]
     ruleset_digest: str
     policy_id: str
@@ -190,8 +178,9 @@ class DecisionSupportAssessment(SafetyModel):
     creates_new_evidence: Literal[False] = False
     causal_scope: CauseScope = "none"
     execution_authority: Literal[False] = False
-    policy_ceiling: Literal["owner_approved_candidate"] = "owner_approved_candidate"
-    citation_reference: Literal["docs/producer_citation_requirements.md"] = CITATION_REFERENCE
+    policy_ceiling: Literal["owner_approved_candidate", "synthetic_only"] = (
+        "owner_approved_candidate"
+    )
 
 
 def ruleset_digest(policy: DecisionSafetyPolicy) -> str:
@@ -277,6 +266,17 @@ def _validate_comparison_contract(
             "options from different compatibility groups cannot share an assessment",
         )
     kinds = {option.kind for option in options}
+    if (not policy.owner_approved or "synthetic" in kinds) and (
+        kinds != {"synthetic"}
+        or policy.owner_approved
+        or policy.advisory_recommendation_allowed
+        or policy.execution_instruction_drafts_allowed
+        or policy.owner_preselected_default_option_id is not None
+        or policy.maximum_cause_scope != "none"
+    ):
+        raise DecisionSafetyError(
+            "SYNTHETIC_SCOPE", "Synthetic rankings require a demonstration-only policy"
+        )
     if "non_admitted" in kinds:
         raise DecisionSafetyError(
             "NON_ADMITTED_INPUT",
@@ -412,6 +412,9 @@ def assess(
             status="refused",
             ruleset_digest=digest,
             policy_id=policy.policy_id,
+            policy_ceiling="owner_approved_candidate"
+            if policy.owner_approved
+            else "synthetic_only",
             policy_source_digest=policy.source_digest,
             display_order=policy.fixed_display_order,
             input_digests=input_digests,
@@ -500,6 +503,7 @@ def assess(
         status="presentable_with_cautions",
         ruleset_digest=digest,
         policy_id=policy.policy_id,
+        policy_ceiling="owner_approved_candidate" if policy.owner_approved else "synthetic_only",
         policy_source_digest=policy.source_digest,
         display_order=policy.fixed_display_order,
         input_digests=input_digests,
@@ -517,36 +521,56 @@ def assess(
     )
 
 
-def confirmed_capacity_notice(repo_root: Path) -> SafetyNotice:
-    """Emit the exact capacity notice only while the reviewed source digest matches."""
-
-    record = repo_root / CONFIRMATORY_RECORD_PATH
-    if not record.is_file():
-        raise DecisionSafetyError(
-            "INPUT_DIGEST_MISMATCH",
-            f"the pinned confirmatory record '{CONFIRMATORY_RECORD_PATH}' is missing",
-        )
-    digest = hashlib.sha256(record.read_bytes()).hexdigest()
-    if digest != CONFIRMATORY_RECORD_SHA256:
-        raise DecisionSafetyError(
-            "INPUT_DIGEST_MISMATCH",
-            "the confirmatory record changed; refusing stale headline numbers",
-        )
-    return SafetyNotice(
-        code="CONFIRMED_CAPACITY_CONTEXT",
-        text=(
-            "Lowering RSU capacity from 2.5 to 0.75 reduced mean latency by 8,310.9 ms. "
-            "Bootstrap interval: [−9,097.5, −7,524.3] ms. All five held-out seeds moved "
-            "in the same direction. The exact two-sided sign-test floor is p=0.0625. "
-            "Do not claim conventional statistical significance. Deadline attainment "
-            "remained effectively flat. Actions/offloading decisions were invariant "
-            "across capacity arms. The latency change occurred within already-failed "
-            "tasks and was not an improvement experienced by an individual vehicle. "
-            "This metric-specific result is not an overall-service ranking."
-        ),
-        evidence_backed=True,
-    )
-
-
 def assessment_to_json(assessment: DecisionSupportAssessment) -> str:
     return json.dumps(assessment.model_dump(mode="json"), indent=2, sort_keys=True, allow_nan=False)
+
+
+def storage_demo(
+    snapshots: tuple[int, ...], schedule_digest: str
+) -> tuple[DecisionSafetyPolicy, tuple[DecisionOption, ...]]:
+    """Compare hypothetical fixed-size storage blocks across planned bus sessions."""
+    metric = "Mean unused slots per session"
+    contract = hashlib.sha256(
+        json.dumps([schedule_digest, snapshots, metric, "round-up-v1"]).encode()
+    ).hexdigest()
+    policy = DecisionSafetyPolicy(
+        policy_id="synthetic-storage",
+        policy_version="1",
+        source_digest=schedule_digest,
+        comparison_contract_digest=contract,
+        minimum_support_count=len(snapshots),
+        required_overall_service_companions=("collection_completeness",),
+        ranking_allowed=True,
+        advisory_recommendation_allowed=False,
+        execution_instruction_drafts_allowed=False,
+        maximum_cause_scope="none",
+        owner_approved=False,
+    )
+    options = []
+    for size, sessions in ((8, snapshots), (16, snapshots), (4, snapshots[:1])):
+        # Each session starts a new block. Count only unused slots in its last block.
+        unused = tuple((-count) % size for count in sessions)
+        options.append(
+            DecisionOption(
+                option_id=f"{size}-slot blocks",
+                kind="synthetic",
+                source_digest=schedule_digest,
+                comparison_contract_digest=contract,
+                compatibility_group="synthetic-storage",
+                trace="planned bus sessions",
+                actor="block allocator",
+                capacity=float(size),
+                inside_measured_envelope=True,
+                actor_capacity_measured=True,
+                matched_budget=sessions == snapshots,
+                comparison_predeclared=True,
+                support_count=len(sessions),
+                interval_status="zero_width",
+                primary_metric_name=metric,
+                primary_metric_value=sum(unused) / len(unused),
+                metric_direction="lower_is_better",
+                headline_improvement_claimed=False,
+                companions_present=(),
+            )
+        )
+    return policy, tuple(options)

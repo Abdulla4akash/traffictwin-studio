@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from traffictwin.platform.decision_safety import (
-    CONFIRMATORY_RECORD_PATH,
     DISPLAY_ORDER,
     CauseDesignAuthority,
     DecisionOption,
@@ -15,8 +14,8 @@ from traffictwin.platform.decision_safety import (
     DecisionSafetyPolicy,
     assess,
     assessment_to_json,
-    confirmed_capacity_notice,
     ruleset_digest,
+    storage_demo,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -51,10 +50,10 @@ def _option(option_id: str = "opt-a", **overrides: object) -> DecisionOption:
         "kind": "admitted_analysis",
         "source_digest": "a" * 64,
         "comparison_contract_digest": CONTRACT_DIGEST,
-        "compatibility_group": "capacity-confirmatory-inc",
-        "trace": "inc",
-        "actor": "ukfleettrain_mappo_model_c_17",
-        "capacity": 0.75,
+        "compatibility_group": "test-group",
+        "trace": "test-trace",
+        "actor": "test-agent",
+        "capacity": 1.0,
         "inside_measured_envelope": True,
         "actor_capacity_measured": True,
         "matched_budget": True,
@@ -86,27 +85,27 @@ def test_presentable_assessment_is_evidence_backed_but_creates_nothing() -> None
 
 
 def test_compatible_predeclared_ranking_advice_default_and_draft_are_allowed() -> None:
-    policy = _policy(owner_preselected_default_option_id="cap-2.5")
+    policy = _policy(owner_preselected_default_option_id="cap-2.0")
     assessment = assess(
         (
             _option(
-                "cap-0.75",
-                capacity=0.75,
+                "cap-1.0",
+                capacity=1.0,
                 primary_metric_value=0.78,
-                execution_instruction_draft="Set the simulation capacity arm to 0.75.",
+                execution_instruction_draft="Set the simulation capacity arm to 1.0.",
             ),
-            _option("cap-2.5", capacity=2.5, primary_metric_value=0.77),
+            _option("cap-2.0", capacity=2.0, primary_metric_value=0.77),
         ),
         policy=policy,
         request_ranking=True,
         request_advisory_recommendation=True,
     )
-    assert assessment.ranked_option_ids == ("cap-0.75", "cap-2.5")
-    assert assessment.metric_winner_option_ids == ("cap-0.75",)
+    assert assessment.ranked_option_ids == ("cap-1.0", "cap-2.0")
+    assert assessment.metric_winner_option_ids == ("cap-1.0",)
     assert assessment.recommendation is True
     assert assessment.evidence_backed is True
     assert "within this measured comparison only" in str(assessment.advisory_recommendation)
-    assert assessment.owner_preselected_default_option_id == "cap-2.5"
+    assert assessment.owner_preselected_default_option_id == "cap-2.0"
     assert len(assessment.execution_instruction_drafts) == 1
     draft = assessment.execution_instruction_drafts[0]
     assert draft.review_required is True
@@ -315,32 +314,22 @@ def test_ruleset_digest_changes_with_study_specific_thresholds() -> None:
     assert five.fixed_display_order == DISPLAY_ORDER
 
 
-def test_confirmed_notice_is_digest_pinned_and_uses_v2_semantics() -> None:
-    notice = confirmed_capacity_notice(REPO_ROOT)
-    assert "8,310.9" in notice.text
-    assert "[−9,097.5, −7,524.3]" in notice.text
-    assert "p=0.0625" in notice.text
-    assert "effectively flat" in notice.text
-    assert "already-failed tasks" in notice.text
-    assert "not an overall-service ranking" in notice.text
-    assert notice.recommendation is False
-    assert notice.evidence_backed is True
-    assert notice.creates_new_evidence is False
-    assert notice.causal_scope == "none"
-    assert notice.execution_authority is False
-    assert (REPO_ROOT / CONFIRMATORY_RECORD_PATH).is_file()
-
-
-def test_stale_or_missing_records_refuse(tmp_path: Path) -> None:
-    with pytest.raises(DecisionSafetyError) as missing:
-        confirmed_capacity_notice(tmp_path)
-    assert missing.value.code == "INPUT_DIGEST_MISMATCH"
-    record = tmp_path / "stale" / CONFIRMATORY_RECORD_PATH
-    record.parent.mkdir(parents=True)
-    record.write_text("tampered", encoding="utf-8")
-    with pytest.raises(DecisionSafetyError) as stale:
-        confirmed_capacity_notice(tmp_path / "stale")
-    assert stale.value.code == "INPUT_DIGEST_MISMATCH"
+def test_storage_demo_has_no_authority_and_excludes_partial_coverage() -> None:
+    policy, options = storage_demo((15, 52, 52, 85), "a" * 64)
+    result = assess(options, policy=policy, request_ranking=True)
+    assert not policy.owner_approved
+    assert result.policy_ceiling == "synthetic_only"
+    assert result.ranked_option_ids == ("8-slot blocks", "16-slot blocks")
+    assert [o.primary_metric_value for o in options] == [3.0, 9.0, 1.0]
+    assert result.exclusions["4-slot blocks"].startswith("SUPPORT_INSUFFICIENT")
+    assert not result.recommendation and not result.evidence_backed
+    assert not result.execution_instruction_drafts
+    with pytest.raises(DecisionSafetyError, match="ADVISORY_RECOMMENDATION_UNSUPPORTED"):
+        assess(options, policy=policy, request_advisory_recommendation=True)
+    with pytest.raises(DecisionSafetyError, match="SYNTHETIC_SCOPE"):
+        assess(options, policy=policy.model_copy(update={"owner_approved": True}))
+    with pytest.raises(DecisionSafetyError, match="SYNTHETIC_SCOPE"):
+        assess((_option(),), policy=_policy(owner_approved=False))
 
 
 def test_no_execution_surface_exists() -> None:

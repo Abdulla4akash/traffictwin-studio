@@ -1,4 +1,4 @@
-"""Decision Safety: evidence-backed metric advice with no execution authority."""
+"""Decision Safety: synthetic storage comparison with no execution authority."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from traffictwin.ui.platform_console_services import (
     PlatformConsoleError,
     load_decision_console,
 )
-from traffictwin.ui.source_links import PRODUCER_CITATION_LINK
 from traffictwin.ui.state import UiConfig
 
 
@@ -18,11 +17,9 @@ def render(config: UiConfig) -> None:
     del config
     st.title("Decision Safety")
     badge_row(["RULESET V2", "METRIC-SPECIFIC", "NO EXECUTION AUTHORITY"])
-    st.caption(
-        "A digest-bound Decision-Safety assessment over the compatible confirmed-capacity "
-        "comparison. Ranking and advice are confined to paired mean latency inside this measured "
-        "simulation study; they are not overall-service, safety, real-road or automatic-control "
-        "decisions, and generating the assessment creates no evidence."
+    st.warning(
+        "Synthetic demonstration only. The BODS schedule describes planned bus snapshots. "
+        "No collection, performance measurement or policy approval is implied."
     )
     try:
         with reference_root() as root:
@@ -31,7 +28,7 @@ def render(config: UiConfig) -> None:
         st.warning(f"Decision Safety unavailable: {error}")
         return
     assessment = console.assessment
-    st.warning(console.required_notice.text)
+
     st.caption(
         f"Ruleset digest `{assessment.ruleset_digest}`; policy source "
         f"`{assessment.policy_source_digest}`; policy ceiling `{assessment.policy_ceiling}`."
@@ -42,7 +39,7 @@ def render(config: UiConfig) -> None:
         [
             {
                 "option": option.option_id,
-                "capacity": option.capacity,
+                "slots per block": option.capacity,
                 "metric": option.primary_metric_name,
                 "value": option.primary_metric_value,
                 "support": option.support_count,
@@ -58,9 +55,10 @@ def render(config: UiConfig) -> None:
         width="stretch",
     )
     st.caption(
-        "The cap-2.5 value is the paired-difference reference (0 ms by definition), not a missing "
-        "measurement converted to zero. Support and uncertainty come from the five-seed "
-        "digest-pinned comparison."
+        "Each session starts a fresh block. Round the planned snapshots up to whole "
+        "blocks and average the unused slots. Lower is better. The interval has zero "
+        "width because the calculation is exact for these inputs. The 4-slot example "
+        "covers only the first session and fails the full schedule requirement."
     )
 
     st.subheader("Metric-specific ranking, winners and advice")
@@ -135,7 +133,6 @@ def render(config: UiConfig) -> None:
         "would still need its own valid human authority."
     )
 
-    st.subheader("Digest-bound source and citation")
+    st.subheader("Schedule source")
     for link in console.source_links:
         st.markdown(f"- [{link.label}]({link.url}) — SHA-256 `{link.sha256}`")
-    st.markdown(f"Producer citation contract: {PRODUCER_CITATION_LINK}")
