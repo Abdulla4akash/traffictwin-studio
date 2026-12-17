@@ -39,9 +39,11 @@ def targets_of(workload: tuple[Offer, ...]) -> list[str]:
 
 
 def validate_allocation(
-    raw: Mapping[str, int], targets: list[str] | tuple[str, ...]
+    raw: Mapping[str, object], targets: list[str] | tuple[str, ...]
 ) -> dict[str, int]:
     """Return a dense per-RSU block map. Missing RSUs default to zero."""
+    if not isinstance(raw, Mapping):
+        raise ValueError("Enter a mapping of RSUs to extra blocks.")
     known = list(targets)
     if not 1 <= len(known) <= MAX_RSUS:
         raise ValueError(f"Expect 1 to {MAX_RSUS} active RSUs, got {len(known)}.")
@@ -80,7 +82,7 @@ def run_allocation(
     case: int,
 ) -> tuple[Execution, ...]:
     """Replay the shared workload with per-RSU speeds, keeping warmup."""
-    if case not in CASES:
+    if type(case) is not int or case not in CASES:
         raise ValueError("Unknown workload case")
     if not 0 <= start <= len(workload):
         raise ValueError("Unknown warmup start")
@@ -93,7 +95,7 @@ class PerRsu:
     offers: int
     on_time: tuple[int, ...]
     rejected: int
-    mean_waiting: float
+    mean_wait_us: float | None
 
 
 @dataclass(frozen=True)
@@ -117,37 +119,38 @@ def score_allocation(
     allocation: Mapping[str, int],
     *,
     budget: int | None = None,
+    case: int = 0,
 ) -> AllocationScore:
     """Score one allocation across the five identical workload cases."""
     cleaned = validate_allocation(allocation, targets_of(workload))
     limit = cfg.budget if budget is None else budget
     if type(limit) is not int or limit < 0:
         raise ValueError("Budget must be a whole number of credits.")
+    if type(case) is not int or case not in CASES:
+        raise ValueError("Unknown workload case")
+    if not 0 <= start < len(workload):
+        raise ValueError("Choose at least one offer to score.")
     scored = len(workload) - start
     schedules = tuple(run_allocation(workload, start, cfg, cleaned, case) for case in CASES)
     successes = tuple(sum(e.on_time for e in s[start:]) for s in schedules)
-    reference = _run(workload, start, cfg, Plan(), 0)
-    paired = _match(reference, schedules[0], start)
-    nominal = schedules[0][start:]
+    reference = _run(workload, start, cfg, Plan(), case)
+    selected = schedules[case]
+    paired = _match(reference, selected, start)
     units: list[PerRsu] = []
     for target in sorted(cleaned):
         indices = [i for i in range(start, len(workload)) if workload[i].target == target]
+        waits = [
+            entry.started_us - entry.uploaded_us
+            for i in indices
+            if (entry := selected[i]).started_us is not None and entry.uploaded_us is not None
+        ]
         units.append(
             PerRsu(
                 target,
                 len(indices),
-                tuple(
-                    sum(s[i].on_time for i in indices) for s in schedules
-                ),
-                sum(nominal[i - start].admitted is False for i in indices),
-                (
-                    sum(
-                        nominal[i - start].waiting_ahead or 0 for i in indices
-                    )
-                    / len(indices)
-                    if indices
-                    else 0.0
-                ),
+                tuple(sum(s[i].on_time for i in indices) for s in schedules),
+                sum(selected[i].admitted is False for i in indices),
+                sum(waits) / len(waits) if waits else None,
             )
         )
     cost = allocation_cost(cleaned, cfg)
@@ -173,14 +176,14 @@ def export_allocation(
     budget: int | None = None,
 ) -> str:
     """Portable receipt for the chosen allocation on the report workload."""
-    if case not in CASES:
+    if type(case) is not int or case not in CASES:
         raise ValueError("Unknown workload case")
     cleaned = validate_allocation(allocation, targets_of(report.workload))
     limit = report.settings.budget if budget is None else budget
     if type(limit) is not int or limit < 0:
         raise ValueError("Budget must be a whole number of credits.")
     score = score_allocation(
-        report.workload, report.start, report.settings, cleaned, budget=limit
+        report.workload, report.start, report.settings, cleaned, budget=limit, case=case
     )
     trial = run_allocation(report.workload, report.start, report.settings, cleaned, case)
     reference = _run(report.workload, report.start, report.settings, Plan(), case)
@@ -211,8 +214,8 @@ def export_allocation(
         "selected_schedule": [asdict(event) for event in trial],
         "reference_on_time": sum(e.on_time for i, e in enumerate(reference) if i in scored),
         "selected_on_time": sum(e.on_time for i, e in enumerate(trial) if i in scored),
-        "gained": [report.workload[i].task for i in _match(reference, trial, report.start).gained],
-        "lost": [report.workload[i].task for i in _match(reference, trial, report.start).lost],
+        "gained": list(score.gained),
+        "lost": list(score.lost),
         "rejected": sum(trial[i].admitted is False for i in scored),
     }
     return json.dumps(data, sort_keys=True, indent=2, allow_nan=False)
@@ -240,9 +243,9 @@ def verify_allocation(report: Comparison, document: bytes) -> tuple[dict[str, in
             raise ValueError
         if type(data.get("budget_credits")) is not int:
             raise ValueError
-        rebuilt = export_allocation(
-            report, allocation, case, budget=data["budget_credits"]
-        ).encode("utf-8")
+        rebuilt = export_allocation(report, allocation, case, budget=data["budget_credits"]).encode(
+            "utf-8"
+        )
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("The saved allocation cannot be replayed on this input.") from exc
     if rebuilt != document:

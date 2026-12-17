@@ -186,20 +186,29 @@ def filter_tasks(drilldown: TaskDrilldown, query: TaskQuery) -> tuple[DrilldownT
     )
 
 
-def summary_label(drilldown: TaskDrilldown) -> str:
-    """An actionable opener label that never claims untrustworthy counts."""
-
-    total = len(drilldown.tasks)
-    if drilldown.unavailable or not total:
+def analysis_summary(analysis: BundleAnalysis) -> str:
+    """Label the closed panel without sorting or allocating a second copy of the run."""
+    if not analysis.analysis_ready:
         return "Inspect tasks"
-    if not drilldown.trustworthy:
+    rows = analysis.validation.canonical.tasks
+    trustworthy = analysis.validation.evidence.tasks is EvidenceStatus.AVAILABLE
+    return _counts_label(len(rows), sum(task.completed for task in rows), trustworthy)
+
+
+def summary_label(drilldown: TaskDrilldown) -> str:
+    """Format the same summary for an already indexed run."""
+    return _counts_label(len(drilldown.tasks), drilldown.completed, drilldown.trustworthy)
+
+
+def _counts_label(total: int, completed: int, trustworthy: bool) -> str:
+    if not total:
+        return "Inspect tasks"
+    if not trustworthy:
         return f"Inspect {total:,} recorded tasks"
-    if drilldown.incomplete:
-        noun = "task" if drilldown.incomplete == 1 else "tasks"
-        return (
-            f"Inspect {drilldown.incomplete:,} incomplete {noun} · "
-            f"{drilldown.completed:,} of {total:,} completed"
-        )
+    incomplete = total - completed
+    if incomplete:
+        noun = "task" if incomplete == 1 else "tasks"
+        return f"Inspect {incomplete:,} incomplete {noun} · {completed:,} of {total:,} completed"
     return f"Inspect {total:,} tasks · all completed"
 
 

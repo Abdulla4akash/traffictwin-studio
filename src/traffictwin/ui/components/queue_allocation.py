@@ -13,12 +13,12 @@ from traffictwin.synthetic.queue_allocation import (
     validate_allocation,
     verify_allocation,
 )
-from traffictwin.synthetic.queue_lab import CASES, Comparison
+from traffictwin.synthetic.queue_lab import Comparison
 
 _MAX_RECEIPT_MIB = 8
 
 
-def render_allocation(report: Comparison) -> None:
+def render_allocation(report: Comparison, *, case: int) -> None:
     """Independent 0/1/2-block choice per RSU on the same workload."""
     targets = targets_of(report.workload)
     if not st.toggle(
@@ -29,56 +29,38 @@ def render_allocation(report: Comparison) -> None:
         return
     with st.container(border=True):
         st.subheader("Custom allocation")
+        budget = report.settings.budget
+        price = report.settings.block_cost
+        case_name = f"Workload variation {case}" if case else "Nominal workload"
         st.caption(
-            "Set extra blocks per RSU. No exhaustive search runs. "
-            "Example with 3 RSUs: 2/1/0 concentrates upgrades where the queue "
-            "builds, while 1/1/1 spreads them. Both cost the same per-block price."
+            f"{case_name} · {budget:,} credits available · {price:,} per block. "
+            "Each block adds one processor’s worth of speed. Edit the budget and "
+            "workload case above to compare plans under the same assumptions."
         )
-        if "ql_alloc_budget" not in st.session_state:
-            st.session_state["ql_alloc_budget"] = report.settings.budget
-        try:
-            raw = {
-                target: int(
-                    st.number_input(
-                        target,
-                        0,
-                        2,
-                        value=int(st.session_state.get(f"ql_alloc_{i}", 0)),
-                        step=1,
-                        key=f"ql_alloc_{i}",
-                        help=f"Extra blocks at {target} (0, 1 or 2).",
-                    )
+        columns = st.columns(min(3, len(targets)))
+        raw = {
+            target: int(
+                columns[i % len(columns)].number_input(
+                    target,
+                    0,
+                    2,
+                    step=1,
+                    key=f"ql_alloc_{i}",
+                    help=f"Extra blocks at {target} (0, 1 or 2).",
                 )
-                for i, target in enumerate(targets)
-            }
-            allocation = validate_allocation(raw, targets)
-        except ValueError as error:
-            st.error(str(error))
-            return
-        budget = int(
-            st.number_input(
-                "Custom budget (credits)",
-                0,
-                1000000,
-                key="ql_alloc_budget",
-                help="Editable budget for the custom allocation only.",
             )
-        )
+            for i, target in enumerate(targets)
+        }
+        allocation = validate_allocation(raw, targets)
         cost = allocation_cost(allocation, report.settings)
         left = budget - cost
         if left >= 0:
             st.success(f"{allocation_title(allocation)} · {cost} credits · {left} left")
         else:
-            st.error(f"{allocation_title(allocation)} · {cost} credits · over by {-left}")
-        case = st.selectbox(
-            "Workload case",
-            CASES,
-            format_func=lambda i: f"Variation {i}" if i else "Nominal",
-            key="ql_alloc_case",
-        )
+            st.warning(f"{allocation_title(allocation)} · {cost} credits · over by {-left}")
         try:
             score = score_allocation(
-                report.workload, report.start, report.settings, allocation, budget=budget
+                report.workload, report.start, report.settings, allocation, budget=budget, case=case
             )
         except ValueError as error:
             st.error(str(error))
@@ -111,14 +93,18 @@ def render_allocation(report: Comparison) -> None:
                     "On time": unit.on_time[case],
                     "Lowest of five": min(unit.on_time),
                     "Rejected": unit.rejected,
-                    "Mean waiting": round(unit.mean_waiting / 1000, 3),
+                    "Mean wait (ms)": (
+                        round(unit.mean_wait_us / 1000, 3)
+                        if unit.mean_wait_us is not None
+                        else None
+                    ),
                 }
                 for unit in score.per_rsu
             ],
             hide_index=True,
             width="stretch",
         )
-        st.caption("Mean waiting in ms for scored tasks at each RSU, nominal case.")
+        st.caption("Mean wait covers admitted tasks in the selected case, from upload to service.")
         with st.expander("Gained and lost task IDs"):
             st.text("Gained: " + ("  •  ".join(score.gained) if score.gained else "—"))
             st.text("Lost: " + ("  •  ".join(score.lost) if score.lost else "—"))

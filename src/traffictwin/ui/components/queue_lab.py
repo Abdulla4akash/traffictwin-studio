@@ -493,7 +493,7 @@ def render_queue_lab(history: TaskTimeline, index: int | None, *, home: bool = F
         )
         _table(report)
         _inspect(report, focus, history)
-        render_allocation(report)
+        render_allocation(report, case=st.session_state["ql_case"])
         _check_download(history)
 
 

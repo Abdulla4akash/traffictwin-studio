@@ -118,10 +118,31 @@ def test_export_round_trip_and_tamper_refused() -> None:
     tampered = json.loads(first)
     tampered["selected_schedule"][3]["computed_us"] = -1
     with pytest.raises(ValueError, match="differs"):
-        verify_allocation(
-            model, json.dumps(tampered, sort_keys=True, indent=2).encode()
-        )
+        verify_allocation(model, json.dumps(tampered, sort_keys=True, indent=2).encode())
     wrong = json.loads(first)
     wrong["allocation"] = {"a": 9}
     with pytest.raises(ValueError):
         verify_allocation(model, json.dumps(wrong, sort_keys=True, indent=2).encode())
+
+
+def test_wait_uses_service_start_and_only_admitted_offers() -> None:
+    jobs = (offer("one"), offer("two"), offer("rejected"))
+    score = score_allocation(jobs, 0, BASE, {})
+    assert score.per_rsu[0].rejected == 1
+    # 0 and 10,000 µs, excluding the job which was never admitted.
+    assert score.per_rsu[0].mean_wait_us == 5_000
+    for case in CASES:
+        score = score_allocation(jobs, 0, BASE, {"a": 1}, case=case)
+        selected = run_allocation(jobs, 0, BASE, {"a": 1}, case)
+        service = selected[1].started_us
+        upload = selected[1].uploaded_us
+        assert service is not None and upload is not None
+        assert score.per_rsu[0].mean_wait_us == (service - upload) / 2
+
+
+def test_bad_receipt_shape_is_a_recoverable_error() -> None:
+    model = report()
+    data = json.loads(export_allocation(model, {}, 0))
+    data["allocation"] = []
+    with pytest.raises(ValueError, match="cannot be replayed"):
+        verify_allocation(model, json.dumps(data).encode())

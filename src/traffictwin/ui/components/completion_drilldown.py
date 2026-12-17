@@ -9,7 +9,7 @@ does not reset the pending seek, and the clock is paused on the exact arrival.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 import streamlit as st
 
@@ -25,11 +25,11 @@ from traffictwin.ui.services.task_drilldown import (
     DrilldownTask,
     TaskDrilldown,
     TaskQuery,
+    analysis_summary,
     build_task_drilldown,
     filter_tasks,
     locate,
     plan_replay_handoff,
-    summary_label,
     task_label,
     task_rows,
 )
@@ -61,7 +61,8 @@ def _timeline(path: str, fingerprint: str | None, _analysis: BundleAnalysis) -> 
 
 
 def _cached(analysis: BundleAnalysis) -> TaskDrilldown:
-    return _drilldown(str(analysis.source_path), analysis.validation.fingerprint, analysis)
+    indexed = _drilldown(str(analysis.source_path), analysis.validation.fingerprint, analysis)
+    return cast(TaskDrilldown, indexed)
 
 
 def _filter_keys(key: str) -> tuple[str, ...]:
@@ -264,7 +265,7 @@ def render_completion_drilldown(
         return None
     focus = variation if variation.analysis_ready else baseline
     opened = st.toggle(
-        summary_label(_cached(focus)),
+        analysis_summary(focus),
         key=f"{key}_open",
         help="Lists the task records behind the completion measurement for either run.",
     )

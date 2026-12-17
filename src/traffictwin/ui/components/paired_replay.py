@@ -221,6 +221,8 @@ def _render_side(replay: PairedReplay, side: PairedSide, key: str, timestamp_s: 
         )
         vehicle_id = None if choice == ALL_VEHICLES else choice
     frame = side_frame(side, timestamp_s, vehicle_id=vehicle_id)
+    if vehicle_id is not None:
+        st.caption("Arrivals and completions follow the selected vehicle. Incidents cover the run.")
     counts = st.container(horizontal=True, gap="small")
     for label, value in (
         ("Incidents", frame.incidents),

@@ -197,7 +197,8 @@ def test_component_is_opt_in_and_resets_state_when_pair_changes() -> None:
     labels = {m.label: m.value for m in app.metric}
     assert labels["Arrivals (60 s)"] in {"7", "11"}
     app.button(key="pr_back").click().run()
-    assert app.number_input(key="pr_jump").value < 150.0
+    earlier = app.number_input(key="pr_jump").value
+    assert earlier is not None and earlier < 150.0
     app.selectbox(key="pr_variation_vehicle").set_value("veh-a").run()
     app.session_state["swap"] = True
     app.run()
