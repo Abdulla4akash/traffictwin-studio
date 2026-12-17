@@ -24,6 +24,7 @@ from traffictwin.synthetic.queue_lab import (
 )
 from traffictwin.synthetic.queue_receipt import MAX_RECEIPT_MIB, verify_comparison
 from traffictwin.task_timeline import TaskTimeline, task_outcome
+from traffictwin.ui.components.queue_allocation import render_allocation
 
 # Keep calculation inputs independent of fragment widget cleanup on seek, playback
 # and navigation. A new run, or switching between Home, Replay and SUMO, resets them.
@@ -492,6 +493,7 @@ def render_queue_lab(history: TaskTimeline, index: int | None, *, home: bool = F
         )
         _table(report)
         _inspect(report, focus, history)
+        render_allocation(report)
         _check_download(history)
 
 

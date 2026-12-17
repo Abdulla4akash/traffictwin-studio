@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 from collections import defaultdict, deque
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 from typing import Literal
@@ -345,6 +346,8 @@ def _run(
     cfg: QueueSettings,
     plan: Plan,
     case: int,
+    *,
+    boosts: Mapping[str, int] | None = None,
 ) -> tuple[Execution, ...]:
     outcomes: dict[str, Execution] = {}
     vehicle_free: dict[str, int] = defaultdict(int)
@@ -386,8 +389,14 @@ def _run(
                 o.task, "rsu", at, due, uploaded, waiting, False, None, None, None, False
             )
             continue
-        boosted = i >= start and (plan.target is None or plan.target == o.target)
-        speed = cfg.server_mcycles_s * (1 + plan.blocks if boosted else 1)
+        if boosts is not None:
+            extra = boosts.get(o.target, 0) if i >= start else 0
+            if type(extra) is not int or not 0 <= extra <= 2:
+                raise ValueError("Per-RSU upgrades must be whole numbers from 0 to 2.")
+            speed = cfg.server_mcycles_s * (1 + extra)
+        else:
+            boosted = i >= start and (plan.target is None or plan.target == o.target)
+            speed = cfg.server_mcycles_s * (1 + plan.blocks if boosted else 1)
         begin = queue[-1] if queue else uploaded
         finish = begin + _ceil(work, speed)
         queue.append(finish)
