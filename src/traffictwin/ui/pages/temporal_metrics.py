@@ -47,6 +47,7 @@ def render() -> None:
         end_s = float(range_columns[1].number_input("Range end (seconds)", value=360.0))
 
     if st.button("Compute Windowed Metrics", type="primary"):
+        st.session_state.pop("temporal_diagnostic_analysis", None)
         st.session_state["windowed_metric_series"] = compute_windowed_metrics_for_ui(
             analysis.validation,
             width_s=width_s,
@@ -60,10 +61,22 @@ def render() -> None:
     if isinstance(result, ServiceError):
         st.error(result.message)
         if result.detail:
-            st.code(result.detail)
+            with st.expander("Advanced: error details"):
+                st.code(result.detail, language=None)
         return
     if not isinstance(result, WindowedMetricSeries):
         st.info("Choose the temporal contract and compute the windowed series.")
+        return
+
+    if (
+        result.input_fingerprint != analysis.validation.fingerprint
+        or result.config.width_s != width_s
+        or result.config.alignment_origin_s != origin_s
+        or result.config.partial_window_policy.value != partial_policy
+        or result.config.analysis_start_s != start_s
+        or result.config.analysis_end_s != end_s
+    ):
+        st.info("The source or window settings changed. Compute the windowed metrics again.")
         return
 
     with st.container(border=True):
@@ -73,12 +86,20 @@ def render() -> None:
         summary[1].metric("Excluded partial", result.excluded_partial_window_count, border=True)
         summary[2].metric("Empty windows", result.included_empty_window_count, border=True)
         summary[3].metric("Applicable metrics", len(result.applicable_metric_keys), border=True)
+        time_range = (
+            f"{result.analysis_start_s}–{result.analysis_end_s} s"
+            if result.analysis_start_s is not None and result.analysis_end_s is not None
+            else "Unavailable"
+        )
         st.caption(
-            f"Analysis range: {result.analysis_start_s}–{result.analysis_end_s} s "
+            f"Analysis range: {time_range} "
             f"(source: {result.range_source.value}, boundary: {result.boundary}). "
             "Empty windows stay visible; a missing metric is never filled with zero."
         )
 
+    if not result.applicable_metric_keys:
+        st.info("No applicable metrics are available for this window series.")
+        return
     metric_key = st.selectbox(
         "Metric",
         result.applicable_metric_keys,
@@ -91,7 +112,8 @@ def render() -> None:
     rows = _metric_rows(result, str(metric_key))
     st.caption(
         f"One row per fixed window for `{metric_key}`. Coverage is the requested-range overlap "
-        "fraction. A blank value is an unavailable or excluded window, not a zero measurement."
+        "fraction. A blank denominator means none was reported or applicable. "
+        "A blank value is an unavailable or excluded window, not a zero measurement."
     )
     st.dataframe(
         rows,
@@ -113,27 +135,28 @@ def render() -> None:
             },
         ),
     )
-    chart_rows = [
-        row
-        for row in rows
-        if row["status"] == MetricStatus.AVAILABLE.value and isinstance(row["value"], int | float)
-    ]
-    if chart_rows:
+    chart_rows = _chart_rows(rows)
+    plotted = sum(row["value"] is not None for row in chart_rows)
+    if plotted:
+        unit = next(point["unit"] for point in chart_rows if point["value"] is not None)
         st.plotly_chart(
             line_figure(
                 chart_rows,
                 x_key="window_start_s",
                 y_keys=["value"],
                 title=f"{metric_key} by fixed window",
-                y_title="Metric value",
+                y_title=f"Metric value ({unit})",
             ),
             width="stretch",
         )
-        st.caption("Chart plots only available windows over already-computed values.")
+        st.caption(
+            f"Chart plots only available windows ({plotted} of {len(rows)} grid windows). "
+            "Gaps mark excluded, missing or non-numeric values."
+        )
     else:
         st.info("No available numeric windows to chart for this metric.", icon=":material/info:")
-    for warning in result.warnings:
-        st.warning(warning)
+    if result.warnings:
+        st.warning("\n\n".join(result.warnings))
 
     st.subheader("R6 temporal degradation")
     st.caption(
@@ -194,7 +217,20 @@ def render() -> None:
         recovery_horizon = int(
             delta_columns[2].number_input("Recovery horizon windows", min_value=1, value=4)
         )
+    diagnostic_inputs = (
+        metric_key,
+        minimum_coverage,
+        event_time_s,
+        event_label,
+        baseline_windows,
+        minimum_windows,
+        deterioration_delta,
+        sustained_windows,
+        recovery_tolerance,
+        recovery_horizon,
+    )
     if st.button("Evaluate R6", type="primary"):
+        st.session_state["temporal_diagnostic_inputs"] = diagnostic_inputs
         st.session_state["temporal_diagnostic_analysis"] = evaluate_temporal_diagnostics_for_ui(
             analysis.validation,
             result,
@@ -210,10 +246,16 @@ def render() -> None:
             recovery_horizon_windows=recovery_horizon,
         )
     diagnosis = st.session_state.get("temporal_diagnostic_analysis")
-    if isinstance(diagnosis, ServiceError):
+    if (
+        diagnosis is not None
+        and st.session_state.get("temporal_diagnostic_inputs") != diagnostic_inputs
+    ):
+        st.info("The diagnostic settings changed. Evaluate R6 again.")
+    elif isinstance(diagnosis, ServiceError):
         st.error(diagnosis.message)
         if diagnosis.detail:
-            st.code(diagnosis.detail)
+            with st.expander("Advanced: error details"):
+                st.code(diagnosis.detail, language=None)
     elif isinstance(diagnosis, TemporalDiagnosticAnalysis):
         r6 = diagnosis.r6_result
         episode = (
@@ -282,10 +324,41 @@ def render() -> None:
     )
 
 
+def _chart_rows(rows: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Retain the time grid so Plotly breaks lines across missing evidence."""
+
+    points: list[dict[str, object]] = []
+    for row in rows:
+        value = row["value"]
+        available = (
+            row["status"] == MetricStatus.AVAILABLE.value
+            and isinstance(value, int | float)
+            and not isinstance(value, bool)
+        )
+        points.append(
+            {
+                "window_start_s": row["window_start_s"],
+                "value": value if available else None,
+                "unit": row["unit"],
+            }
+        )
+    return points
+
+
 def _metric_rows(series: WindowedMetricSeries, metric_key: str) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     for item in series.slices:
-        metric = item.metrics.by_key().get(metric_key) if item.metrics is not None else None
+        metrics = item.metrics.by_key() if item.metrics is not None else {}
+        metric = metrics.get(metric_key)
+        denominator = metric.metadata.get("denominator") if metric else None
+        if metric_key in {
+            "task.completion.rate",
+            "task.incomplete.rate",
+            "task.decision_share.unknown",
+        }:
+            generated = metrics.get("task.generated.count")
+            if generated and generated.status is MetricStatus.AVAILABLE:
+                denominator = generated.value
         rows.append(
             {
                 "window": item.window.ordinal,
@@ -307,6 +380,8 @@ def _metric_rows(series: WindowedMetricSeries, metric_key: str) -> list[dict[str
                     )
                 ),
                 "value": metric.value if metric is not None else None,
+                "unit": metric.unit if metric and metric.unit else "Unavailable",
+                "denominator": denominator,
                 "reason_codes": (
                     ", ".join(reason.value for reason in metric.reason_codes)
                     if metric is not None

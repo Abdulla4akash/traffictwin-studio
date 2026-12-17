@@ -69,7 +69,8 @@ def render() -> None:
                 if isinstance(imported, ServiceError):
                     st.error(imported.message)
                     if imported.detail:
-                        st.code(imported.detail)
+                        with st.expander("Advanced: error details"):
+                            st.code(imported.detail, language=None)
                 else:
                     st.session_state["threshold_sweep_rule_config"] = imported
                     config = imported
@@ -144,10 +145,21 @@ def render() -> None:
     if isinstance(result, ServiceError):
         st.error(result.message)
         if result.detail:
-            st.code(result.detail)
+            with st.expander("Advanced: error details"):
+                st.code(result.detail, language=None)
         return
     if not isinstance(result, ThresholdSensitivityReport):
         st.info("Declare the bounded grid and run the threshold sweep.")
+        return
+    if (
+        result.source_bundle_fingerprint != analysis.validation.fingerprint
+        or result.request.rule_id != rule_id
+        or result.request.minimum_threshold != minimum
+        or result.request.maximum_threshold != maximum
+        or result.request.point_count != point_count
+        or st.session_state.get("threshold_sweep_source_config") != config
+    ):
+        st.info("The source or sweep settings changed. Run the threshold sweep again.")
         return
     _render_report(result)
 
@@ -222,7 +234,12 @@ def _render_report(report: ThresholdSensitivityReport) -> None:
             boundary_rows,
             hide_index=True,
             width="stretch",
-            column_config=table_column_config(boundary_rows, units={}),
+            column_config=table_column_config(
+                boundary_rows,
+                units=dict.fromkeys(("lower_threshold", "upper_threshold"), report.threshold_unit)
+                if report.threshold_unit
+                else None,
+            ),
         )
         st.caption(
             "Each interval is bounded by adjacent sampled points and is not the exact boundary."

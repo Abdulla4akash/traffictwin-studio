@@ -1,4 +1,87 @@
-# Keep direct Streamlit launches from this checkout private. The Studio
-# entry point also carries this preference and its theme in the wheel.
+# Match the installed Studio theme while retaining direct-launch client defaults.
 [browser]
 gatherUsageStats = false
+
+# Native light and dark themes. Fonts come from the operating system: no remote
+# fonts, downloaded styles or external requests.
+
+# Options without per-mode variants live here. The categorical palette starts
+# with the workbench pair (petrol variation, slate-blue baseline) and uses
+# mid-tone colours that stay readable on both light and dark backgrounds.
+[theme]
+showSidebarBorder = true
+font = "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+headingFont = "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+codeFont = "ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+chartCategoricalColors = [
+    "#0f8a80",
+    "#6b84aa",
+    "#b7791f",
+    "#7a6aa8",
+    "#5d8a3c",
+    "#b5524a",
+    "#6f7f8f",
+]
+
+[theme.light]
+primaryColor = "#006b64"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f6f8fa"
+textColor = "#172b40"
+linkColor = "#006b64"
+borderColor = "#d6dfe6"
+codeBackgroundColor = "#f6f8fa"
+codeTextColor = "#172b40"
+dataframeBorderColor = "#d6dfe6"
+dataframeHeaderBackgroundColor = "#f6f8fa"
+baseRadius = "4px"
+buttonRadius = "4px"
+showWidgetBorder = true
+redColor = "#b42318"
+orangeColor = "#a15c07"
+yellowColor = "#8a6d00"
+greenColor = "#2f7d32"
+blueColor = "#2d5c8a"
+violetColor = "#5b4b8a"
+grayColor = "#506276"
+
+[theme.light.sidebar]
+backgroundColor = "#f6f8fa"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#172b40"
+borderColor = "#d6dfe6"
+primaryColor = "#006b64"
+linkColor = "#006b64"
+codeBackgroundColor = "#ffffff"
+
+[theme.dark]
+primaryColor = "#4fc1b4"
+backgroundColor = "#111b26"
+secondaryBackgroundColor = "#18263a"
+textColor = "#e4eaf0"
+linkColor = "#6fd0c4"
+borderColor = "#334457"
+codeBackgroundColor = "#18263a"
+codeTextColor = "#e4eaf0"
+dataframeBorderColor = "#334457"
+dataframeHeaderBackgroundColor = "#18263a"
+baseRadius = "4px"
+buttonRadius = "4px"
+showWidgetBorder = true
+redColor = "#f19a92"
+orangeColor = "#f0b46a"
+yellowColor = "#e8cf6a"
+greenColor = "#8fd19a"
+blueColor = "#9cc0e8"
+violetColor = "#bcaee8"
+grayColor = "#9fb0c0"
+
+[theme.dark.sidebar]
+backgroundColor = "#0d1620"
+secondaryBackgroundColor = "#18263a"
+textColor = "#e4eaf0"
+borderColor = "#263547"
+primaryColor = "#4fc1b4"
+linkColor = "#6fd0c4"
+codeBackgroundColor = "#18263a"
