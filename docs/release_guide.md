@@ -60,8 +60,17 @@ Use a temporary virtual environment:
 ```bash
 TEST_ENV="$(mktemp -d)"
 python3.12 -m venv "$TEST_ENV"
-"$TEST_ENV/bin/python" -m pip install dist/traffictwin-0.7.0-py3-none-any.whl
+"$TEST_ENV/bin/python" -m pip install "dist/traffictwin-0.7.0-py3-none-any.whl[studio]"
 "$TEST_ENV/bin/python" scripts/check_installed_app.py --all-pages
+```
+
+A plain wheel install is the simulation core. Check it in a second fresh environment:
+
+```bash
+CORE_ENV="$(mktemp -d)"
+python3.12 -m venv "$CORE_ENV"
+"$CORE_ENV/bin/python" -m pip install dist/traffictwin-0.7.0-py3-none-any.whl
+"$CORE_ENV/bin/python" scripts/check_core_install.py
 ```
 
 ## Git Tag Instructions

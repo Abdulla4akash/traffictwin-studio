@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A plain install is now the simulation core and `traffictwin bench`. Add the `studio` extra for the app and the other commands, for example `uvx --python 3.12 --from "traffictwin[studio] @ git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start` or `python -m pip install ".[studio]"`. A source checkout run with uv includes Studio by default. The README and documentation index link to [your first benchmark](docs/getting_started.md) and the [link and compute model](docs/link_and_compute_model.md).
 - Bookmark a paired replay with a note, return to the same time and vehicles, and reopen saved moments for a matching pair of runs.
 - Rank low-speed observations in a SUMO recording, inspect the supporting frames and download lane counts.
 - Compare queue plans at seven arrival paces across five workload cases. The app can apply a tested pace and export the counts.

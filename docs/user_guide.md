@@ -4,7 +4,7 @@
 
 ## Launching the UI
 
-From a source checkout with [uv](https://docs.astral.sh/uv/getting-started/installation/), run the command below. After a pip installation, use `traffictwin start` from a writable folder.
+From a source checkout with [uv](https://docs.astral.sh/uv/getting-started/installation/), run the command below. After a pip installation with the `studio` extra, such as `python -m pip install ".[studio]"`, use `traffictwin start` from a writable folder. A plain install provides only the simulation core.
 
 ```bash
 uv run --locked --python 3.12 traffictwin start

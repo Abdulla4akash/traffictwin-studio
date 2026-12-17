@@ -184,10 +184,11 @@ With [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git insta
 command in a writable folder where you want to keep your workspace.
 
 ```bash
-uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start
+uvx --python 3.12 --from "traffictwin[studio] @ git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start
 ```
 
-From a source checkout, use the locked dependencies in the folder containing `pyproject.toml`.
+The `studio` extra adds the app to the simulation core. From a source checkout, use the locked
+dependencies in the folder containing `pyproject.toml`. A checkout includes Studio by default.
 
 ```bash
 uv run --locked --python 3.12 traffictwin start

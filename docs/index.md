@@ -1,6 +1,6 @@
 # TrafficTwin Studio documentation
 
-[Try TrafficTwin](https://abdulla4akash.github.io/traffictwin-studio/) · [Start with a comparison](demo_quickstart.md) · [Browse examples](../examples/README.md) · [Open the full catalogue](reference-index.md)
+[Try TrafficTwin](https://abdulla4akash.github.io/traffictwin-studio/) · [Start with a comparison](demo_quickstart.md) · [Run your first benchmark](getting_started.md) · [Browse examples](../examples/README.md) · [Open the full catalogue](reference-index.md)
 
 TrafficTwin lets you compare two runs, inspect the inputs behind a change and trace a measurement back to the rows used to calculate it. Start with the synthetic workspace. Bring in your own evidence once the workflow is familiar.
 
@@ -11,6 +11,7 @@ TrafficTwin lets you compare two runs, inspect the inputs behind a change and tr
 | Open the app for the first time | [Install and start](demo_quickstart.md) | [Walk through the app](user_guide.md) |
 | Explore without a server | [Python example](../examples/first_comparison.py) | [Offline HTML demonstration](deployment.md) |
 | Create a variation | [What-If Studio](user_guide.md#what-if-studio) | [Synthetic model and assumptions](synthetic_data_model.md) |
+| Run my first benchmark | [Your first benchmark](getting_started.md) | [Link and compute model](link_and_compute_model.md) |
 | Compare schedulers on matched workloads | [Run Benchmarks](user_guide.md#compare-scheduling-policies) | [Reproduce a comparison](open_core.md) |
 | Test my own scheduling policy | [Open simulation core](open_core.md) | [First policy example](../examples/my_first_policy.py) |
 | Investigate a deadline | [Read a task](queue_planner.md#read-a-task-record) | [Test changes under a budget](queue_planner.md#plan-under-a-budget) |
@@ -22,6 +23,8 @@ TrafficTwin lets you compare two runs, inspect the inputs behind a change and tr
 
 ## Reference
 
+- [Installation options](demo_quickstart.md#install-and-launch): a plain install is the simulation core, and the `studio` extra adds the app
+- [Link and compute model](link_and_compute_model.md) and [simulator checks](benchmark_validation.md)
 - [Worked commands](cli_reference.md), [command index](reference/generated/command_index.md) and [Python API](api_reference.md)
 - [Workspace checks](doctor.md), [full demo](standalone_demo.md) and [reproducibility](reproducibility.md)
 - [Real workspaces](v07_usage.md), [source boundaries](integration/manchester_operational_history.md) and [security and privacy](security_and_privacy.md)
