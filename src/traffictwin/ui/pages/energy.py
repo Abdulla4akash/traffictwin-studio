@@ -10,6 +10,10 @@ from traffictwin.rules.models import RuleStatus
 from traffictwin.ui.components.badges import badge_markdown
 from traffictwin.ui.components.cards import metric_card, section_header
 from traffictwin.ui.pages.helpers import load_selected_analysis, render_source_caption
+from traffictwin.ui.pages.run_overview import (
+    _energy_contract_fingerprints,
+    _energy_evidence_caption,
+)
 from traffictwin.ui.services import ServiceError, evaluate_energy_diagnostic_for_ui
 
 # Human label (with explicit unit), metric key, and the unit token used to group
@@ -45,7 +49,10 @@ def render() -> None:
         with column:
             metric_card(title, metrics.get(key))
     _render_joule_comparison(metrics)
-    st.caption(_coverage_caption(metrics))
+    st.caption(_energy_evidence_caption(metrics))
+    if fingerprints := _energy_contract_fingerprints(metrics):
+        with st.expander("Advanced: full energy-contract fingerprints"):
+            st.code("\n".join(sorted(fingerprints)), language=None)
 
     _render_r8(analysis.evidence_pack)
 
@@ -102,7 +109,7 @@ def _render_family_states(metrics: dict[str, MetricValue]) -> None:
 
 
 def _render_joule_comparison(metrics: dict[str, MetricValue]) -> None:
-    """Chart the two joule-denominated energies when both are available and numeric."""
+    """Chart the two joule-denominated energies when available and numeric."""
 
     rows = [
         {"Energy measure": title.replace(" (J)", ""), "Energy (J)": float(metric.value)}
@@ -121,7 +128,8 @@ def _render_joule_comparison(metrics: dict[str, MetricValue]) -> None:
         return
     st.bar_chart(rows, x="Energy measure", y="Energy (J)", x_label="", y_label="Energy (J)")
     st.caption(
-        "Descriptive comparison of already-computed joule values; the energy-delay product uses a "
+        "Each mean uses eligible tasks only. Counts show eligible tasks divided by the "
+        "corresponding task population. The energy-delay product uses a "
         "different unit (J·ms) and is shown only as a metric. Bar height is not an efficiency or "
         "superiority ranking."
     )
@@ -162,7 +170,8 @@ def _render_r8(evidence_pack: EvidencePack | None) -> None:
     if isinstance(result, ServiceError):
         st.error(result.message)
         if result.detail:
-            st.code(result.detail)
+            with st.expander("Advanced: error details"):
+                st.code(result.detail, language=None)
         return
     with st.container(border=True):
         st.markdown(
@@ -215,21 +224,6 @@ def _coverage_percentage(metric: MetricValue | None) -> str:
     if isinstance(coverage, int | float) and not isinstance(coverage, bool):
         return f"{100 * float(coverage):.1f}%"
     return "Unavailable"
-
-
-def _coverage_caption(metrics: dict[str, MetricValue]) -> str:
-    metric = metrics.get("task.energy.per_completed_j")
-    if metric is None:
-        return "Completed-task energy evidence is absent."
-    fingerprint = metric.metadata.get("energy_contract_fingerprint", "unavailable")
-    eligible = metric.metadata.get("eligible_count", "unavailable")
-    population = metric.metadata.get("population_count", "unavailable")
-    coverage = metric.metadata.get("coverage_fraction", "unavailable")
-    return (
-        f"Contract fingerprint: {fingerprint}. Completed-task eligibility: "
-        f"{eligible}/{population}; "
-        f"coverage: {coverage}."
-    )
 
 
 def _display_value(value: object) -> str:

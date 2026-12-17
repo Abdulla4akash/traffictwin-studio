@@ -46,6 +46,7 @@ from traffictwin.experiments.statistical_study import (
 )
 from traffictwin.ui.charts import bar_figure
 from traffictwin.ui.components.badges import badge_markdown
+from traffictwin.ui.components.cards import fingerprint_summary, render_fingerprint
 from traffictwin.ui.components.first_run import first_run_guidance
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import render_page_header
@@ -70,7 +71,7 @@ def render(config: UiConfig) -> None:
     """Collect one complete plan and render only typed library output."""
 
     render_page_header(UiPage.STATISTICAL_STUDY)
-    st.warning(
+    st.caption(
         "Declare the metric, conditions, policy, checkpoint, interval, repetitions, and seed "
         "before inspecting the result. This page does not persist a plan, remove inconvenient "
         "pairs, establish causality, or treat non-significance as equivalence."
@@ -385,18 +386,24 @@ def _render_power_analysis(analysis: PowerAnalysis) -> None:
     cards[2].metric("Approximate power", _display(result.achieved_power), border=True)
     with st.container(border=True):
         st.markdown("**Declared study design**")
+        st.text(
+            f"Target effect unit: {analysis.config.unit} · Variance unit: ({analysis.config.unit})²"
+        )
         design = st.columns(2)
         design[0].markdown(
             f"**Labels:** {', '.join(item.value for item in analysis.labels)}\n\n"
             f"**Target effect:** {analysis.config.target_effect}\n\n"
-            f"**Paired-difference variance:** {analysis.config.paired_difference_variance}\n\n"
-            f"**Standardised effect magnitude:** {result.standardised_effect_magnitude}"
+            "**Paired-difference variance:** "
+            f"{analysis.config.paired_difference_variance}\n\n"
+            f"**Standardised effect magnitude:** {_display(result.standardised_effect_magnitude)}"
         )
+        preceding = result.preceding_replicate_count
         design[1].markdown(
             f"**Alpha:** {analysis.config.alpha}\n\n"
             f"**Target power:** {analysis.config.target_power}\n\n"
-            f"**Preceding replicate count:** {result.preceding_replicate_count}\n\n"
-            f"**Preceding power:** {result.preceding_power}"
+            "**Preceding replicate count:** "
+            f"{preceding if preceding is not None else 'Unavailable'}\n\n"
+            f"**Preceding power:** {_display(result.preceding_power)}"
         )
         st.caption(f"Reason code: {result.reason_code.value}")
     if analysis.status is PowerAnalysisStatus.UNAVAILABLE:
@@ -467,17 +474,17 @@ def _render_regression_controls(config: UiConfig) -> None:
     if isinstance(contract, ServiceError):
         _render_error(contract)
         return
-    st.write(
-        {
-            "contract_id": contract.contract_id,
-            "contract_version": contract.contract_version,
-            "approval_status": contract.approval_status.value,
-            "subject_kind": contract.subject_kind.value,
-            "source_identity_policy": contract.source_identity_policy.value,
-            "assertion_count": len(contract.assertions),
-            "contract_fingerprint": contract.fingerprint(),
-        }
-    )
+    with st.container(border=True):
+        st.markdown(
+            f"**Contract** {contract.contract_id} · version {contract.contract_version} · "
+            f"{badge_markdown(contract.approval_status.value)}"
+        )
+        st.caption(
+            f"Subject: {contract.subject_kind.value} · "
+            f"Source identity policy: {contract.source_identity_policy.value} · "
+            f"Assertions: {len(contract.assertions)}"
+        )
+        render_fingerprint("Contract fingerprint", contract.fingerprint())
     if contract.subject_kind is RegressionSubjectKind.METRIC_COLLECTION:
         runs = regression_metric_runs_for_ui(config.registry_path)
         if isinstance(runs, ServiceError):
@@ -487,7 +494,9 @@ def _render_regression_controls(config: UiConfig) -> None:
             st.info("No stored MetricCollection is available for this golden contract.")
             return
         run_id = st.selectbox("Regression subject run", runs)
+        subject = str(run_id)
         if st.button("Evaluate regression gate", type="primary"):
+            st.session_state["regression_gate_subject"] = subject
             st.session_state["regression_gate"] = evaluate_metric_regression_gate_for_ui(
                 config.registry_path,
                 str(run_id),
@@ -502,7 +511,9 @@ def _render_regression_controls(config: UiConfig) -> None:
             )
             return
         st.caption(f"Current paired-study subject: {study.study_id}")
+        subject = study.fingerprint()
         if st.button("Evaluate regression gate", type="primary"):
+            st.session_state["regression_gate_subject"] = subject
             st.session_state["regression_gate"] = evaluate_statistical_regression_gate_for_ui(
                 study,
                 contract,
@@ -516,6 +527,9 @@ def _render_regression_controls(config: UiConfig) -> None:
         return
     if result.contract_fingerprint != contract.fingerprint():
         st.info("The uploaded golden changed. Evaluate the regression gate again.")
+        return
+    if st.session_state.get("regression_gate_subject") != subject:
+        st.info("The selected subject changed. Evaluate the regression gate again.")
         return
     _render_regression_gate(result)
 
@@ -732,7 +746,8 @@ def _render_equivalence_study(study: EquivalenceStudy) -> None:
         results = st.columns(4)
         results[0].metric(
             f"{tost.interval.confidence_level:.0%} Student-t interval",
-            f"[{_display(tost.interval.lower)}, {_display(tost.interval.upper)}]",
+            f"[{_display(tost.interval.lower)}, {_display(tost.interval.upper)}] "
+            f"{study.metric_unit or ''}",
         )
         results[1].metric(
             "Lower one-sided p",
@@ -961,7 +976,7 @@ def _render_n_way_study(study: NWayRankingStudy) -> None:
         border=True,
     )
     st.caption(
-        f"Study {study.study_id} | Config {study.config_fingerprint[:16]}… | "
+        f"Study {study.study_id} | Config {fingerprint_summary(study.config_fingerprint)} | "
         f"Method {study.method_version} | {study.config.bootstrap_repetitions} joint bootstrap "
         "repetitions."
     )
@@ -997,23 +1012,36 @@ def _render_n_way_study(study: NWayRankingStudy) -> None:
                 rank_rows,
                 hide_index=True,
                 width="stretch",
-                column_config=table_column_config(rank_rows),
+                column_config=table_column_config(
+                    rank_rows,
+                    units=dict.fromkeys(
+                        ("mean", "mean_interval_lower", "mean_interval_upper", "regret"), entry.unit
+                    )
+                    if entry.unit
+                    else None,
+                    number_formats={"top_rank_frequency": "percent"},
+                ),
             )
         else:
             st.info(entry.status_reason or "No compatible policy ranking is available.")
         with st.expander(f"Advanced: common-seed audit — {entry.seed_id}"):
             st.json(entry.audit.model_dump(mode="json"))
             if entry.observations:
+                seed_rows = [
+                    {"random_seed": row.random_seed, **row.values_by_algorithm}
+                    for row in entry.observations
+                ]
                 st.dataframe(
-                    [
-                        {
-                            "random_seed": row.random_seed,
-                            **row.values_by_algorithm,
-                        }
-                        for row in entry.observations
-                    ],
+                    seed_rows,
                     hide_index=True,
                     width="stretch",
+                    column_config={
+                        "random_seed": "Random seed",
+                        **{
+                            name: f"{name} ({entry.unit})" if entry.unit else name
+                            for name in study.config.algorithms
+                        },
+                    },
                 )
     downloads = st.columns(3)
     downloads[0].download_button(
@@ -1087,7 +1115,7 @@ def _render_study(study: StatisticalStudy) -> None:
             results[0].metric(
                 f"{study.bootstrap_interval.confidence_level:.0%} bootstrap interval",
                 f"[{_display(study.bootstrap_interval.lower)}, "
-                f"{_display(study.bootstrap_interval.upper)}]",
+                f"{_display(study.bootstrap_interval.upper)}] {study.metric_unit or ''}",
                 border=True,
             )
             results[1].metric(
@@ -1106,6 +1134,25 @@ def _render_study(study: StatisticalStudy) -> None:
             )
         else:
             st.info(study.estimate.reason or "Inferential components are unavailable.")
+
+        pairs = [
+            (str(row.random_seed), row.paired_difference)
+            for row in study.observations
+            if row.paired_difference is not None
+        ]
+        if pairs:
+            figure = bar_figure(
+                [seed for seed, _ in pairs],
+                [difference for _, difference in pairs],
+                title="Per-seed variation minus baseline",
+                y_title=f"Difference ({study.metric_unit or 'unit unavailable'})",
+            )
+            figure.update_xaxes(title="Random seed", type="category")
+            st.plotly_chart(figure, width="stretch")
+            st.caption(
+                f"{study.config.metric_key} · {len(pairs)} of {audit.eligible_pair_count} "
+                "eligible pairs plotted. Signed per-seed differences show direction only."
+            )
 
     with pairs_tab:
         if study.observations:
@@ -1138,31 +1185,6 @@ def _render_study(study: StatisticalStudy) -> None:
                     ),
                 ),
             )
-            differences = [
-                float(row.paired_difference)
-                for row in study.observations
-                if row.paired_difference is not None
-            ]
-            if differences:
-                labels = [
-                    str(row.random_seed)
-                    for row in study.observations
-                    if row.paired_difference is not None
-                ]
-                y_title = "Difference" + (f" ({study.metric_unit})" if study.metric_unit else "")
-                st.plotly_chart(
-                    bar_figure(
-                        labels,
-                        differences,
-                        title="Per-seed variation minus baseline",
-                        y_title=y_title,
-                    ),
-                    width="stretch",
-                )
-                st.caption(
-                    "Signed per-seed differences over already-computed pairs; direction is not "
-                    "favourability."
-                )
         else:
             st.info("No compatible common-seed pairs were admitted.")
 
@@ -1246,4 +1268,5 @@ def _seed_list(seeds: object) -> str:
 def _render_error(error: ServiceError) -> None:
     st.error(error.message)
     if error.detail:
-        st.code(error.detail)
+        with st.expander("Advanced: error details"):
+            st.code(error.detail, language=None)

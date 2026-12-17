@@ -5,7 +5,7 @@ from __future__ import annotations
 import streamlit as st
 
 from traffictwin.evidence.pack import EvidencePack
-from traffictwin.metrics.results import MetricValue
+from traffictwin.metrics.results import MetricStatus, MetricValue
 from traffictwin.rules.models import RuleStatus
 from traffictwin.ui.components.badges import badge_markdown
 from traffictwin.ui.components.cards import fingerprint_summary, metric_card, section_header
@@ -61,13 +61,14 @@ def render() -> None:
             width="stretch",
             column_config=table_column_config(
                 tier_rows,
+                units={"completion_rate": "ratio", "eligible_support": "tasks"},
                 number_formats={"completion_rate": "%.3f", "coverage_fraction": "%.3f"},
             ),
         )
         _render_group_chart(
             tier_metric,
             axis_label="Vehicle tier",
-            value_label="Completion rate",
+            value_label="Completion rate (ratio)",
             title="Completion rate by vehicle tier",
         )
     else:
@@ -82,12 +83,20 @@ def render() -> None:
             width="stretch",
             column_config=table_column_config(
                 rsu_rows,
+                units={"eligible_support": "RSU observations"},
                 number_formats={
                     "mean_active_tasks_per_capacity": "%.3f",
                     "coverage_fraction": "%.3f",
                 },
             ),
         )
+        if not tier_rows:
+            _render_group_chart(
+                rsu_metric,
+                axis_label="RSU",
+                value_label="Mean active tasks per capacity (ratio)",
+                title="Capacity-normalised load by RSU",
+            )
     else:
         render_metric_unavailable(
             rsu_metric,
@@ -128,7 +137,8 @@ def _render_group_coverage(tier_metric: MetricValue | None, rsu_metric: MetricVa
             border=True,
         )
         st.caption(
-            "Denominators are the eligible-group counts above. Groups below the predeclared "
+            "Completion rates use tasks within each tier. RSU means use observations within each "
+            "RSU. Groups below the predeclared "
             "minimum support are excluded from disparities rather than shown as zero."
         )
 
@@ -138,15 +148,25 @@ def _render_group_chart(
 ) -> None:
     """Chart a single compatible group metric descriptively."""
 
-    if metric is None or not isinstance(metric.value, dict):
+    if (
+        metric is None
+        or metric.status is not MetricStatus.AVAILABLE
+        or not isinstance(metric.value, dict)
+    ):
         return
+    unknown = {key for key in metric.value if key.strip().casefold() in {"", "unknown"}}
+    if unknown:
+        st.caption(
+            "Unlabelled or unknown groups remain in the table and are omitted from the chart."
+        )
     rows = [
         {axis_label: str(group), value_label: float(value)}
         for group, value in sorted(metric.value.items())
-        if isinstance(value, int | float) and not isinstance(value, bool)
+        if group not in unknown and isinstance(value, int | float) and not isinstance(value, bool)
     ]
     if not rows:
         return
+    st.markdown(f"**{title}**")
     st.bar_chart(rows, x=axis_label, y=value_label, x_label=axis_label, y_label=value_label)
     st.caption(
         "Descriptive per-group values under the declared policy; a visible disparity is not a "
@@ -162,8 +182,7 @@ def _render_exclusions(tier_metric: MetricValue | None, rsu_metric: MetricValue 
         ("Vehicle-tier groups", tier_metric),
         ("RSU groups", rsu_metric),
     ):
-        available = metric is not None and isinstance(metric.value, dict)
-        state = "available" if available else "unavailable"
+        state = metric.status.value if metric is not None else "unavailable"
         st.markdown(f"**{label}:** {badge_markdown(state)}")
         if metric is not None and metric.missing_evidence:
             st.caption("Missing evidence: " + "; ".join(metric.missing_evidence))
@@ -247,7 +266,8 @@ def _render_r7(evidence_pack: EvidencePack | None) -> None:
     if isinstance(result, ServiceError):
         st.error(result.message)
         if result.detail:
-            st.code(result.detail)
+            with st.expander("Advanced: error details"):
+                st.code(result.detail, language=None)
         return
     with st.container(border=True):
         st.markdown(
@@ -282,7 +302,11 @@ def _render_r7(evidence_pack: EvidencePack | None) -> None:
 
 
 def _group_rows(metric: MetricValue | None, *, value_label: str) -> list[dict[str, object]]:
-    if metric is None or not isinstance(metric.value, dict):
+    if (
+        metric is None
+        or metric.status is not MetricStatus.AVAILABLE
+        or not isinstance(metric.value, dict)
+    ):
         return []
     support = metric.metadata.get("group_support_counts")
     support_by_group = support if isinstance(support, dict) else {}
@@ -297,9 +321,13 @@ def _group_rows(metric: MetricValue | None, *, value_label: str) -> list[dict[st
     ]
 
 
-def _group_count(metric: MetricValue | None) -> int:
-    if metric is None or not isinstance(metric.value, dict):
-        return 0
+def _group_count(metric: MetricValue | None) -> int | str:
+    if (
+        metric is None
+        or metric.status is not MetricStatus.AVAILABLE
+        or not isinstance(metric.value, dict)
+    ):
+        return "Unavailable"
     return len(metric.value)
 
 
