@@ -14,6 +14,7 @@ from traffictwin.synthetic.queue_allocation import (
     verify_allocation,
 )
 from traffictwin.synthetic.queue_lab import Comparison
+from traffictwin.synthetic.queue_optimizer import Recommendation, recommend_for, search_identity
 
 _MAX_RECEIPT_MIB = 8
 
@@ -37,6 +38,7 @@ def render_allocation(report: Comparison, *, case: int) -> None:
             "Each block adds one processor’s worth of speed. Edit the budget and "
             "workload case above to compare plans under the same assumptions."
         )
+        _suggest(report, targets, budget)
         columns = st.columns(min(3, len(targets)))
         raw = {
             target: int(
@@ -136,3 +138,83 @@ def render_allocation(report: Comparison, *, case: int) -> None:
                         + allocation_title(found)
                         + f" · case {which} reproduces this file."
                     )
+
+
+def _apply(targets: list[str], allocation: dict[str, int]) -> None:
+    """Copy a suggestion into the existing number inputs before they render."""
+    for i, target in enumerate(targets):
+        st.session_state[f"ql_alloc_{i}"] = allocation.get(target, 0)
+
+
+def _clear() -> None:
+    st.session_state.pop("ql_opt_result", None)
+
+
+def _suggest(report: Comparison, targets: list[str], budget: int) -> None:
+    """Opt-in ranked shortlist. Applying only sets the manual inputs below."""
+    current = search_identity(
+        report.workload,
+        report.start,
+        report.settings,
+        budget=budget,
+        fingerprint=report.fingerprint,
+    )
+    stored = st.session_state.get("ql_opt_result")
+    if isinstance(stored, Recommendation) and stored.search_id != current:
+        _clear()
+        stored = None
+        st.caption("Settings changed, so earlier suggestions were cleared.")
+    if st.button(
+        "Suggest allocations",
+        key="ql_opt_run",
+        icon=":material/auto_awesome:",
+        help="Rank affordable 0/1/2-block plans per RSU across all five cases.",
+    ):
+        try:
+            stored = recommend_for(report, budget=budget)
+        except ValueError as error:
+            st.error(str(error))
+            return
+        st.session_state["ql_opt_result"] = stored
+    if not isinstance(stored, Recommendation):
+        return
+    target = stored.target_percent
+    if stored.status == "meets_target":
+        st.success(f"Cheapest plans reaching {target}% on time in all five cases.")
+    else:
+        st.warning(
+            f"No affordable plan reaches {target}% on time in all five cases. "
+            "Strongest alternatives: worst case, then nominal, then cost."
+        )
+    coverage = (
+        f"Exhaustive · {stored.evaluated:,} of {stored.affordable:,} affordable plans evaluated"
+        if stored.complete
+        else f"Incomplete bounded search · {stored.evaluated:,} of {stored.affordable:,} "
+        "affordable plans evaluated"
+    )
+    st.caption(
+        f"{coverage} · {stored.ties} other plan{'s' if stored.ties != 1 else ''} "
+        "tie with #1 among those · "
+        + ("top plan replay matches" if stored.verified else "top plan replay differs")
+        + f" · search {stored.search_id}. {stored.scope}"
+    )
+    entered = {t: st.session_state.get(f"ql_alloc_{i}", 0) for i, t in enumerate(targets)}
+    for item in stored.suggestions:
+        applied = entered == item.as_mapping()
+        text, action = st.columns([5, 1], vertical_alignment="center")
+        tie = " · tie" if item.tied_with_best else ""
+        text.markdown(
+            f"**#{item.rank}** {allocation_title(item.as_mapping())} · {item.cost} credits · "
+            f"worst {item.worst}/{stored.offers} · nominal {item.nominal}/{stored.offers}"
+            f"{tie} · `{item.id}`"
+        )
+        action.button(
+            "Applied" if applied else "Apply",
+            key=f"ql_opt_apply_{item.rank}",
+            on_click=_apply,
+            args=(targets, item.as_mapping()),
+            disabled=applied,
+            help=f"Set the inputs below to {allocation_title(item.as_mapping())}.",
+            width="stretch",
+        )
+    st.button("Clear suggestions", key="ql_opt_clear", on_click=_clear, type="tertiary")
