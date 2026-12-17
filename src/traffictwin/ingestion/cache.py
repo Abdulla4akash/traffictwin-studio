@@ -9,11 +9,10 @@ import shutil
 import tempfile
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pyarrow as pa
-import pyarrow.parquet as pq
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from traffictwin.adapters.generic_csv import (
@@ -39,6 +38,9 @@ from traffictwin.evidence.insufficient import (
 from traffictwin.ingestion.hashes import sha256_file
 from traffictwin.ingestion.manifest import BundleManifest
 from traffictwin.validation.report import VALIDATOR_VERSION, ValidationReport
+
+if TYPE_CHECKING:
+    import pyarrow as pa
 
 CACHE_CAPABILITY_ID = "OPS-02"
 CACHE_SCHEMA_VERSION = "1.0"
@@ -232,120 +234,131 @@ class _TableSpec:
         return f"{self.name}.parquet"
 
 
-def _field(name: str, type_: pa.DataType, *, nullable: bool = True) -> pa.Field:
-    return pa.field(name, type_, nullable=nullable)
+@cache
+def _table_specs() -> tuple[_TableSpec, ...]:
+    """Build Arrow schemas once, only when the Parquet cache is requested."""
+    try:
+        import pyarrow as pa
+    except ModuleNotFoundError as exc:
+        if exc.name != "pyarrow":
+            raise
+        raise CanonicalCacheConfigurationError(
+            "The Parquet cache requires PyArrow. Install TrafficTwin with [studio]."
+        ) from exc
 
+    def _field(name: str, type_: pa.DataType, *, nullable: bool = True) -> pa.Field:
+        return pa.field(name, type_, nullable=nullable)
 
-_PROVENANCE_FIELDS = (
-    _field("source_file", pa.string(), nullable=False),
-    _field("source_row", pa.int64(), nullable=False),
-)
+    provenance_fields = (
+        _field("source_file", pa.string(), nullable=False),
+        _field("source_row", pa.int64(), nullable=False),
+    )
 
-_TABLE_SPECS: tuple[_TableSpec, ...] = (
-    _TableSpec(
-        "tasks",
-        TaskRecord,
-        pa.schema(
-            [
-                *_PROVENANCE_FIELDS,
-                _field("task_id", pa.string(), nullable=False),
-                _field("vehicle_id", pa.string(), nullable=False),
-                _field("task_class", pa.string(), nullable=False),
-                _field("arrival_time_s", pa.float64(), nullable=False),
-                _field("deadline_ms", pa.float64(), nullable=False),
-                _field("decision", pa.string(), nullable=False),
-                _field("completed", pa.bool_(), nullable=False),
-                _field("completion_time_s", pa.float64()),
-                _field("latency_ms", pa.float64()),
-                _field("target_id", pa.string()),
-                _field("workload_cycles", pa.float64()),
-                _field("data_size_bytes", pa.float64()),
-                _field("energy_j", pa.float64()),
-                _field("drop_reason", pa.string()),
-            ]
+    return (
+        _TableSpec(
+            "tasks",
+            TaskRecord,
+            pa.schema(
+                [
+                    *provenance_fields,
+                    _field("task_id", pa.string(), nullable=False),
+                    _field("vehicle_id", pa.string(), nullable=False),
+                    _field("task_class", pa.string(), nullable=False),
+                    _field("arrival_time_s", pa.float64(), nullable=False),
+                    _field("deadline_ms", pa.float64(), nullable=False),
+                    _field("decision", pa.string(), nullable=False),
+                    _field("completed", pa.bool_(), nullable=False),
+                    _field("completion_time_s", pa.float64()),
+                    _field("latency_ms", pa.float64()),
+                    _field("target_id", pa.string()),
+                    _field("workload_cycles", pa.float64()),
+                    _field("data_size_bytes", pa.float64()),
+                    _field("energy_j", pa.float64()),
+                    _field("drop_reason", pa.string()),
+                ]
+            ),
         ),
-    ),
-    _TableSpec(
-        "infrastructure",
-        InfrastructureRecord,
-        pa.schema(
-            [
-                *_PROVENANCE_FIELDS,
-                _field("timestamp_s", pa.float64(), nullable=False),
-                _field("rsu_id", pa.string(), nullable=False),
-                _field("queue_length", pa.float64()),
-                _field("utilisation_fraction", pa.float64()),
-                _field("arrivals", pa.int64()),
-                _field("active_tasks", pa.int64()),
-                _field("drops", pa.int64()),
-                _field("capacity", pa.float64()),
-            ]
+        _TableSpec(
+            "infrastructure",
+            InfrastructureRecord,
+            pa.schema(
+                [
+                    *provenance_fields,
+                    _field("timestamp_s", pa.float64(), nullable=False),
+                    _field("rsu_id", pa.string(), nullable=False),
+                    _field("queue_length", pa.float64()),
+                    _field("utilisation_fraction", pa.float64()),
+                    _field("arrivals", pa.int64()),
+                    _field("active_tasks", pa.int64()),
+                    _field("drops", pa.int64()),
+                    _field("capacity", pa.float64()),
+                ]
+            ),
         ),
-    ),
-    _TableSpec(
-        "vehicles",
-        VehicleStateRecord,
-        pa.schema(
-            [
-                *_PROVENANCE_FIELDS,
-                _field("timestamp_s", pa.float64(), nullable=False),
-                _field("vehicle_id", pa.string(), nullable=False),
-                _field("x", pa.float64()),
-                _field("y", pa.float64()),
-                _field("speed_mps", pa.float64()),
-                _field("lane", pa.string()),
-                _field("tier", pa.string()),
-            ]
+        _TableSpec(
+            "vehicles",
+            VehicleStateRecord,
+            pa.schema(
+                [
+                    *provenance_fields,
+                    _field("timestamp_s", pa.float64(), nullable=False),
+                    _field("vehicle_id", pa.string(), nullable=False),
+                    _field("x", pa.float64()),
+                    _field("y", pa.float64()),
+                    _field("speed_mps", pa.float64()),
+                    _field("lane", pa.string()),
+                    _field("tier", pa.string()),
+                ]
+            ),
         ),
-    ),
-    _TableSpec(
-        "traffic",
-        TrafficObservationRecord,
-        pa.schema(
-            [
-                *_PROVENANCE_FIELDS,
-                _field("timestamp_s", pa.float64(), nullable=False),
-                _field("sensor_id", pa.string(), nullable=False),
-                _field("count", pa.int64()),
-                _field("average_speed_mps", pa.float64()),
-                _field("location", pa.string()),
-            ]
+        _TableSpec(
+            "traffic",
+            TrafficObservationRecord,
+            pa.schema(
+                [
+                    *provenance_fields,
+                    _field("timestamp_s", pa.float64(), nullable=False),
+                    _field("sensor_id", pa.string(), nullable=False),
+                    _field("count", pa.int64()),
+                    _field("average_speed_mps", pa.float64()),
+                    _field("location", pa.string()),
+                ]
+            ),
         ),
-    ),
-    _TableSpec(
-        "trips",
-        TripRecord,
-        pa.schema(
-            [
-                *_PROVENANCE_FIELDS,
-                _field("trip_id", pa.string(), nullable=False),
-                _field("vehicle_id", pa.string()),
-                _field("departure_time_s", pa.float64(), nullable=False),
-                _field("arrival_time_s", pa.float64()),
-                _field("duration_s", pa.float64()),
-                _field("route_id", pa.string()),
-            ]
+        _TableSpec(
+            "trips",
+            TripRecord,
+            pa.schema(
+                [
+                    *provenance_fields,
+                    _field("trip_id", pa.string(), nullable=False),
+                    _field("vehicle_id", pa.string()),
+                    _field("departure_time_s", pa.float64(), nullable=False),
+                    _field("arrival_time_s", pa.float64()),
+                    _field("duration_s", pa.float64()),
+                    _field("route_id", pa.string()),
+                ]
+            ),
         ),
-    ),
-    _TableSpec(
-        "incidents",
-        IncidentRecord,
-        pa.schema(
-            [
-                *_PROVENANCE_FIELDS,
-                _field("incident_id", pa.string(), nullable=False),
-                _field("timestamp_s", pa.float64(), nullable=False),
-                _field("incident_type", pa.string(), nullable=False),
-                _field("location", pa.string()),
-                _field("severity", pa.string()),
-                _field("duration_s", pa.float64()),
-                _field("lanes_closed", pa.int64()),
-                _field("demand_multiplier", pa.float64()),
-                _field("vehicles_involved", pa.list_(pa.string()), nullable=False),
-            ]
+        _TableSpec(
+            "incidents",
+            IncidentRecord,
+            pa.schema(
+                [
+                    *provenance_fields,
+                    _field("incident_id", pa.string(), nullable=False),
+                    _field("timestamp_s", pa.float64(), nullable=False),
+                    _field("incident_type", pa.string(), nullable=False),
+                    _field("location", pa.string()),
+                    _field("severity", pa.string()),
+                    _field("duration_s", pa.float64()),
+                    _field("lanes_closed", pa.int64()),
+                    _field("demand_multiplier", pa.float64()),
+                    _field("vehicles_involved", pa.list_(pa.string()), nullable=False),
+                ]
+            ),
         ),
-    ),
-)
+    )
 
 
 def canonical_cache_contract() -> CanonicalCacheContract:
@@ -362,7 +375,7 @@ def canonical_cache_contract() -> CanonicalCacheContract:
             "canonical_schema_fingerprint",
             "cache_format_version",
         ],
-        canonical_tables=[spec.name for spec in _TABLE_SPECS],
+        canonical_tables=[spec.name for spec in _table_specs()],
         raw_evidence_policy=(
             "Cache roots must remain outside directory bundles. Every lookup reopens and "
             "fingerprints raw evidence; cached files never replace or modify it."
@@ -395,7 +408,7 @@ def canonical_schema_fingerprint() -> str:
                 for field in spec.schema
             ],
         }
-        for spec in _TABLE_SPECS
+        for spec in _table_specs()
     }
     return _fingerprint(_canonical_json(payload).encode("utf-8"))
 
@@ -651,8 +664,11 @@ def _write_payload_files(
     insufficient_evidence: InsufficientEvidenceSummary,
     report: ValidationReport,
 ) -> list[CanonicalCacheFile]:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
     descriptors: list[CanonicalCacheFile] = []
-    for spec in _TABLE_SPECS:
+    for spec in _table_specs():
         records = list(getattr(canonical, spec.name))
         rows = [record.model_dump(mode="json") for record in records]
         table = pa.Table.from_pylist(rows, schema=spec.schema)
@@ -728,7 +744,7 @@ def _load_entry(
             )
         raise CanonicalCacheStaleError("entry raw fingerprint or manifest mapping is stale")
 
-    expected_files = {CACHE_METADATA_FILENAME, *(spec.filename for spec in _TABLE_SPECS)}
+    expected_files = {CACHE_METADATA_FILENAME, *(spec.filename for spec in _table_specs())}
     described_files = [descriptor.filename for descriptor in entry.files]
     if len(set(described_files)) != len(described_files) or set(described_files) != expected_files:
         raise CanonicalCacheCorruptError("cache payload inventory is incomplete or duplicated")
@@ -785,7 +801,7 @@ def _load_entry(
         raise CanonicalCacheCorruptError("cached insufficient-evidence summary is inconsistent")
 
     table_payload: dict[str, Any] = {}
-    for spec in _TABLE_SPECS:
+    for spec in _table_specs():
         descriptor = next(item for item in entry.files if item.table_name == spec.name)
         if descriptor.record_model != spec.model.__name__:
             raise CanonicalCacheIncompatibleError(
@@ -811,6 +827,8 @@ def _read_table(
     descriptor: CanonicalCacheFile,
     spec: _TableSpec,
 ) -> list[CanonicalRecord]:
+    import pyarrow.parquet as pq
+
     try:
         parquet = pq.ParquetFile(path)
         metadata_rows = parquet.metadata.num_rows

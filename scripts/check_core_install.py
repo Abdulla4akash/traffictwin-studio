@@ -7,6 +7,8 @@ environment's interpreter from any directory:
     uv pip install --python /tmp/tt-core/bin/python dist/traffictwin-*.whl
     /tmp/tt-core/bin/python scripts/check_core_install.py
 
+For a local editable install, pass --editable to verify the checkout's install metadata.
+
 It confirms that no Studio package is installed, that `traffictwin.env` and
 `traffictwin bench run` work and write valid run bundles, and that other commands
 explain how to add Studio instead of failing with a traceback.
@@ -14,16 +16,18 @@ explain how to add Studio instead of failing with a traceback.
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import subprocess
 import sys
 from contextlib import chdir
+from importlib.metadata import distribution
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 CHECKOUT = Path(__file__).resolve().parents[1]
-STUDIO = ("httpx", "plotly", "pydeck", "pyproj", "pypdf", "reportlab", "streamlit")
+STUDIO = ("httpx", "plotly", "pyarrow", "pydeck", "pyproj", "pypdf", "reportlab", "streamlit")
 
 
 def run(*args: str, expect: int = 0) -> subprocess.CompletedProcess[str]:
@@ -36,6 +40,11 @@ def run(*args: str, expect: int = 0) -> subprocess.CompletedProcess[str]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--editable", action="store_true", help="check this checkout installed editable"
+    )
+    args = parser.parse_args()
     present = [name for name in STUDIO if importlib.util.find_spec(name) is not None]
     assert not present, f"Studio packages are installed: {present}"
 
@@ -44,7 +53,15 @@ def main() -> None:
     from traffictwin.ingestion.bundle import validate_bundle
 
     package = Path(traffictwin.__file__).resolve()
-    assert not package.is_relative_to(CHECKOUT), f"checking the checkout, not an install: {package}"
+    if args.editable:
+        origin = json.loads(distribution("traffictwin").read_text("direct_url.json") or "{}")
+        assert origin.get("dir_info", {}).get("editable") is True, "expected an editable install"
+        assert origin.get("url") == CHECKOUT.as_uri(), "installed from a different checkout"
+        assert package == CHECKOUT / "src/traffictwin/__init__.py", package
+    else:
+        assert not package.is_relative_to(CHECKOUT), (
+            f"checking the checkout, not an install: {package}"
+        )
     loaded = sorted(name for name in STUDIO if name in sys.modules)
     assert not loaded, f"importing the core loaded {loaded}"
 
