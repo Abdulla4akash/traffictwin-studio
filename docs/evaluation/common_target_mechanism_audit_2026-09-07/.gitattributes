@@ -1,2 +1,0 @@
-# Preserve the completed audit snapshot, including original CSV line endings.
-evidence/** -text -whitespace

@@ -9,38 +9,16 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-ARCHIVE = ROOT / "src/traffictwin/resources/studio_records.zip"
+ARCHIVE = ROOT / "src/traffictwin/resources/manchester_records.zip"
 
 # Keep the input list explicit. Never include a workspace or a whole research directory.
 PUBLIC_RECORDS = (
-    "docs/evaluation/actor_crossover_results_20260730.md",
-    "docs/evaluation/baseline_invariance_results_20260728.md",
-    "docs/evaluation/bbus_sparse64_clean_rerun_owner_admission_20260802.json",
-    "docs/evaluation/bbus_sparse64_clean_rerun_results_20260730.md",
-    "docs/evaluation/bbus_sparse64_homecoming_results_20260730.md",
-    "docs/evaluation/capacity_confirmatory_results_20260728.md",
-    "docs/evaluation/capacity_grid_results_20260728.md",
-    "docs/evaluation/capacity_pilot_results_20260727.md",
-    "docs/evaluation/capacity_study_detailed_findings.md",
-    "docs/evaluation/capacity_sweep_completion_results_20260728.md",
-    "docs/evaluation/ceiling_law_prediction_results_20260729.md",
-    "docs/evaluation/experiment_catalogue_20260730.md",
-    "docs/evaluation/latency_tail_analysis_20260728.md",
-    "docs/evaluation/onset_scaling_prediction_results_20260730.md",
-    "docs/evaluation/pilot_dynamics_analysis_20260728.md",
-    "docs/evaluation/rsu_association_analysis_20260729.md",
-    "docs/experiments_and_findings_20260728.md",
-    "docs/integration/evidence/bdomain_full_campaign_preservation_20260728.json",
-    "docs/integration/evidence/bmask_full_campaign_preservation_20260728.json",
     "docs/integration/evidence/manchester_chain_restoration_20260728.json",
     "docs/integration/evidence/manchester_dft_temporal_profile_20260725.json",
     "docs/integration/evidence/manchester_map_match_candidates_20260725.json",
     "docs/integration/evidence/manchester_map_match_policy_v11_20260725.json",
     "docs/integration/manchester_map_matching_decision_worksheet.md",
     "docs/platform/bods_schedule.json",
-    "docs/platform/outcome_predictor_fit.json",
-    "docs/producer_citation_requirements.md",
-    "docs/research_directions_v2.md",
 )
 
 

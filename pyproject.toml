@@ -33,20 +33,8 @@ Issues = "https://github.com/Abdulla4akash/traffictwin-studio/issues"
 Changelog = "https://github.com/Abdulla4akash/traffictwin-studio/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-tos = [
-    "numpy>=1.26",
-]
-vec = [
-    "numpy>=1.26",
-    "sumolib==1.27.0",
-]
 rl = [
     "gymnasium>=1.0,<2",
-    "numpy>=1.26",
-]
-vec-runner = [
-    "jax==0.4.30",
-    "jaxlib==0.4.30",
     "numpy>=1.26",
 ]
 dev = [
@@ -78,14 +66,13 @@ where = ["src"]
 "traffictwin.reporting" = ["report.css"]
 "traffictwin.ui" = ["workspace.css"]
 "traffictwin.ui.workbench" = [".streamlit/config.toml"]
-"traffictwin.resources" = ["examples/*.json", "examples/csv/*", "examples/sumo/*", "studio_records.zip"]
+"traffictwin.resources" = ["examples/*.json", "examples/csv/*", "examples/sumo/*", "manchester_records.zip"]
 "traffictwin.integration.sumo_execution" = [
     "scenario_synthetic_square/*.xml",
     "scenario_synthetic_square/*.sumocfg",
     "scenario_synthetic_square/*.md",
 ]
 "traffictwin.integration.manchester" = ["boundary_data/*.geojson"]
-"traffictwin.resources.research" = ["*.json", "*.zip"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -99,22 +86,6 @@ markers = [
 line-length = 100
 target-version = "py311"
 src = ["src", "tests"]
-# Exact historical packages: preserve bytes and check them with verify_research_archives.py.
-# New dissertation packages and maintained documentation tools remain in Ruff scope.
-extend-exclude = [
-    "docs/dissertation/complete_draft_2026-09-07",
-    "docs/dissertation/substantive_revision_2026-09-07",
-    "docs/dissertation/gap_closure_2026-09-08",
-    "docs/dissertation/production_mechanism_2026-09-08",
-    "docs/dissertation/empirical_extension_2026-09-08",
-    "docs/dissertation/joint_confirmation_2026-09-08",
-    "docs/dissertation/followups_2026-09-15",
-    "docs/evaluation/common_target_mechanism_audit_2026-09-07",
-    "docs/evaluation/vec_followup_2026-09-07",
-    "docs/research/three_traces_2026-09-16",
-    "docs/dissertation/examiner_revision_2026-09-11",
-    "docs/evaluation/e3a_csf3_2026-09-11",
-]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "N", "ANN", "S", "C4", "SIM"]
@@ -136,7 +107,6 @@ files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
 module = [
-    "jax",
     "numpy",
     "numpy.*",
     "plotly.*",

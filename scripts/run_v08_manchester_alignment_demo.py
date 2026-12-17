@@ -25,7 +25,7 @@ from typing import cast
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-DEMO_DIR = REPO_ROOT / "docs/closure/v08_alignment/manchester_demo"
+DEMO_DIR = REPO_ROOT / "examples/manchester_demo"
 SOURCE_RECEIPT = DEMO_DIR / "source_receipt.json"
 DATA_CONTRACT = DEMO_DIR / "data_contract.json"
 QUALITY_REPORT = DEMO_DIR / "quality_report.json"
