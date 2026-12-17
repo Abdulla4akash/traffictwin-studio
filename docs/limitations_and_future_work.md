@@ -12,6 +12,12 @@
 
 The [release record](quality/final_release_status_20260815.md) separates software readiness from scientific evidence. E3 has no research results. Missing measurements stay unavailable.
 
+The [open-core verification checks](benchmark_validation.md) cover deterministic
+replay, task conservation, selected queueing formulas and agreement with the
+Studio planner on a fixed-target fixture. These checks do not establish radio
+fidelity, city calibration, agreement with an external simulator or reproduction
+of published policy results.
+
 ### Interpreting individual features
 
 - [External-source discovery](integration/external_source_contract.md) checks for the SUMO
