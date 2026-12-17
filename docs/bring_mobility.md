@@ -51,11 +51,18 @@ controls driving. Benchmark seeds control the scheduling workload.
   within the attribute list in [sumo_inputs.py](../src/traffictwin/env/sumo_inputs.py).
   Projection metadata is restricted to simple markers and basic WGS84 UTM.
 - Optionally, one local `--vehicle-types` file (Python: `vehicle_types=`), up to
-  128 MiB. Its root must be `<additional>` with only childless top-level `<vType>`
-  elements, each with a unique non-empty `id` not also defined by a `vType` or
-  `vTypeDistribution` in the routes. The same attribute list and rejections apply.
-  Other additional elements such as stops, detectors, distributions and parameters
-  are rejected. It is checked before SUMO starts and loaded as an additional file.
+  128 MiB. Its root must be `<additional>` or `<routes>`. Its children may be only
+  childless `<vType>` elements and top-level `<vTypeDistribution id=...>` elements
+  holding at least one childless `<vType>`. A distribution may carry only its `id`.
+  Every `vType` and distribution id must be non-empty, unique in the file and not
+  also defined by a `vType` or `vTypeDistribution` in the routes. The same
+  attribute list and rejections apply. In this file `vType` may also set
+  `emissionClass`, limited to built-in names such as `HBEFA2/P_7_7`, `HBEFA3/...`,
+  `Energy/...` or `zero` (no PHEMlight, dots or paths), and a plain decimal
+  `lcCooperative`. Vehicles, routes, flows, stops, detectors, parameters, includes,
+  nested distributions and distribution references are rejected. It is checked
+  before SUMO starts, rewritten under an `<additional>` root and loaded as an
+  additional file.
 - The adapter rewrites supported elements into private temporary files. It drops
   schema hints and comments, rejects DTDs, includes, generic parameters, file
   and output directives and unsupported attributes, and never loads a
