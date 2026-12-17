@@ -92,7 +92,7 @@
       "symbol": "square"
     },
     {
-      "accessible_description": "Cross-marked non-geographic Randy evidence",
+      "accessible_description": "Cross-marked non-geographic external evaluator evidence",
       "colour_is_sole_meaning": false,
       "fill_rgba": [
         96,
@@ -100,9 +100,9 @@
         96,
         210
       ],
-      "legend_label": "Randy evidence",
+      "legend_label": "External evaluator evidence",
       "radius_pixels": 6,
-      "source": "randy_tos",
+      "source": "external_evaluator",
       "symbol": "cross"
     },
     {

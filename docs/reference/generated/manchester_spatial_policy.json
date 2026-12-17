@@ -153,7 +153,7 @@
       "required_scope": "unavailable",
       "required_scope_basis": "none",
       "schema_version": "1.0",
-      "source": "randy_tos",
+      "source": "external_evaluator",
       "source_crs": [],
       "target_crs": "EPSG:4326",
       "transformer_method": "unavailable",

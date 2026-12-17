@@ -13,7 +13,7 @@
   "capability_state": "conditional_on_request_specific_preflight",
   "generic_direct_launch": false,
   "interpretation_limits": [
-    "Synthetic TrafficTwin-authored smoke scenario: not Manchester traffic, not Randy/VEC evidence, and not real-world validation.",
+    "Synthetic TrafficTwin-authored smoke scenario: not Manchester traffic, not external evaluator evidence, and not real-world validation.",
     "SUMO summary occupancy is never mapped to canonical traffic counts; no FCD, task, RSU, offloading, energy, or VEC quantity is invented.",
     "A completed run proves controlled local software execution only; scenario realism and scientific claims are out of scope.",
     "generic direct_launch remains false; controlled_sumo_execution is conditional on request-specific preflight"
@@ -32,17 +32,18 @@
       "begin_s": 0,
       "config_file": "square.sumocfg",
       "config_sha256": "f63508af4ac0aa9c83baaab4670cb46e6ea2f7757f523d6378f87cdf465c8a1d",
-      "description": "Two-minute synthetic smoke run proving controlled local SUMO execution only; never Manchester traffic, Randy/VEC evidence, or real-world validation.",
+      "description": "Two-minute synthetic smoke run proving controlled local SUMO execution only; never Manchester traffic, external evaluator evidence, or real-world validation.",
       "end_s": 120,
       "expected_outputs": [
         "summary.xml",
         "tripinfo.xml"
       ],
+      "external_evaluator_evidence": false,
       "inputs": [
         {
           "name": "square.net.xml",
-          "sha256": "9dba208715f894606119533ab3c6d3d95133cabe32a910eecc96fd1a47d52126",
-          "size_bytes": 1048
+          "sha256": "51dfd371aa523b5d8f1769dc770ea0b236967edb6dfbff507b65c3ef33cc11fb",
+          "size_bytes": 1057
         },
         {
           "name": "square.rou.xml",
@@ -60,7 +61,6 @@
       "preset": "synthetic_square_smoke",
       "provenance": "Original TrafficTwin-authored synthetic scenario: one edge tracing a 100 m square perimeter with six deterministic vehicles. Not derived from Eclipse SUMO scenario files.",
       "random_seed": 42,
-      "randy_vec_evidence": false,
       "real_world_validation": false,
       "scenario_directory": "scenario_synthetic_square",
       "supported_sumo_version_prefix": "1.27.",
@@ -70,7 +70,7 @@
   ],
   "refusals": [
     "arbitrary executables, shell text, sumo-gui, scripts, flags, environment variables, URLs, or dynamic modules",
-    "remote execution, background queues, SLURM, package installation, Git operations, live feeds, or Randy/VEC controls",
+    "remote execution, background queues, SLURM, package installation, Git operations, live feeds, or external evaluator controls",
     "non-preset scenarios, symlinked or mutated inputs, unsafe destinations, and existing output directories",
     "failed, timed-out, cancelled, malformed, or input-mutating executions never import"
   ],

@@ -8,7 +8,7 @@
     "Only generated infrastructure, vehicle, and traffic observation measurements are eligible; tasks, trips, incidents, timestamps, decisions, completion, and routing are unchanged.",
     "Dropout uses exact deterministic generated-row selection and retains at least one row; it is not a learned or empirical missingness process.",
     "Every output remains labelled synthetic/evaluation evidence and cannot establish external validity or real-world robustness.",
-    "No configuration launches SUMO, Randy VEC/TOS, training, or another external simulator."
+    "No configuration launches SUMO, training, or another external simulator."
   ],
   "maximum_bounds": {
     "infrastructure_queue_max_error": 100.0,

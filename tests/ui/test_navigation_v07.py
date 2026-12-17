@@ -370,8 +370,8 @@ def test_expansion_routes_are_additive_and_coherent() -> None:
     # Navigation composition actually exposes them — proven via group counts and validation.
     nav = v07_navigation_pages()
     # Source evidence grows from 8 (4 normative + 4 existing additive) to 11 with 3 expansion pages.
-    assert len(nav["Source evidence"]) == 11, (
-        f"expected 11 Source evidence pages, got {len(nav['Source evidence'])}"
+    assert len(nav["Source evidence"]) == 8, (
+        f"expected 8 Source evidence pages, got {len(nav['Source evidence'])}"
     )
     # Evidence & reports grows from 9 to 10 with Research Registry.
     assert len(nav["Evidence & reports"]) == 10, (
@@ -437,7 +437,7 @@ def test_navigation_expansion_import_is_not_swallowed(monkeypatch: pytest.Monkey
     monkeypatch.setattr(er, "EXPANSION_PAGE_SPECS", original, raising=False)
     nav.validate_v07_page_specs()
     pages = nav.v07_navigation_pages()
-    assert len(pages["Source evidence"]) == 11
+    assert len(pages["Source evidence"]) == 8
     assert len(pages["Evidence & reports"]) == 10
 
     # Import failure via sys.modules — must propagate, not fallback to empty

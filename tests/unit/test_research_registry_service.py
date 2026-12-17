@@ -112,19 +112,16 @@ def test_service_unavailable_only_via_explicit_opt_in() -> None:
     # With explicit opt-in they appear in unavailable_records, not records
     svc.include_unavailable(unavailable)
     snap2 = svc.snapshot()
-    assert snap2.get_by_identity("MissingData", "1.0") is not None
-    assert snap2.get_by_identity("MissingManifest", "1.0") is not None
-    assert snap2.get_by_identity("MissingData", "1.0").status == StudyStatus.UNAVAILABLE  # type: ignore[union-attr]
-    assert snap2.get_by_identity("MissingManifest", "1.0").status == StudyStatus.UNAVAILABLE  # type: ignore[union-attr]
-    assert (
-        snap2.get_by_identity("MissingData", "1.0").admission_status == AdmissionStatus.NOT_ADMITTED
-    )  # type: ignore[union-attr]
+    missing_manifest = snap2.get_by_identity("MissingManifest", "1.0")
+    missing_data = snap2.get_by_identity("MissingData", "1.0")
+    assert missing_data is not None
+    assert missing_manifest is not None
+    assert missing_data.status == StudyStatus.UNAVAILABLE
+    assert missing_manifest.status == StudyStatus.UNAVAILABLE
+    assert missing_data.admission_status == AdmissionStatus.NOT_ADMITTED
     assert len(snap2.records) == 3
     assert len(snap2.unavailable_records) == 2
-    assert (
-        snap2.get_by_identity("MissingManifest", "1.0").evidence_standing
-        == EvidenceStanding.UNAVAILABLE
-    )  # type: ignore[union-attr]
+    assert missing_manifest.evidence_standing == EvidenceStanding.UNAVAILABLE
     assert snap2.unavailable_records == unavailable
 
 

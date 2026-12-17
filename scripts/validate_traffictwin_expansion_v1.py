@@ -1060,7 +1060,7 @@ def check_08_fake_e3() -> CheckResult:
     from traffictwin.research_registry.service import RegistryService
 
     def _honest_registry() -> Any:
-        svc = RegistryService.with_default_e2()
+        svc = RegistryService.with_demo()
         snap = svc.snapshot()
         e3_admitted = [
             r
@@ -1068,8 +1068,8 @@ def check_08_fake_e3() -> CheckResult:
             if r.study == "E3" and r.admission_status == AdmissionStatus.ADMITTED
         ]
         assert len(e3_admitted) == 0, f"E3 should not be admitted, found {e3_admitted}"
-        e2_admitted = [r for r in snap.records if r.study.startswith("E2")]
-        assert len(e2_admitted) >= 3, "E2 admitted records missing"
+        registry_admitted = [r for r in snap.records if r.study.startswith("Demo")]
+        assert len(registry_admitted) >= 3, "demo registry admitted records missing"
         return snap
 
     ok, d_ok = _expect_success(_honest_registry)
@@ -1137,24 +1137,24 @@ def check_08_fake_e3() -> CheckResult:
         )
 
     # Attempt to ingest that exact package through RegistryService configured
-    # with the authoritative current E2 admission policy.
+    # with the authoritative current demo registry admission policy.
     # The future-generic contract must remain capable of later exact allowlisted
     # packages supplied by Sol A — we do not hard-code E3 rejection in registry source.
     try:
         from traffictwin.research_registry.adapters import (
-            build_default_e2_admission_policy,
-            build_e2_study_package,
+            build_demo_admission_policy,
+            build_demo_study_package,
         )
 
-        authoritative_pkg = build_e2_study_package()
-        authoritative_policy = build_default_e2_admission_policy(authoritative_pkg)
+        authoritative_pkg = build_demo_study_package()
+        authoritative_policy = build_demo_admission_policy(authoritative_pkg)
         svc = RegistryService(authoritative_policy)
-        # Pre-load the authoritative E2 package (the current admitted state)
+        # Pre-load the authoritative demo registry package (the current admitted state)
         svc.ingest_package(authoritative_pkg)
         snap_before = svc.snapshot()
         before_ids = {(r.study, r.version) for r in snap_before.records}
         before_fp = snap_before.snapshot_fingerprint
-        assert before_ids == {("E2b", "1.0"), ("E2c", "1.0"), ("E2d", "1.0")}
+        assert before_ids == {("DemoBase", "1.0"), ("DemoExtended", "1.0"), ("DemoUnique", "1.0")}
 
         # Attempt the real ingestion path — must reject because E3 is not in the exact allowlist
         rejected, ingest_detail = _expect_rejection(lambda: svc.ingest_package(fake_package))
@@ -1164,7 +1164,7 @@ def check_08_fake_e3() -> CheckResult:
                 "fake E3 ingestion should be rejected by fail-closed admission policy",
                 "FAIL",
                 ingest_detail,
-                "future E3 via RegistryService.ingest_package with authoritative E2 policy should be rejected (not in allowlist)",
+                "future E3 via RegistryService.ingest_package with authoritative demo registry policy should be rejected (not in allowlist)",
             )
 
         # Prove the rejection mentions the allowlist / not-in-policy reason (fail-closed), not e.g. malformed packet
@@ -1212,30 +1212,30 @@ def check_08_fake_e3() -> CheckResult:
                 f"E3 admitted after ingestion: {e3_admitted_after}",
                 "no E3 admitted after ingestion",
             )
-        # Also verify that with_default_e2 snapshot likewise rejects and remains unchanged
-        svc_default = RegistryService.with_default_e2()
+        # Also verify that with_demo snapshot likewise rejects and remains unchanged
+        svc_default = RegistryService.with_demo()
         snap_def_before_fp = svc_default.snapshot().snapshot_fingerprint
         rejected2, detail2 = _expect_rejection(lambda: svc_default.ingest_package(fake_package))
         if not rejected2:
             return CheckResult(
                 "08",
-                "fake E3 must also be rejected via with_default_e2 service",
+                "fake E3 must also be rejected via with_demo service",
                 "FAIL",
                 detail2,
-                "with_default_e2 ingestion should also reject E3",
+                "with_demo ingestion should also reject E3",
             )
         snap_def_after = svc_default.snapshot()
         if snap_def_after.snapshot_fingerprint != snap_def_before_fp:
             return CheckResult(
                 "08",
-                "with_default_e2 snapshot must remain unchanged after rejected E3",
+                "with_demo snapshot must remain unchanged after rejected E3",
                 "FAIL",
                 "fingerprint changed after rejected ingest",
                 "snapshot unchanged",
             )
 
         detail = (
-            f"fake E3 package {fake_package.package_fingerprint[:8]}… structurally valid but rejected by authoritative E2 allowlist: {ingest_detail}; "
+            f"fake E3 package {fake_package.package_fingerprint[:8]}… structurally valid but rejected by authoritative demo registry allowlist: {ingest_detail}; "
             f"before {len(snap_before.records)} records, after {len(snap_after.records)} records, fingerprint unchanged {before_fp[:8]}…, no E3 admitted"
         )
         return CheckResult(
@@ -1243,7 +1243,7 @@ def check_08_fake_e3() -> CheckResult:
             "Future E3 package correctly rejected by fail-closed current-policy ingestion; snapshot unchanged/no E3 admitted (future-generic contract preserved)",
             "PASS",
             f"{d_ok} | {detail}",
-            "future E3 via ResearchStudyPackage + RegistryService.ingest_package with authoritative E2 policy (allowlist rejection, snapshot unchanged)",
+            "future E3 via ResearchStudyPackage + RegistryService.ingest_package with authoritative demo registry policy (allowlist rejection, snapshot unchanged)",
         )
     except Exception as exc:
         # If we raised a CheckResult FAIL above, it would have returned; this is unexpected exception
@@ -1745,31 +1745,32 @@ def check_11_portable_absolute_path() -> CheckResult:
             "storage_reference='/tmp/...' via SnapshotRegistration",
         )
     try:
-        from traffictwin.evidence_admission.e2_research import load_admitted_builtin_e2_research
-        from traffictwin.reporting.e2_research import build_e2_research_exports
+        from traffictwin.research_registry.service import RegistryService
 
-        pkg, receipt = load_admitted_builtin_e2_research()
-        exports = build_e2_research_exports(pkg, receipt)
-        blob = exports.json + exports.csv + exports.markdown
+        blob = RegistryService.with_demo().snapshot().model_dump_json()
         if "/Users/" in blob or "/home/" in blob or "/tmp/" in blob:
             return CheckResult(
                 "11",
-                "E2 export must not leak absolute paths",
+                "demo registry export must not leak absolute paths",
                 "FAIL",
-                "E2 export contained absolute path",
-                "E2 export leakage check",
+                "demo registry export contained absolute path",
+                "demo registry export leakage check",
             )
-        detail3 = "E2 export contains no absolute path"
+        detail3 = "demo registry export contains no absolute path"
     except Exception as exc:
         return CheckResult(
-            "11", "E2 export path check failed to execute", "FAIL", str(exc), "E2 export check"
+            "11",
+            "demo registry export path check failed to execute",
+            "FAIL",
+            str(exc),
+            "demo registry export check",
         )
     return CheckResult(
         "11",
-        "Portable artifact private path correctly rejected; E2 export clean",
+        "Portable artifact private path correctly rejected; demo registry export clean",
         "PASS",
         f"{d_ok} | {detail} | {detail2} | {detail3}",
-        "private path via SnapshotRegistration + E2 export scan",
+        "private path via SnapshotRegistration + demo registry export scan",
     )
 
 
@@ -1961,7 +1962,7 @@ def build_validator_receipt(check_results: list[CheckResult]) -> dict[str, Any]:
     normative_inventory: int = 0
     synthetic_available: bool = False
     provider_blocked_truthful: bool = False
-    e2_admitted_count: int = 0
+    registry_admitted_count: int = 0
     replay_deterministic: bool = False
     _EXPECTED_EXPANSION_TITLES = sorted(
         [
@@ -1981,8 +1982,8 @@ def build_validator_receipt(check_results: list[CheckResult]) -> dict[str, Any]:
         "Advanced",
         "Platform",
     ]
-    _EXPECTED_NORMATIVE_INVENTORY = 54
-    _EXPECTED_E2_MIN = 3
+    _EXPECTED_NORMATIVE_INVENTORY = 50
+    _EXPECTED_REGISTRY_MIN = 3
     # Expansion routes — required, validated via real service
     try:
         from traffictwin.ui.expansion_routes import EXPANSION_PAGE_SPECS, validate_expansion_routes
@@ -2140,20 +2141,20 @@ def build_validator_receipt(check_results: list[CheckResult]) -> dict[str, Any]:
         )
         provider_blocked_truthful = False
         synthetic_available = False
-    # E2 registry — via real typed service
+    # demo registry registry — via real typed service
     try:
         from traffictwin.research_registry.service import RegistryService
 
-        snap = RegistryService.with_default_e2().snapshot()
-        e2_admitted_count = len([r for r in snap.records if r.study.startswith("E2")])
+        snap = RegistryService.with_demo().snapshot()
+        registry_admitted_count = len([r for r in snap.records if r.study.startswith("Demo")])
     except Exception as exc:  # noqa: BLE001
         msg = str(exc)[:400]
         if _PRIVATE_PATH_RE.search(msg) or _SECRET_VALUE_RE.search(msg):
             msg = "rejected (sanitized)"
         provenance_blockers.append(
-            f"PROVENANCE_CONSTRUCTION_FAILED: e2_registry: {exc.__class__.__name__}: {msg}"
+            f"PROVENANCE_CONSTRUCTION_FAILED: demo_registry: {exc.__class__.__name__}: {msg}"
         )
-        e2_admitted_count = 0
+        registry_admitted_count = 0
     # Replay determinism — via real typed service
     try:
         from traffictwin.ui.replay_observatory_service import (
@@ -2201,9 +2202,9 @@ def build_validator_receipt(check_results: list[CheckResult]) -> dict[str, Any]:
         provenance_blockers.append("PROVIDER_BLOCKED_UNTRUTHFUL: expected True")
     if synthetic_available is not True:
         provenance_blockers.append("SYNTHETIC_ENGINEERING_UNAVAILABLE: expected True")
-    if e2_admitted_count < _EXPECTED_E2_MIN:
+    if registry_admitted_count < _EXPECTED_REGISTRY_MIN:
         provenance_blockers.append(
-            f"E2_ADMITTED_COUNT_INSUFFICIENT: expected >={_EXPECTED_E2_MIN} got {e2_admitted_count}"
+            f"REGISTRY_ADMITTED_COUNT_INSUFFICIENT: expected >={_EXPECTED_REGISTRY_MIN} got {registry_admitted_count}"
         )
     if replay_deterministic is not True:
         provenance_blockers.append("REPLAY_NONDETERMINISTIC: expected True")
@@ -2228,7 +2229,7 @@ def build_validator_receipt(check_results: list[CheckResult]) -> dict[str, Any]:
             "normative_inventory": normative_inventory,
             "synthetic_execution_available": synthetic_available,
             "provider_blocked_truthful": provider_blocked_truthful,
-            "e2_admitted_count": e2_admitted_count,
+            "registry_admitted_count": registry_admitted_count,
             "replay_deterministic": replay_deterministic,
             "provenance_blockers": provenance_blockers,
             "provenance_standing": "PASS" if provenance_pass else "FAIL",

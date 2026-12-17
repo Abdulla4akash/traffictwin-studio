@@ -110,8 +110,10 @@ def test_unavailable_examples_have_no_provenance_or_outcomes() -> None:
         assert r.status == StudyStatus.UNAVAILABLE
         assert r.admission_status == AdmissionStatus.NOT_ADMITTED
         assert r.evidence_standing == EvidenceStanding.UNAVAILABLE
-        assert r.code_sha is r.manifest_hash is r.product_links is None
-        assert r.declared_summary is r.per_draw_values is r.primary_metrics is None
+        assert r.code_sha is None and r.manifest_hash is None and r.product_links is None
+        assert (
+            r.declared_summary is None and r.per_draw_values is None and r.primary_metrics is None
+        )
         assert all(n.study != r.study for n in snap.lineage.nodes)
 
 

@@ -174,33 +174,6 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 
 | Command | Purpose |
 | --- | --- |
-| `traffictwin integration tos` | Read-only TOS Data package tools. |
-| `traffictwin integration tos inspect` | Inspect TOS artifacts without registry mutation. |
-| `traffictwin integration tos contract` | Show the evidence-backed vec_env field, control, and execution contract. |
-| `traffictwin integration tos validate` | Deep-validate the documented TOS package contracts. |
-| `traffictwin integration tos runs` | List documented evaluation runs and instrumented run availability. |
-| `traffictwin integration tos import` | Import validated source summaries into the TrafficTwin registry. |
-| `traffictwin integration tos metrics` | Inspect explicitly source-provided metrics for one evaluation run. |
-| `traffictwin integration tos replay` | Inspect one deterministic historical replay frame. |
-| `traffictwin integration tos rsu-series` | Inspect bounded RSU active-task pressure and compute backlog history. |
-| `traffictwin integration tos task-sample` | Inspect a bounded per-arrival showcase sample. |
-| `traffictwin integration tos diagnose` | Evaluate existing rules over an explicitly partial TOS EvidencePack. |
-| `traffictwin integration tos provenance` | Export aggregate-level metric or rule provenance for a TOS run. |
-| `traffictwin integration tos matrix` | Build the deterministic source evaluation matrix. |
-| `traffictwin integration tos compare-campaigns` | Compare two campaigns using common fleet seeds within each source cell. |
-| `traffictwin integration tos generalisation` | Show evidenced in-domain, held-out, and unknown source relationships. |
-| `traffictwin integration tos training-runs` | List source training histories and matched greedy summaries. |
-| `traffictwin integration tos training` | Inspect one bounded source training curve. |
-| `traffictwin integration tos trace-summary` | Summarise a processed FCD mobility trace. |
-| `traffictwin integration tos rsu-summary` | Summarise source RSU concurrency pressure and compute backlog. |
-| `traffictwin integration tos task-summary` | Aggregate one complete per-task showcase array. |
-| `traffictwin integration tos audit` | Audit package reproducibility and artifact coverage. |
-| `traffictwin integration tos readiness` | Report evidence and permission gates for deeper TOS integration. |
-| `traffictwin integration tos report` | Write a deterministic imported-simulation research report. |
-| `traffictwin integration tos atlas` | Write a self-contained aggregate-only static results atlas. |
-| `traffictwin integration tos results-pack` | Write report, matrix, comparison, audit, and static atlas artifacts. |
-| `traffictwin integration tos supervisor-pack` | Write a checksummed private supervisor and viva evidence pack. |
-| `traffictwin integration tos stage-public-atlas` | Stage the aggregate TOS atlas after explicit publication permission. |
 | `traffictwin integration sumo` | Read completed SUMO outputs or run the controlled synthetic example. |
 | `traffictwin integration sumo contract` | Show the explicit SUMO XML mapping and unsupported capabilities. |
 | `traffictwin integration sumo validate` | Validate and canonicalise immutable tripinfo and summary XML outputs. |
@@ -212,21 +185,6 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | `traffictwin integration external contract` | Show OPS-05 interface policy and the versioned reference-adapter contracts. |
 | `traffictwin integration external discover` | Shallow-discover registered external sources without parsing or mutation. |
 | `traffictwin integration external inspect` | Validate one selected source through the portable read-only OPS-05 interface. |
-| `traffictwin integration vec` | Capability-gated Randy/VEC workflows. |
-| `traffictwin integration vec contract` | Show the VEC-10 thin-interface and safety boundary. |
-| `traffictwin integration vec snapshot` | Inspect both pinned external repositories without modifying them. |
-| `traffictwin integration vec validate` | Run a request-specific VEC-06 or VEC-07 read-only preflight. |
-| `traffictwin integration vec preprocess` | Execute one accepted VEC-06 request in the foreground. |
-| `traffictwin integration vec run` | Validate, monitor, and execute one VEC-07 request in this foreground process. |
-| `traffictwin integration vec execute-and-import` | Preflight, execute, validate, and import one closed preset in this foreground process. |
-| `traffictwin integration vec import-result` | Re-validate one published preset execution and import it idempotently. |
-| `traffictwin integration vec monitor-current` | Explain the deliberately process-local foreground monitoring boundary. |
-| `traffictwin integration vec inspect` | Inspect one strict portable VEC receipt or report. |
-| `traffictwin integration vec compare` | Compare compatible scalar metrics from two accepted VEC-09 reports. |
-| `traffictwin integration vec export` | Export an accepted VEC-09 report without scientific recomputation. |
-| `traffictwin integration vec research-contract` | Show the deterministic, permission-bounded VEC-12 archive contract. |
-| `traffictwin integration vec research-create` | Create one new deterministic VEC-12 archive from accepted generated evidence. |
-| `traffictwin integration vec research-verify` | Verify one VEC-12 archive offline without extracting it. |
 | `traffictwin integration manchester` | Bounded Manchester evidence and baseline-network tools. |
 | `traffictwin integration manchester network` | Operator-invoked Greater Manchester baseline-network commands (MAN-09, planned). |
 | `traffictwin integration manchester network scope` | Show the approved ADR-059 baseline scope and required-area inclusion. |

@@ -35,7 +35,7 @@ def test_expansion_routes_are_promoted_and_coherent() -> None:
         "Research Registry",
     }
     nav = v07_navigation_pages()
-    assert len(nav["Source evidence"]) == 11
+    assert len(nav["Source evidence"]) == 8
     assert len(nav["Evidence & reports"]) == 10
     # Overlap honesty: Resource Strategy Explorer still normative, Research Registry additive
     from traffictwin.ui.navigation_v07 import V07_PAGE_SPECS
@@ -658,7 +658,7 @@ def test_validator_provenance_is_bound_to_verdict_and_navigation_not_swallowed(
     assert receipt_pass["integration_provenance"]["provenance_standing"] == "PASS"
     # Honest provenance invariants
     assert len(receipt_pass["integration_provenance"]["expansion_routes"]) == 4
-    assert receipt_pass["integration_provenance"]["normative_inventory"] == 54
+    assert receipt_pass["integration_provenance"]["normative_inventory"] == 50
     assert receipt_pass["integration_provenance"]["navigation_groups"] == [
         "Overview",
         "Build & run",
@@ -680,4 +680,4 @@ def test_validator_provenance_is_bound_to_verdict_and_navigation_not_swallowed(
     # Navigation also restores
     nav.validate_v07_page_specs()
     pages = nav.v07_navigation_pages()
-    assert len(pages["Source evidence"]) == 11
+    assert len(pages["Source evidence"]) == 8

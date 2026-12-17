@@ -588,12 +588,12 @@ def test_explicit_unavailable_only_via_opt_in_not_generic() -> None:
     svc.ingest(demo_pkg.to_json())
     svc.include_unavailable(unavailable)
     snap = svc.snapshot()
-    assert snap.get_by_identity("MissingData", "1.0") is not None
-    assert snap.get_by_identity("MissingManifest", "1.0") is not None
-    assert (
-        snap.get_by_identity("MissingData", "1.0").evidence_standing == EvidenceStanding.UNAVAILABLE
-    )  # type: ignore[union-attr]
-    assert snap.get_by_identity("MissingManifest", "1.0").status == StudyStatus.UNAVAILABLE  # type: ignore[union-attr]
+    missing_manifest = snap.get_by_identity("MissingManifest", "1.0")
+    missing_data = snap.get_by_identity("MissingData", "1.0")
+    assert missing_data is not None
+    assert missing_manifest is not None
+    assert missing_data.evidence_standing == EvidenceStanding.UNAVAILABLE
+    assert missing_manifest.status == StudyStatus.UNAVAILABLE
     # They must be in unavailable_records, not records
     assert all(r.study not in {"MissingData", "MissingManifest"} for r in snap.records)
     assert len(snap.unavailable_records) == 2
