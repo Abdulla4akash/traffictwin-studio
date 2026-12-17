@@ -116,6 +116,8 @@ Path('raw.xml').write_text('<!--' + str(time.time()) + '-->' + {FCD!r})
         "<net><tlLogic><param key='file' value='x'/></tlLogic></net>",
         "<net><location projParameter='+init=/secret'/></net>",
         "<net><edge output='secret'/></net>",
+        "<routes><vType id='a' emissionClass='zero'/></routes>",
+        "<routes><vType id='a' lcCooperative='0.0'/></routes>",
     ],
 )
 def test_reject_before_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, xml: str) -> None:
@@ -185,6 +187,16 @@ def test_installed_sumo_square(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
 
 VTYPES = '<additional><vType id="bus" accel="1" length="12"/><vType id="car"/></additional>'
+# Synthetic shape of a routes-rooted type file: distributions of leaf vTypes and a flat vType.
+GROUPED = (
+    '<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+    'xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/routes_file.xsd">'
+    '<vTypeDistribution id="mix"><vType id="m1" probability="0.7" emissionClass="HBEFA2/P_7_7"'
+    ' lcCooperative="0.0"/><vType id="m2" probability="0.3" emissionClass="HBEFA3/PC_G_EU4"/>'
+    '</vTypeDistribution><vTypeDistribution id="mix2"><vType id="n1" lcCooperative="-1"/>'
+    '<vType id="n2" emissionClass="zero"/></vTypeDistribution>'
+    '<vType id="flat" accel="2" emissionClass="Energy/unknown" lcCooperative=".5"/></routes>'
+)
 
 
 def test_vehicle_types_staged_and_hashed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -217,15 +229,100 @@ Path('raw.xml').write_text({FCD!r})
     assert "vehicle_types_sha256" not in (tmp_path / "plain" / "provenance.json").read_text()
 
 
+def test_vehicle_types_routes_root_normalised(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    types = tmp_path / "acosta-like.xml"
+    types.write_text(GROUPED)
+    _fake(
+        tmp_path,
+        monkeypatch,
+        f"""
+assert sys.argv[5:7] == ['--additional-files','vtypes.xml']
+staged = Path('vtypes.xml').read_text()
+assert staged.startswith('<additional>') and staged.rstrip().endswith('</additional>')
+assert '<routes' not in staged and 'xsd' not in staged and 'xmlns' not in staged
+assert staged.count('<vTypeDistribution id="mix') == 2 and staged.count('<vType ') == 5
+assert 'emissionClass="HBEFA2/P_7_7" lcCooperative="0.0"' in staged
+Path('raw.xml').write_text({FCD!r})
+""",
+    )
+    inputs.prepare_sumo(
+        NET, ROUTES, tmp_path / "out", source="s", terms="t", duration=2, vehicle_types=types
+    )
+    record = json.loads((tmp_path / "out" / "provenance.json").read_text())
+    assert record["vehicle_types_sha256"] == hashlib.sha256(GROUPED.encode()).hexdigest()
+    assert record["routes_sha256"] == hashlib.sha256(ROUTES.read_bytes()).hexdigest()
+
+
+def test_installed_sumo_vehicle_type_distribution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if shutil.which("sumo") is None:
+        pytest.skip("SUMO is not on PATH")
+    types = tmp_path / "types.xml"
+    types.write_text(GROUPED)
+    demand = ROUTES.read_text().replace('type="synthetic_car"', 'type="mix"')
+    routes = tmp_path / "routes.xml"
+    routes.write_text(demand.replace('<vType id="synthetic_car"', '<vType id="unused"'))
+    for name in ("first", "second"):
+        inputs.prepare_sumo(
+            NET, routes, tmp_path / name, source="s", terms="t", duration=2, vehicle_types=types
+        )
+        trace = load_fcd(tmp_path / name / "trace.xml")
+        assert trace.times_us["synthetic_vehicle_0"] == (0, 1000000)
+    for artifact in ("trace.xml", "provenance.json"):
+        assert (tmp_path / "first" / artifact).read_bytes() == (
+            tmp_path / "second" / artifact
+        ).read_bytes()
+
+
 @pytest.mark.parametrize(
     "xml",
     [
-        "<routes><vType id='a'/></routes>",
+        "<configuration><vType id='a'/></configuration>",
+        "<vType id='a'/>",
         "<additional><vType id='a'/><vType id='a'/></additional>",
         "<additional><vType/></additional>",
         "<additional><vType id='a'><vType id='b'/></vType></additional>",
         "<additional><vType id='a'><param key='k' value='v'/></vType></additional>",
         "<additional><vTypeDistribution id='d'/></additional>",
+        "<routes><vTypeDistribution id='d'></vTypeDistribution></routes>",
+        "<routes><vTypeDistribution id='d' vTypes='a b'/></routes>",
+        "<routes><vTypeDistribution id='d' vTypes='a'><vType id='a'/></vTypeDistribution></routes>",
+        "<routes><vTypeDistribution><vType id='a'/></vTypeDistribution></routes>",
+        "<routes><vTypeDistribution id='a'><vType id='a'/></vTypeDistribution></routes>",
+        "<routes><vTypeDistribution id='d'><vType id='a'><param key='k' value='v'/></vType>"
+        "</vTypeDistribution></routes>",
+        "<routes><vTypeDistribution id='d'><vTypeDistribution id='e'><vType id='a'/>"
+        "</vTypeDistribution></vTypeDistribution></routes>",
+        "<routes><vType id='a'><vTypeDistribution id='d'><vType id='b'/></vTypeDistribution>"
+        "</vType></routes>",
+        "<routes><vTypeDistribution id='d'><vehicle id='v'/></vTypeDistribution></routes>",
+        "<routes><vTypeDistribution id='d' emissionClass='zero'><vType id='a'/>"
+        "</vTypeDistribution></routes>",
+        "<routes><vTypeDistribution id='synthetic_car'><vType id='a'/>"
+        "</vTypeDistribution></routes>",
+        "<routes><vType id='a'/><vehicle id='v' type='a' route='square_loop' depart='0'/></routes>",
+        "<routes><vType id='a'/><route id='r' edges='E0'/></routes>",
+        "<routes><vType id='a'/><flow id='f' type='a'/></routes>",
+        "<routes><include href='x'/></routes>",
+        "<routes><vType id='a'>text</vType></routes>",
+        "<routes><vType id='a' emissionClass='PHEMlight/PC_G_EU4'/></routes>",
+        "<routes><vType id='a' emissionClass='HBEFA3/../../secret'/></routes>",
+        "<routes><vType id='a' emissionClass='HBEFA3/x/y'/></routes>",
+        "<routes><vType id='a' emissionClass='/etc/passwd'/></routes>",
+        "<routes><vType id='a' emissionClass='file:///secret'/></routes>",
+        "<routes><vType id='a' emissionClass='HBEFA3/&#36;{HOME}'/></routes>",
+        "<routes><vType id='a' emissionClass=''/></routes>",
+        "<routes><vType id='a' lcCooperative='x'/></routes>",
+        "<routes><vType id='a' lcCooperative='1e400'/></routes>",
+        "<routes><vType id='a' lcCooperative='&#36;{X}'/></routes>",
+        "<routes><vType id='a' lcCooperative=''/></routes>",
+        "<routes><vType id='a' lcStrategic='1'/></routes>",
+        "<routes><vType id='a' emissionClass='zero' file='x'/></routes>",
+        "<!DOCTYPE routes SYSTEM 'file:///secret'><routes/>",
+        "<routes><vType id='a'/>",
         "<additional><route id='r' edges='e'/></additional>",
         "<additional><busStop id='b' lane='l'/></additional>",
         "<additional><include href='x'/></additional>",

@@ -39,6 +39,13 @@ route routes vTypes probabilities depart departLane departSpeed departPos arriva
 arrivalSpeed arrivalPos begin end number vehsPerHour period repeat cycleTime line
 """.split()  # noqa: SIM905
 )
+# Inert vType-only attributes accepted in the separate vehicle type file. Emission
+# classes are limited to built-in table names (no PHEMlight, dots or extra slashes),
+# so the value cannot name or traverse to a data file.
+_TYPE_VALUES = {
+    "emissionClass": re.compile(r"(?:zero|(?:HBEFA[234]?|Zero|Energy)/[A-Za-z0-9_-]{1,64})"),
+    "lcCooperative": re.compile(r"[-+]?(?:[0-9]{1,6}(?:\.[0-9]{0,9})?|\.[0-9]{1,9})"),
+}
 _SCHEMA = "{http://www.w3.org/2001/XMLSchema-instance}noNamespaceSchemaLocation"
 _MAX_XML = 128 * 1024**2
 _MAX_FCD = 512 * 1024**2
@@ -53,27 +60,59 @@ class _LocalXML:
         self.output = output
         self.depth = 0
         self.types: set[str] = set()
+        # Vehicle type files only: open element tags (at most three) and the
+        # number of vType children seen in the open vTypeDistribution.
+        self.open: list[str] = []
+        self.members = 0
+
+    def _type_file(self, tag: str, attrs: dict[str, str]) -> str:
+        """Check one vehicle type file element; return the tag to write."""
+        if self.depth == 0:
+            if tag not in ("additional", "routes"):
+                raise ValueError("vehicle type files need an <additional> or <routes> root")
+            attrs.pop(_SCHEMA, None)
+            return "additional"  # SUMO loads it with --additional-files
+        parent = self.open[-1]
+        if tag == "vTypeDistribution" and self.depth == 1:
+            if set(attrs) != {"id"}:
+                raise ValueError("vehicle type distributions accept only an id")
+            self.members = 0
+        elif tag == "vType" and (self.depth == 1 or parent == "vTypeDistribution"):
+            self.members += 1
+        else:
+            raise ValueError(
+                "vehicle type files accept only leaf <vType> entries, at top level or "
+                f"inside a top-level <vTypeDistribution>, not {tag!r} in {parent!r}"
+            )
+        identity = attrs.get("id", "")
+        if not identity.strip() or identity in self.types:
+            raise ValueError(f"missing or duplicate vehicle type id {identity!r}")
+        self.types.add(identity)
+        return tag
 
     def start(self, tag: str, attrs: dict[str, str]) -> None:
         allowed = _NET if self.root == "net" else _ROUTES
-        if self.depth == 0:
+        written = tag
+        if self.root == "types":
+            written = self._type_file(tag, attrs)
+            self.open.append(written)
+        elif self.depth == 0:
             if tag != self.root:
                 raise ValueError(f"expected <{self.root}> XML")
             attrs.pop(_SCHEMA, None)
-        elif self.root == "additional" and (tag != "vType" or self.depth != 1):
-            raise ValueError(f"vehicle type files accept only top-level <vType>, not {tag!r}")
         elif tag not in allowed or self.depth >= 8:
             raise ValueError(f"unsupported SUMO element {tag!r}")
-        if self.root != "net" and tag in ("vType", "vTypeDistribution"):
-            identity = attrs.get("id", "")
-            if self.root == "additional" and (not identity.strip() or identity in self.types):
-                raise ValueError(f"missing or duplicate vehicle type id {identity!r}")
-            self.types.add(identity)
+        if self.root == "routes" and tag in ("vType", "vTypeDistribution"):
+            self.types.add(attrs.get("id", ""))
         self.depth += 1
-        self.output.write(f"<{tag}")
+        self.output.write(f"<{written}")
         for key, value in attrs.items():
             lane_count = self.root == "net" and tag == "type" and key == "numLanes"
-            if (key not in _ATTRIBUTES and not lane_count) or "$" in value:
+            inert = _TYPE_VALUES.get(key) if self.root == "types" and tag == "vType" else None
+            if inert is not None and "$" not in value:
+                if not inert.fullmatch(value):
+                    raise ValueError(f"unsupported vehicle type {key} value")
+            elif (key not in _ATTRIBUTES and not lane_count) or "$" in value:
                 raise ValueError(f"unsupported SUMO attribute or expansion in {key!r}")
             if key == "projParameter" and not re.fullmatch(
                 r"!|-|\.|\+proj=utm \+zone=[0-9]{1,2}(?: \+south)?"
@@ -86,6 +125,10 @@ class _LocalXML:
 
     def end(self, tag: str) -> None:
         self.depth -= 1
+        if self.root == "types":
+            tag = self.open.pop()
+            if tag == "vTypeDistribution" and not self.members:
+                raise ValueError("vehicle type distributions need at least one <vType>")
         self.output.write(f"</{tag}>\n")
 
     def data(self, text: str) -> None:
@@ -231,8 +274,9 @@ def prepare_sumo(
 ) -> tuple[Rsu, ...]:
     """Write trace.xml and provenance.json together in a fresh directory.
 
-    vehicle_types optionally names a local standalone <additional> holding only vType
-    definitions. It is validated, staged before demand and hashed into provenance.
+    vehicle_types optionally names a local <additional> or <routes> file holding only
+    leaf vType definitions, optionally grouped in vTypeDistribution elements. It is
+    validated, staged as <additional> before demand and hashed into provenance.
     """
     _validate_options(output, source, terms, duration, seed, auto_rsus)
     found = shutil.which("sumo")
@@ -247,7 +291,7 @@ def prepare_sumo(
         defined: set[str] = set()
         if vehicle_types is not None:
             extra["vehicle_types_sha256"] = _stage_xml(
-                vehicle_types, work / "vtypes.xml", "additional", defined
+                vehicle_types, work / "vtypes.xml", "types", defined
             )
         demand: set[str] = set()
         routes_sha = _stage_xml(routes, work / "routes.xml", "routes", demand)
@@ -312,7 +356,7 @@ def configure_cli(app: typer.Typer) -> None:
         seed: int = 1,
         auto_rsus: int = 4,
         vehicle_types: Annotated[
-            Path | None, typer.Option(help="Local <additional> file with only <vType> entries.")
+            Path | None, typer.Option(help="Local file of vType/vTypeDistribution entries only.")
         ] = None,
     ) -> None:
         """Run local SUMO and print suggested bench run arguments."""
