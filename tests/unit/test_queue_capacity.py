@@ -96,6 +96,9 @@ def test_rejections_counted_in_the_denominator_and_csv_is_exact() -> None:
         assert row["case_meets_target"] == ("yes" if on * 100 >= 75 * 4 else "no")
     assert sweep.to_csv(75) == sweep.to_csv(75)
     assert '"pace"' not in rows[0]["schedule_settings"]
+    unsafe = replace(sweep, run_id="=run", start_task=" +task")
+    first = next(csv.DictReader(io.StringIO(unsafe.to_csv(75))))
+    assert first["source_run"] == "'=run" and first["score_from_task"] == "' +task"
 
 
 def test_identity_ignores_pace_target_and_costs_but_not_schedules() -> None:

@@ -38,7 +38,7 @@ def test_pace_sweep_runs_on_demand_and_applies_a_tested_pace(
     sweep = app.session_state["ql_cap_result"]
     assert isinstance(sweep, CapacitySweep) and sweep.which == 2
     assert any("fastest tested pace meeting 90%" in s.value for s in app.success)
-    assert any("Reference:" in t.value and "first failed pace 1×" in t.value for t in app.text)
+    assert any("Reference ·" in t.value and "first failed pace 1×" in t.value for t in app.text)
 
     # Apply the fastest passing pace; the cached sweep stays valid and is not recomputed.
     assert app.selectbox(key="ql_cap_pick").value == 200

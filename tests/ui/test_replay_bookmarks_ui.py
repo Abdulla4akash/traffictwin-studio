@@ -44,7 +44,7 @@ def test_bookmark_restores_exact_time_and_both_vehicle_choices() -> None:
     app.button(key="pr_bm_add").click().run()
     assert not app.exception and not app.error
     assert app.text_input(key="pr_bm_label").value == ""
-    assert any(text.startswith(LABEL + " — baseline: veh-a") for text in _texts(app))
+    assert any(text.startswith(LABEL + " · Baseline veh-a") for text in _texts(app))
     assert "Check the RSU" in _texts(app)  # plain text elements, never markdown
     assert all(LABEL not in m.value for m in app.markdown)
 

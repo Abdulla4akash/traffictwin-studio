@@ -228,7 +228,6 @@ def _player(recording: Recording, *, scheduled: bool) -> None:
             selection_mode="points",
             config={"displayModeBar": False, "scrollZoom": False},
         )
-    render_hotspots(recording, _jump_to)
     if playing:
         st.caption("Pause on a vehicle to compare hypothetical computing requests.")
     else:
@@ -249,6 +248,8 @@ def render_recording(recording: Recording) -> None:
             "The viewer checks lane names and compares positions with lane geometry. "
             "These checks cannot establish that the files came from the same simulation."
         )
+    # The ranking and CSV depend on the selected window, not the playback tick.
+    render_hotspots(recording, _jump_to)
     scheduled = bool(st.session_state.get(_PLAYING, False))
     st.fragment(_player, run_every=0.6 if scheduled else None)(recording, scheduled=scheduled)
 

@@ -14,13 +14,13 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from fractions import Fraction
 
+from traffictwin.data_contract.fingerprint import sanitise_for_csv
 from traffictwin.integration.sumo_recording import MAX_OBSERVATIONS, Recording
 
 EVIDENCE_LABEL = "OBSERVED_FCD_SPEED_SAMPLES"
 LIMITATIONS = (
-    "Each vehicle at each recorded timestep counts as one sample. Shares describe "
-    "samples, not time spent, queues, delay or causes. Timesteps are never "
-    "interpolated or reweighted, so uneven sampling changes the counts."
+    "Each vehicle in each recorded frame counts once. Uneven frame spacing can affect "
+    "the shares. These observations cannot establish duration, queue length, delay or cause."
 )
 MAX_THRESHOLD_MPS = 100.0
 MAX_EVIDENCE = 20
@@ -200,12 +200,6 @@ def find_hotspots(recording: Recording, settings: HotspotSettings) -> HotspotRep
     )
 
 
-def _cell(value: str) -> str:
-    """Stop spreadsheet formula evaluation for identifiers such as ``=lane``."""
-
-    return "'" + value if value[:1] in ("=", "+", "-", "@") else value
-
-
 def findings_csv(report: HotspotReport) -> bytes:
     """All ranked lanes with the window, threshold, support rule and source hashes."""
 
@@ -236,18 +230,18 @@ def findings_csv(report: HotspotReport) -> bytes:
         writer.writerow(
             [
                 rank,
-                _cell(f.lane),
+                sanitise_for_csv(f.lane),
                 f.samples,
                 f.slow_samples,
                 f"{f.slow_share:.6f}",
                 f"{f.mean_speed_mps:.3f}",
                 f.slow_frames,
-                f"{f.first_slow_s:g}",
-                f"{f.last_slow_s:g}",
-                f"{s.threshold_mps:g}",
+                f.first_slow_s,
+                f.last_slow_s,
+                s.threshold_mps,
                 s.min_samples,
-                f"{s.start_s:g}",
-                f"{s.end_s:g}",
+                s.start_s,
+                s.end_s,
                 EVIDENCE_LABEL,
                 report.network_sha256,
                 report.positions_sha256,

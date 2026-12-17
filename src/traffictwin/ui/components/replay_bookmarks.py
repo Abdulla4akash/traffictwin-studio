@@ -110,8 +110,8 @@ def _render_row(
             help="Pause both runs at this exact time and restore both vehicle choices.",
         )
         st.text(
-            f"{bookmark.label or 'Untitled'} — baseline: "
-            f"{bookmark.baseline_vehicle or all_vehicles.lower()} · variation: "
+            f"{bookmark.label or 'Untitled'} · Baseline "
+            f"{bookmark.baseline_vehicle or all_vehicles.lower()} · Variation "
             f"{bookmark.variation_vehicle or all_vehicles.lower()}",
             width="content",
         )

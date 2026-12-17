@@ -48,12 +48,14 @@ def _remember(key: str) -> None:
 
 def _verdict(name: str, role: RoleSummary, target: int) -> str:
     if role.fastest_meeting is None:
-        text = f"{name}: no tested pace meets {target}% in all five cases"
+        text = f"{name} · No tested pace meets {target}% in all five cases"
     else:
         text = (
-            f"{name}: fastest tested pace meeting {target}% in all five cases "
-            f"{role.fastest_meeting}×"
+            f"{name} · {role.fastest_meeting}× is the fastest tested pace meeting "
+            f"{target}% in all five cases"
         )
+    if role.first_failed is None:
+        return f"{text} · All tested paces passed"
     return f"{text} · first failed pace {_pace(role.first_failed)}"
 
 
@@ -83,7 +85,7 @@ def render_capacity(report: Comparison, *, which: int, open_key: str = "ql_cap_o
             return
         title = report.plans[which].plan.title
         target = report.settings.target_percent
-        st.text(f"Selected · {title}  vs  Reference · unchanged")
+        st.text(f"{title} · Compared with the unchanged reference")
         stored = st.session_state.get(_RESULT)
         if isinstance(stored, CapacitySweep) and stored.sweep_id != current:
             st.session_state.pop(_RESULT, None)
@@ -125,10 +127,7 @@ def _results(sweep: CapacitySweep, pace: int, target: int) -> None:
             for name, role in (("Selected", chosen), ("Reference", base))
             if role.recovered
         ]
-        st.warning(
-            "Results are not monotone across tested paces. " + "; ".join(parts) + ". "
-            "Check each pace rather than assuming a threshold."
-        )
+        st.warning(". ".join(parts) + ". Check each tested pace individually.")
     rows = []
     for point in sweep.points:
         ref, sel = point.reference_on_time, point.selected_on_time
@@ -147,7 +146,7 @@ def _results(sweep: CapacitySweep, pace: int, target: int) -> None:
     st.caption(
         f"Counts are on-time tasks out of {n} scored offers from {sweep.start_task}, rejections "
         f"included. Worst is the lowest of five cases. Target {target}% applies to every case. "
-        "Rows are the only paces run; gaps between them are untested."
+        "Paces between the listed values remain untested."
     )
     if st.session_state.get("ql_cap_pick") not in sweep.paces:
         default = chosen.fastest_meeting

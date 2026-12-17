@@ -17,16 +17,16 @@ import json
 from dataclasses import asdict, dataclass
 from typing import Literal
 
+from traffictwin.data_contract.fingerprint import sanitise_for_csv
 from traffictwin.synthetic.queue_lab import CASES, Comparison, Plan, QueueSettings, _run
 
 SWEEP_MODEL = "traffictwin.synthetic.queue_capacity.v1"
 PACES: tuple[int, ...] = (1, 10, 50, 100, 200, 500, 1000)
 MAX_OFFERS = 2000
 SCOPE = (
-    "Synthetic sensitivity check on the recorded requests. Arrival gaps are divided by "
-    "each tested pace while deadlines, work and upload sizes stay fixed. Only the listed "
-    "paces were run; nothing between them is estimated. This is not a measured road, "
-    "network or RSU capacity."
+    "The model divides arrival gaps by each tested pace. Deadlines, work and upload "
+    "sizes stay fixed. The results describe a synthetic workload. They cannot predict "
+    "the capacity of a real road, network or roadside unit."
 )
 # Settings that change schedules. Costs, budget and the target only change the verdict.
 _SCHEDULE_FIELDS = (
@@ -188,8 +188,8 @@ class CapacitySweep:
                             SWEEP_MODEL,
                             self.sweep_id,
                             self.fingerprint,
-                            self.run_id,
-                            self.start_task,
+                            sanitise_for_csv(self.run_id),
+                            sanitise_for_csv(self.start_task),
                             schedule,
                             point.pace,
                             role,

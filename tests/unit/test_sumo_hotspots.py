@@ -98,6 +98,11 @@ def test_csv_contains_all_ranked_lanes_and_neutralises_formulas(recording: Recor
     assert [r["lane"] for r in rows] == ["L0", "'=cmd"]
     assert rows[0]["slow_share"] == "0.500000" and rows[0]["evidence_label"] == EVIDENCE_LABEL
     assert rows[0]["positions_sha256"] == recording.positions_sha256
+    exact = HotspotSettings(0, 5.123456789, 12.123456789, 1)
+    precise = find_hotspots(recording, exact)
+    first = next(csv.DictReader(io.StringIO(findings_csv(precise).decode())))
+    assert float(first["window_end_s"]) == exact.end_s
+    assert float(first["slow_below_mps"]) == exact.threshold_mps
 
 
 def test_evidence_matches_only_the_same_recording_lane_and_slow_sample(
