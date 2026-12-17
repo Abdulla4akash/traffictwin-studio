@@ -4,46 +4,52 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Explore five synthetic changes to a traffic and edge-computing scenario. Compare measurements, inspect inputs and open the reports offline.">
-  <title>TrafficTwin · Scenario explorer</title>
+  <meta name="color-scheme" content="light dark">
+  <title>TrafficTwin Studio · Scenario explorer</title>
   <style>__TRAFFICTWIN_STYLES__</style>
 </head>
 <body>
 <a href="#workspace" class="skip">Skip to comparison</a>
-<header>
+<header class="masthead">
   <div class="wrap bar">
-    <div class="wordmark">
-      <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
-        <rect width="36" height="36" rx="9" fill="#12685f"/>
-        <path d="M5 10H17Q23 10 23 16V30M31 10H28Q14 10 14 23V30" fill="none" stroke="#aaf4df" stroke-width="3.5"/>
-        <circle cx="23" cy="10" r="4" fill="#ffcd74" stroke="#12685f" stroke-width="2"/>
+    <a class="wordmark" href="#workspace" aria-label="TrafficTwin Studio, go to the comparison">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+        <rect x=".5" y=".5" width="27" height="27" rx="3" fill="none" stroke="currentColor"/>
+        <path class="mark-base" d="M5 19H10L14 12H23"/>
+        <path class="mark-var" d="M5 16H9L13 8H23"/>
       </svg>
-      TrafficTwin
-    </div>
+      <span>TrafficTwin Studio</span>
+    </a>
     <span class="scope">Synthetic-only demonstration</span>
     <nav aria-label="On this page">
-      <a href="#replay">Replay</a><a href="#task">Tasks</a><a href="#plan">Plans</a><a href="#evidence">Data</a><a href="#reports">Reports</a>
-      <a href="#local">Run locally</a>
+      <a href="#workspace">Comparison</a><a href="#replay">Replay</a><a href="#task">Tasks</a><a href="#plan">Plans</a><a href="#evidence">Data</a><a href="#reports">Reports</a><a href="#local">Run locally</a>
     </nav>
   </div>
 </header>
 <main id="workspace" class="wrap">
-  <div class="hero">
+  <div class="title-row">
     <div>
       <h1>Compare scenarios</h1>
       <p>Explore how traffic and computing tasks differ from the baseline.</p>
     </div>
     <label class="select">Variation<select id="scenario"></select></label>
   </div>
-  <noscript><p>Enable JavaScript to select scenarios, or <a href="comparison.html">open the comparison report</a>.</p></noscript>
-  <p id="view-error" role="status" hidden>This link doesn’t match a recorded example. Choose a variation to continue.</p>
-  <div id="metrics" aria-live="polite" aria-atomic="true"></div>
-  <p id="warning" hidden></p>
-  <div class="panels">
-    <section class="panel trace" id="compare" aria-labelledby="trace-title" tabindex="-1">
+  <dl class="strip" aria-label="Evidence standing">
+    <div><dt>Evidence</dt><dd>Synthetic, precomputed</dd></div>
+    <div><dt>Runs</dt><dd>Baseline and five variations</dd></div>
+    <div><dt>Sources</dt><dd>Local files · no live feeds</dd></div>
+    <div><dt>Reading</dt><dd>Descriptive differences, not causes</dd></div>
+    <div><dt>Integrity</dt><dd><a href="site-manifest.json">File checksums</a></dd></div>
+  </dl>
+  <noscript><p class="notice">Enable JavaScript to select scenarios, or <a href="comparison.html">open the comparison report</a>.</p></noscript>
+  <p id="view-error" class="notice" role="status" hidden>This link doesn’t match a recorded example. Choose a variation to continue.</p>
+  <p id="warning" class="notice" hidden></p>
+  <div class="sheet comparison">
+    <section class="pane trace" id="compare" aria-labelledby="trace-title" tabindex="-1">
       <div class="trace-head">
         <h2 id="trace-title">Run traces</h2>
-        <button type="button" id="share-view" aria-haspopup="dialog" hidden>Share view</button>
         <fieldset id="signals"><legend class="sr">Choose a measurement</legend></fieldset>
+        <button type="button" id="share-view" aria-haspopup="dialog" hidden>Share view</button>
       </div>
       <div class="legend"><span>Baseline</span><span id="series-name"></span></div>
       <div id="trace-body">
@@ -55,176 +61,207 @@
         </label>
         <output id="reading" for="sample"></output>
       </div>
-      <p id="missing" hidden></p>
+      <p id="missing" class="notice" hidden></p>
     </section>
-    <section class="panel about">
-      <h2>What changed</h2>
+    <section class="pane measures" aria-labelledby="measures-title">
+      <div class="pane-head">
+        <h2 id="measures-title">Measurements</h2>
+        <p class="caption">Variation value, then its change from the baseline. Baseline values are listed last.</p>
+      </div>
+      <div id="metrics" aria-live="polite" aria-atomic="true"></div>
+    </section>
+    <section class="pane about" aria-labelledby="about-title">
+      <h2 id="about-title">What changed</h2>
       <p id="intro"></p>
       <dl id="inputs"></dl>
       <p class="caption">Several inputs can change at once. Differences between runs do not establish cause.</p>
-      <a href="#evidence" id="see-all">Inspect all changes ↓</a>
+      <a href="#all-inputs" id="see-all">Inspect all changes ↓</a>
     </section>
   </div>
   <p class="explain">Each roadside unit (RSU) handles computing tasks. P95 is the 95th percentile. Changes are variation minus baseline. “pp” means percentage points.</p>
-  <section class="panel" id="replay" aria-labelledby="replay-title" tabindex="-1" hidden>
-    <div class="transport">
-      <h2 id="replay-title">Vehicle replay</h2>
-      <span id="run-name"></span>
-      <button type="button" id="share-replay" aria-haspopup="dialog">Share replay</button>
-      <a href="#workspace">Change variation ↑</a>
-    </div>
-    <p id="missing-replay" hidden>This variation has no recorded vehicle positions. Choose a different variation to use replay.</p>
-    <div id="player">
-      <div class="transport controls">
-        <button id="play" type="button">Play</button>
-        <button id="previous" type="button" aria-label="Previous sample">Previous</button>
-        <button id="next" type="button" aria-label="Next sample">Next</button>
-        <button id="incident" type="button">Jump to incident</button>
-        <label for="vehicle">Follow vehicle</label>
-        <select id="vehicle"></select>
-      </div>
-      <div class="transport track">
-        <label for="frame" id="at-time"></label>
-        <input type="range" id="frame" min="0" step="1" value="0" aria-label="Replay time">
-        <span id="end-time"></span>
-      </div>
-      <div class="replay-body">
-        <div class="positions">
-          <p id="incident-name"></p>
-          <div id="plane"></div>
-          <div id="vehicle-detail"></div>
-        </div>
-        <div class="window">
-          <h3 id="window-time">Task events</h3>
-          <table>
-            <thead><tr><th>Run</th><th>Arrivals</th><th>Completions</th></tr></thead>
-            <tbody id="event-counts"></tbody>
-          </table>
-          <p class="caption">Counts cover the whole fleet and include both endpoints. A completion can belong to a task that arrived earlier.</p>
+
+  <div class="group" role="group" aria-labelledby="tools-label">
+    <p class="group-label" id="tools-label">Trace the selected variation · replay, task records and queue plans</p>
+    <section class="sheet tool" id="replay" aria-labelledby="replay-title" tabindex="-1" hidden>
+      <div class="section-head">
+        <h2 id="replay-title">Vehicle replay</h2>
+        <span id="run-name"></span>
+        <div class="head-actions">
+          <button type="button" id="share-replay" aria-haspopup="dialog">Share replay</button>
+          <a href="#workspace" class="back">Back to comparison ↑</a>
         </div>
       </div>
-      <p class="caption">Select a marker or use <strong>Follow vehicle</strong> to track one vehicle. Each frame shows recorded samples only. Synthetic x and y coordinates use separate scales. The speed and lane are saved fields, independent of the plotted spacing.</p>
-    </div>
-  </section>
-  <section class="panel" id="task" tabindex="-1" aria-labelledby="task-title">
-    <div class="transport">
-      <h2 id="task-title">Task timeline</h2>
-      <button type="button" id="share-task" aria-haspopup="dialog">Share task</button>
-      <a href="#replay">Back to vehicle replay ↑</a>
-    </div>
-    <p class="caption">Follow a vehicle above or choose any task to inspect its full record. The timeline includes the samples on either side of arrival.</p>
-    <div class="task-actions">
-      <label class="select">Outcome<select id="task-outcome"></select></label>
-      <label class="select">Task in this run<select id="task-choice"></select></label>
-      <button type="button" id="task-back">Previous task</button>
-      <button type="button" id="task-next">Next task</button>
-    </div>
-    <p class="caption" id="task-context"></p>
-    <div id="task-history" class="tt-history"></div>
-    <a href="#plan" id="task-plan" hidden>Compare this request in the queue model ↓</a>
-  </section>
-  <section class="panel" id="plan" tabindex="-1" aria-labelledby="plan-title">
-    <div class="transport">
-      <h2 id="plan-title">Queue planner</h2>
-      <span class="model-badge">Synthetic model</span>
-      <button type="button" id="share-plan" aria-haspopup="dialog">Share plan</button>
-      <a href="#workspace">Change variation ↑</a>
-    </div>
-    <p class="caption" id="plan-context"></p>
-    <div id="plan-body">
-      <div class="plan-goals">
-        <label>Budget <strong id="budget-label"></strong><input id="budget" type="range" min="0" step="1" value="10"></label>
-        <label>On-time target <strong id="target-label"></strong><input id="target" type="range" min="1" max="100" step="1" value="90"></label>
-        <div id="plan-best" role="status"></div>
+      <p id="missing-replay" class="notice" hidden>This variation has no recorded vehicle positions. Choose a different variation to use replay.</p>
+      <div id="player">
+        <div class="transport controls">
+          <button id="play" type="button">Play</button>
+          <button id="previous" type="button" aria-label="Previous sample">Previous</button>
+          <button id="next" type="button" aria-label="Next sample">Next</button>
+          <button id="incident" type="button">Jump to incident</button>
+          <span class="follow">
+            <label for="vehicle">Follow vehicle</label>
+            <select id="vehicle"></select>
+          </span>
+        </div>
+        <div class="transport track">
+          <label for="frame" id="at-time"></label>
+          <input type="range" id="frame" min="0" step="1" value="0" aria-label="Replay time">
+          <span id="end-time"></span>
+        </div>
+        <div class="replay-body">
+          <div class="positions">
+            <p id="incident-name"></p>
+            <div id="plane"></div>
+            <div id="vehicle-detail"></div>
+          </div>
+          <div class="window">
+            <h3 id="window-time">Task events</h3>
+            <table>
+              <thead><tr><th>Run</th><th>Arrivals</th><th>Completions</th></tr></thead>
+              <tbody id="event-counts"></tbody>
+            </table>
+            <p class="caption">Counts cover the whole fleet and include both endpoints. A completion can belong to a task that arrived earlier.</p>
+          </div>
+        </div>
+        <p class="caption">Select a marker or use <strong>Follow vehicle</strong> to track one vehicle. Each frame shows recorded samples only. Synthetic x and y coordinates use separate scales. The speed and lane are saved fields, independent of the plotted spacing.</p>
       </div>
-      <p class="caption">A plan qualifies if it fits the budget and reaches the target in all five cases. The four variations change each request’s work by up to 20% identically across plans. Rejections count against the target.</p>
-      <div class="plan-choices">
-        <label class="select">Alternative plan<select id="plan-choice"></select></label>
-        <label class="select">Workload case<select id="plan-case"></select></label>
+    </section>
+    <section class="sheet tool" id="task" tabindex="-1" aria-labelledby="task-title">
+      <div class="section-head">
+        <h2 id="task-title">Task timeline</h2>
+        <div class="head-actions">
+          <button type="button" id="share-task" aria-haspopup="dialog">Share task</button>
+          <a href="#replay" class="back">Back to vehicle replay ↑</a>
+          <a href="#workspace" class="back">Comparison ↑</a>
+        </div>
       </div>
-      <div id="plan-results" aria-live="polite"></div>
-      <p class="caption" id="plan-effect"></p>
-      <div class="plan-pick">
-        <label class="select">Inspect a matched task<select id="plan-task"></select></label>
-        <a href="#task" id="plan-record">View task record ↑</a>
+      <p class="caption">Follow a vehicle above or choose any task to inspect its full record. The timeline includes the samples on either side of arrival.</p>
+      <div class="task-actions">
+        <label class="select">Outcome<select id="task-outcome"></select></label>
+        <label class="select">Task in this run<select id="task-choice"></select></label>
+        <div class="step">
+          <button type="button" id="task-back">Previous task</button>
+          <button type="button" id="task-next">Next task</button>
+        </div>
       </div>
-      <p class="caption" id="plan-origin"></p>
-      <h3 id="plan-explanation">Modeled service times</h3>
-      <div class="stage-legend"><span>Upload</span><span>Wait</span><span>Compute</span><span>Return</span></div>
-      <div id="plan-bars"></div>
-      <p class="caption" id="plan-due"></p>
+      <p class="caption" id="task-context"></p>
+      <div id="task-history" class="tt-history"></div>
+      <a href="#plan" id="task-plan" hidden>Compare this request in the queue model ↓</a>
+    </section>
+    <section class="sheet tool" id="plan" tabindex="-1" aria-labelledby="plan-title">
+      <div class="section-head">
+        <h2 id="plan-title">Queue planner</h2>
+        <span class="model-badge">Synthetic model</span>
+        <div class="head-actions">
+          <button type="button" id="share-plan" aria-haspopup="dialog">Share plan</button>
+          <a href="#workspace" class="back">Back to comparison ↑</a>
+        </div>
+      </div>
+      <p class="caption" id="plan-context"></p>
+      <div id="plan-body">
+        <div class="plan-goals">
+          <label>Budget <strong id="budget-label"></strong><input id="budget" type="range" min="0" step="1" value="10"></label>
+          <label>On-time target <strong id="target-label"></strong><input id="target" type="range" min="1" max="100" step="1" value="90"></label>
+          <div id="plan-best" role="status"></div>
+        </div>
+        <p class="caption">A plan qualifies if it fits the budget and reaches the target in all five cases. The four variations change each request’s work by up to 20% identically across plans. Rejections count against the target.</p>
+        <div class="plan-choices">
+          <label class="select">Alternative plan<select id="plan-choice"></select></label>
+          <label class="select">Workload case<select id="plan-case"></select></label>
+        </div>
+        <div id="plan-results" aria-live="polite"></div>
+        <p class="caption" id="plan-effect"></p>
+        <div class="plan-pick">
+          <label class="select">Inspect a matched task<select id="plan-task"></select></label>
+          <a href="#task" id="plan-record">View task record ↑</a>
+        </div>
+        <p class="caption" id="plan-origin"></p>
+        <h3 id="plan-explanation">Modeled service times</h3>
+        <div class="stage-legend"><span>Upload</span><span>Wait</span><span>Compute</span><span>Return</span></div>
+        <div id="plan-bars"></div>
+        <p class="caption" id="plan-due"></p>
+        <details>
+          <summary>Stage times in milliseconds</summary>
+          <div class="scroll" tabindex="0" role="region" aria-label="Stage times in milliseconds">
+            <table><thead><tr><th>Schedule</th><th>Upload</th><th>Wait</th><th>Compute</th><th>Return</th><th>Total</th></tr></thead><tbody id="plan-times"></tbody></table>
+          </div>
+        </details>
+        <details>
+          <summary>All plans and costs</summary>
+          <div class="scroll" tabindex="0" role="region" aria-label="Tested plans and costs">
+            <table><thead><tr><th>Plan</th><th>Credits</th><th>Nominal</th><th>Lowest</th><th>In budget</th><th>Meets target</th></tr></thead><tbody id="plan-costs"></tbody></table>
+          </div>
+          <p class="caption">Nominal uses the supplied work cycles. Lowest is the smallest on-time count across the five cases.</p>
+        </details>
+        <details>
+          <summary>Model assumptions</summary>
+          <p id="plan-scope"></p>
+          <p id="plan-settings"></p>
+          <p>These are precomputed schedules. To try other rates or start a change partway through a run, <a href="#local">run TrafficTwin locally</a> and choose <strong>Compare queue plans</strong> in Replay.</p>
+        </details>
+      </div>
+    </section>
+  </div>
+
+  <div class="group" role="group" aria-labelledby="records-label">
+    <p class="group-label" id="records-label">Evidence and reports</p>
+    <section class="sheet record" id="evidence" aria-labelledby="evidence-title">
+      <div class="section-head">
+        <h2 id="evidence-title">Data and provenance</h2>
+        <div class="head-actions"><a href="#workspace" class="back">Back to comparison ↑</a></div>
+      </div>
       <details>
-        <summary>Stage times in milliseconds</summary>
-        <div class="scroll" tabindex="0" role="region" aria-label="Stage times in milliseconds">
-          <table><thead><tr><th>Schedule</th><th>Upload</th><th>Wait</th><th>Compute</th><th>Return</th><th>Total</th></tr></thead><tbody id="plan-times"></tbody></table>
+        <summary>Measurements and units</summary>
+        <div class="scroll" tabindex="0" role="region" aria-label="Metric values">
+          <table><thead><tr><th>Metric</th><th>Baseline</th><th>Variation</th><th>Change</th></tr></thead><tbody id="data"></tbody></table>
+        </div>
+      </details>
+      <details id="all-inputs">
+        <summary>Changed inputs</summary>
+        <div class="scroll" tabindex="0" role="region" aria-label="Scenario inputs">
+          <table><thead><tr><th>Input</th><th>Baseline</th><th>Variation</th></tr></thead><tbody id="all-changes"></tbody></table>
         </div>
       </details>
       <details>
-        <summary>All plans and costs</summary>
-        <div class="scroll" tabindex="0" role="region" aria-label="Tested plans and costs">
-          <table><thead><tr><th>Plan</th><th>Credits</th><th>Nominal</th><th>Lowest</th><th>In budget</th><th>Meets target</th></tr></thead><tbody id="plan-costs"></tbody></table>
+        <summary>Run identities and diagnostic rules</summary>
+        <p>Rules flag patterns for investigation. Insufficient evidence is distinct from a rule that did not trigger.</p>
+        <div class="scroll" tabindex="0" role="region" aria-label="Run metadata">
+          <table><thead><tr><th>Field</th><th>Baseline</th><th>Variation</th></tr></thead><tbody id="sources"></tbody></table>
         </div>
-        <p class="caption">Nominal uses the supplied work cycles. Lowest is the smallest on-time count across the five cases.</p>
       </details>
-      <details>
-        <summary>Model assumptions</summary>
-        <p id="plan-scope"></p>
-        <p id="plan-settings"></p>
-        <p>These are precomputed schedules. To try other rates or start a change partway through a run, <a href="#local">run TrafficTwin locally</a> and choose <strong>Compare queue plans</strong> in Replay.</p>
-      </details>
+    </section>
+    <div class="records">
+      <section class="sheet record" id="reports" aria-labelledby="reports-title">
+        <h2 id="reports-title">Report library</h2>
+        <p>These five reports cover the runs named below. The scenario selector only changes the comparison above.</p>
+        <ul class="links">
+          <li><a href="comparison.html">Baseline vs. stressed demand</a></li>
+          <li><a href="baseline-report.html">Baseline run</a></li>
+          <li><a href="stressed-report.html">Stressed demand</a></li>
+          <li><a href="under-offloading-diagnostics.html">Under-offloading diagnostics</a></li>
+          <li><a href="infrastructure-bottleneck-diagnostics.html">Bottleneck diagnostics</a></li>
+        </ul>
+      </section>
+      <section class="sheet record" id="local" aria-labelledby="local-title">
+        <h2 id="local-title">Run TrafficTwin locally</h2>
+        <p>Build a scenario, compare changes or inspect your own SUMO results. With Git and uv installed, run this command in the folder where you want to keep your work.</p>
+        <div class="launch">
+          <code id="launch-command" tabindex="0">uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start</code>
+          <button id="copy-command" type="button" hidden>Copy command</button>
+        </div>
+        <p id="command-status" role="status"></p>
+        <p>The first launch downloads dependencies and prepares eight synthetic runs. See <a href="https://github.com/Abdulla4akash/traffictwin-studio" rel="noreferrer">TrafficTwin Studio on GitHub</a> for installation options and examples.</p>
+        <details id="rerun">
+          <summary>Rerun these reports locally</summary>
+          <ol>
+            <li>For command-line use, install TrafficTwin in a Python environment and activate it.</li>
+            <li>In a fresh folder, run <code>traffictwin start --prepare-only</code> to create the example runs.</li>
+            <li>Run <code>cd .traffictwin-demo/bundles</code>. Open a report above and try its <strong>Reproduction Commands</strong> from this folder.</li>
+          </ol>
+        </details>
+      </section>
     </div>
-  </section>
-  <section class="panel" id="evidence">
-    <h2>Data and provenance</h2>
-    <details>
-      <summary>Measurements and units</summary>
-      <div class="scroll" tabindex="0" role="region" aria-label="Metric values">
-        <table><thead><tr><th>Metric</th><th>Baseline</th><th>Variation</th><th>Change</th></tr></thead><tbody id="data"></tbody></table>
-      </div>
-    </details>
-    <details id="all-inputs">
-      <summary>Changed inputs</summary>
-      <div class="scroll" tabindex="0" role="region" aria-label="Scenario inputs">
-        <table><thead><tr><th>Input</th><th>Baseline</th><th>Variation</th></tr></thead><tbody id="all-changes"></tbody></table>
-      </div>
-    </details>
-    <details>
-      <summary>Run identities and diagnostic rules</summary>
-      <p>Rules flag patterns for investigation. Insufficient evidence is distinct from a rule that did not trigger.</p>
-      <div class="scroll" tabindex="0" role="region" aria-label="Run metadata">
-        <table><thead><tr><th>Field</th><th>Baseline</th><th>Variation</th></tr></thead><tbody id="sources"></tbody></table>
-      </div>
-    </details>
-  </section>
-  <section class="panel" id="reports">
-    <h2>Report library</h2>
-    <p>These five reports cover the runs named below. The scenario selector only changes the comparison above.</p>
-    <div class="links">
-      <a href="comparison.html">Baseline vs. stressed demand</a>
-      <a href="baseline-report.html">Baseline run</a>
-      <a href="stressed-report.html">Stressed demand</a>
-      <a href="under-offloading-diagnostics.html">Under-offloading diagnostics</a>
-      <a href="infrastructure-bottleneck-diagnostics.html">Bottleneck diagnostics</a>
-    </div>
-  </section>
-  <section class="panel" id="local">
-    <h2>Run TrafficTwin locally</h2>
-    <p>Build a scenario, compare changes or inspect your own SUMO results. With Git and uv installed, run this command in the folder where you want to keep your work.</p>
-    <div class="launch">
-      <code id="launch-command" tabindex="0">uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start</code>
-      <button id="copy-command" type="button" hidden>Copy command</button>
-    </div>
-    <p id="command-status" role="status"></p>
-    <p>The first launch downloads dependencies and prepares eight synthetic runs. See <a href="https://github.com/Abdulla4akash/traffictwin-studio" rel="noreferrer">TrafficTwin Studio on GitHub</a> for installation options and examples.</p>
-    <details id="rerun">
-      <summary>Rerun these reports locally</summary>
-      <ol>
-        <li>For command-line use, install TrafficTwin in a Python environment and activate it.</li>
-        <li>In a fresh folder, run <code>traffictwin start --prepare-only</code> to create the example runs.</li>
-        <li>Run <code>cd .traffictwin-demo/bundles</code>. Open a report above and try its <strong>Reproduction Commands</strong> from this folder.</li>
-      </ol>
-    </details>
-  </section>
+  </div>
 </main>
 <dialog id="share" aria-labelledby="share-title" aria-describedby="share-description">
   <h2 id="share-title">Share this example</h2>
@@ -232,15 +269,15 @@
   <label for="share-url">Public demo link</label>
   <input id="share-url" type="text" readonly spellcheck="false" autocomplete="off">
   <p class="caption">This opens the synthetic example on GitHub Pages. Your files and workspace stay on your computer.</p>
-  <div class="transport">
+  <div class="dialog-actions">
     <button type="button" id="copy-link">Copy link</button>
     <button type="button" id="close-share">Close</button>
   </div>
   <p id="copy-status" role="status"></p>
 </dialog>
 <footer class="wrap">
-  <p>TrafficTwin · Precomputed synthetic data for software demonstration only. No live feeds or external simulator runs.</p>
-  <a href="site-manifest.json">File checksums</a>
+  <p>TrafficTwin Studio · Precomputed synthetic data for software demonstration only. No live feeds or external simulator runs.</p>
+  <div class="footer-links"><a href="site-manifest.json">File checksums</a><a href="#workspace">Back to comparison ↑</a></div>
 </footer>
 <script type="application/json" id="payload">__TRAFFICTWIN_DATA__</script>
 <script>__TRAFFICTWIN_SCRIPT__</script>
