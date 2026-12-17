@@ -12,6 +12,7 @@ import importlib
 import itertools
 import math
 import random
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -21,6 +22,7 @@ from traffictwin.env.policies import PLACEMENTS, SCALINGS, VEHICLE_POLICIES
 from traffictwin.env.simulator import RunResult, percentile, simulate
 
 MINIMUM_PAIRS = 3
+NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 EXACT_SIGN_FLIP_MAX_PAIRS = 16
 HIGHER_IS_BETTER = {"on_time_rate": True}
 LOWER_IS_BETTER = ("drop_rate", "mean_latency_ms", "p95_latency_ms", "unit_seconds")
@@ -40,6 +42,13 @@ class PolicySet:
     placement: str | Callable[[], Any] = "ingress"
     scaling: str | Callable[[], Any] = "fixed"
 
+    def __post_init__(self) -> None:
+        if not NAME_PATTERN.fullmatch(self.name):
+            raise ValueError(
+                f"cannot read policy set name {self.name!r}; use letters, digits, '.', '_' and "
+                "'-', starting with a letter or digit, and write name=vehicle/placement/scaling"
+            )
+
     def labels(self) -> tuple[str, str, str]:
         """Return the three policy names as they appear in reports."""
 
@@ -50,11 +59,14 @@ class PolicySet:
 
     @classmethod
     def parse(cls, text: str) -> PolicySet:
-        """Read ``name=vehicle/placement/scaling``. Missing parts keep their defaults."""
+        """Read ``name=vehicle/placement/scaling``. Missing parts keep their defaults.
+
+        A single baseline name with no ``=`` is used as both the name and the vehicle policy.
+        """
 
         name, separator, spec = text.partition("=")
         parts = [part.strip() for part in (spec if separator else name).split("/")]
-        if not name.strip() or len(parts) > 3 or not all(parts):
+        if len(parts) > 3 or not all(parts):
             raise ValueError(f"cannot read policy set {text!r}; use name=vehicle/placement/scaling")
         parts += ["ingress", "fixed"][len(parts) - 1 :]
         return cls(name.strip(), parts[0], parts[1], parts[2])
@@ -146,7 +158,7 @@ def _paired(
     record: dict[str, Any] = {
         "status": "available",
         "pairs": len(differences),
-        "mean_difference": sum(differences) / len(differences),
+        "mean_difference": math.fsum(differences) / len(differences),
     }
     if len(differences) < MINIMUM_PAIRS:
         record["status"] = "too_few_seeds"
@@ -168,20 +180,31 @@ def run_benchmark(
     confidence: float = 0.95,
     repetitions: int = 10_000,
     resampling_seed: int = 20_260_720,
+    on_run: Callable[[PolicySet, int, RunResult], None] | None = None,
 ) -> dict[str, Any]:
-    """Run every policy set on every seed and compare each one with the first."""
+    """Run every policy set on every seed and compare each one with the first.
+
+    ``on_run`` receives every finished run, for example to write it to disk.
+    """
 
     names = [item.name for item in policy_sets]
-    if not policy_sets or len(names) != len(set(names)):
-        raise ValueError("give at least one policy set, each with a different name")
+    if not policy_sets or len(names) != len({name.lower() for name in names}):
+        raise ValueError(
+            "give at least one policy set, each with a different name (upper and lower case "
+            "letters count as the same)"
+        )
     if not seeds or len(seeds) != len(set(seeds)) or min(seeds) < 0:
         raise ValueError("give at least one seed; seeds must be different and not negative")
     if not 0.8 <= confidence <= 0.99 or repetitions < 1000:
         raise ValueError("confidence must be 0.80 to 0.99 and repetitions at least 1000")
-    runs: dict[str, list[Mapping[str, float | None]]] = {
-        item.name: [run_policy_set(scenario, item, seed).summary for seed in seeds]
-        for item in policy_sets
-    }
+    runs: dict[str, list[Mapping[str, float | None]]] = {}
+    for item in policy_sets:
+        runs[item.name] = []
+        for seed in seeds:
+            result = run_policy_set(scenario, item, seed)
+            runs[item.name].append(result.summary)
+            if on_run is not None:
+                on_run(item, seed, result)
     tasks = [runs[names[0]][index]["tasks"] for index in range(len(seeds))]
     for name in names:
         if [run["tasks"] for run in runs[name]] != tasks:
@@ -193,7 +216,7 @@ def run_benchmark(
         for metric in (*METRICS, "offload_share", "forward_share"):
             values = [run[metric] for run in runs[item.name]]
             known = [value for value in values if value is not None]
-            means[metric] = sum(known) / len(known) if len(known) == len(values) else None
+            means[metric] = math.fsum(known) / len(known) if len(known) == len(values) else None
         rows.append(
             {
                 "name": item.name,
@@ -235,6 +258,7 @@ def run_benchmark(
         "baseline": baseline,
         "method": {
             "pairing": "same scenario and seed give the same vehicles and tasks",
+            "seeds": "a seed sets the workload and the random draws of any random policy",
             "estimand": "mean paired difference, policy set minus baseline",
             "interval": "paired percentile bootstrap of the mean",
             "test": "two-sided paired sign-flip test of the mean",
@@ -299,8 +323,8 @@ def benchmark_markdown(report: Mapping[str, Any]) -> str:
     lines += [
         "",
         "Differences are the policy set minus the baseline on the same seeds. The intervals "
-        "are not adjusted for the number of policy sets. Seeds vary the workload, not the "
-        "street layout or the vehicle paths.",
+        "are not adjusted for the number of policy sets. Seeds vary the workload and the draws "
+        "of random policies, not the street layout or the vehicle paths.",
         "",
     ]
     return "\n".join(lines)

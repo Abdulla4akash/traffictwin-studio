@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from traffictwin.env.bench import PolicySet, benchmark_markdown, run_benchmark, run_policy_set
+from traffictwin.env.bench import PolicySet, benchmark_markdown, run_benchmark
 from traffictwin.env.mobility import load_fcd
 from traffictwin.env.model import EVIDENCE_LABEL, Rsu, Scenario
 from traffictwin.env.policies import PLACEMENTS, SCALINGS, VEHICLE_POLICIES
 from traffictwin.env.scenarios import SCENARIOS, scenario_from_mobility
+from traffictwin.env.simulator import RunResult
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -102,10 +105,12 @@ def run(
     """Run policy sets on matched seeds and write a paired comparison."""
 
     # A policy written in the working directory must be importable as module:Class.
+    # It goes last on the path so that it cannot shadow an installed module.
     if "" not in sys.path and str(Path.cwd()) not in sys.path:
-        sys.path.insert(0, str(Path.cwd()))
+        sys.path.append(str(Path.cwd()))
+    staging: Path | None = None
     try:
-        if output.exists():
+        if output.exists() or output.is_symlink():
             raise ValueError(f"{output} already exists. Choose a new directory.")
         if fcd is not None:
             chosen = _fcd_scenario(fcd, rsu or [], duration, rate)
@@ -115,24 +120,27 @@ def run(
             raise ValueError(f"unknown scenario {scenario!r}. Use one of: {', '.join(SCENARIOS)}")
         policy_sets = [PolicySet.parse(text) for text in (policy or DEFAULT_POLICY_SETS)]
         seed_list = list(range(first_seed, first_seed + seeds))
-        report = run_benchmark(chosen, policy_sets, seed_list)
-        output.mkdir(parents=True)
-        (output / "benchmark.json").write_text(
+        # Build beside the destination and publish only a complete result.
+        output.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=f".{output.name}-", dir=output.parent))
+
+        def keep(item: PolicySet, seed: int, result: RunResult) -> None:
+            from traffictwin.env.bundle import write_run_bundle
+
+            assert staging is not None
+            write_run_bundle(result, staging / "runs" / item.name / f"seed-{seed}", label=item.name)
+
+        report = run_benchmark(chosen, policy_sets, seed_list, on_run=keep if bundles else None)
+        (staging / "benchmark.json").write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
         text = benchmark_markdown(report)
-        (output / "benchmark.md").write_text(text, encoding="utf-8")
-        if bundles:
-            from traffictwin.env.bundle import write_run_bundle
-
-            for item in policy_sets:
-                for seed in seed_list:
-                    write_run_bundle(
-                        run_policy_set(chosen, item, seed),
-                        output / "runs" / item.name / f"seed-{seed}",
-                        label=item.name,
-                    )
-    except (ValueError, OSError, ImportError, AttributeError) as exc:
+        (staging / "benchmark.md").write_text(text, encoding="utf-8")
+        staging.chmod(0o755)
+        staging.rename(output)
+    except (ValueError, OSError, ImportError, AttributeError, TypeError) as exc:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(text)

@@ -15,6 +15,7 @@ import yaml
 from traffictwin.config.seed_io import write_seed
 from traffictwin.domain.scenario import ScenarioSeed
 from traffictwin.domain.spatial import DEFAULT_TASK_RSU_TARGET_CONTRACT
+from traffictwin.env.bench import NAME_PATTERN
 from traffictwin.env.model import EVIDENCE_LABEL, LIMITATIONS, MICROSECONDS, MODEL_VERSION
 from traffictwin.env.simulator import RunResult
 from traffictwin.ingestion.hashes import sha256_file
@@ -105,14 +106,17 @@ def _seed(result: RunResult, seed_id: str, algorithm: str) -> ScenarioSeed:
 def write_run_bundle(result: RunResult, output_dir: str | Path, *, label: str) -> Path:
     """Write ``result`` to a new directory as a validated-format run bundle."""
 
+    if not NAME_PATTERN.fullmatch(label):
+        raise ValueError(f"cannot use {label!r} as a bundle label")
     destination = Path(output_dir).expanduser()
     if destination.exists():
         raise FileExistsError(f"bundle destination already exists: {destination}")
     scenario = result.scenario
     policies = result.policies
     algorithm = f"{policies['vehicle']}/{policies['placement']}/{policies['scaling']}"
-    stem = f"{scenario.name}-{label}-{result.seed}"
-    seed_id = f"seed-{scenario.name}"
+    identity = f"{scenario.name}-{scenario.fingerprint()[:8]}"
+    stem = f"{identity}-{label}-{result.seed}"
+    seed_id = f"seed-{identity}"
     destination.mkdir(parents=True)
     write_seed(_seed(result, seed_id, algorithm), destination / "seed.yaml")
     files: dict[str, dict[str, Any]] = {}
@@ -140,7 +144,7 @@ def write_run_bundle(result: RunResult, output_dir: str | Path, *, label: str) -
         },
         "run": {
             "run_id": f"run-{stem}",
-            "experiment_id": f"bench-{scenario.name}",
+            "experiment_id": f"bench-{identity}",
             "seed_id": seed_id,
             "algorithm": algorithm,
             "checkpoint": None,

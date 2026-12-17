@@ -1,7 +1,7 @@
 """Open simulation core for dynamic resource scheduling research.
 
 Write a policy, run it on a scenario with matched seeds, and compare it with the
-baselines. The core needs only the standard library and Pydantic.
+baselines. The core needs only the standard library, Pydantic and defusedxml.
 """
 
 from traffictwin.env.bench import PolicySet, benchmark_markdown, run_benchmark, run_policy_set

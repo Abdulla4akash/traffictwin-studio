@@ -284,9 +284,13 @@ def test_uplink_rate_falls_with_distance() -> None:
 def test_policy_set_parsing_and_custom_policies() -> None:
     assert env.PolicySet.parse("a=always-local") == env.PolicySet("a", "always-local")
     assert env.PolicySet.parse("b=random-offload/random/max").scaling == "max"
-    for bad in ("", "a=", "a=x/y/z/w", "=x"):
+    assert env.PolicySet.parse("always-local") == env.PolicySet("always-local", "always-local")
+    for bad in ("", "a=", "a=x/y/z/w", "=x", "always-offload/least-loaded", "my policy=x"):
         with pytest.raises(ValueError, match="cannot read policy set"):
             env.PolicySet.parse(bad)
+    for name in ("../escape", "a/b", "", "-a", "a" * 65):
+        with pytest.raises(ValueError, match="cannot read policy set name"):
+            env.PolicySet(name)
     with pytest.raises(ValueError, match="unknown placement"):
         env.run_policy_set(SMALL, env.PolicySet("a", placement="nope"), 1)
     builtin = env.run_policy_set(SMALL, env.PolicySet("builtin", placement="least-loaded"), 1)
@@ -318,8 +322,19 @@ def test_benchmark_pairs_seeds_and_uses_the_studio_statistics() -> None:
     assert "SIMULATED_EXPLORATORY" in env.benchmark_markdown(report)
     few = env.run_benchmark(SMALL, sets, [1, 2])
     assert few["policy_sets"][1]["versus_baseline"]["on_time_rate"]["status"] == "too_few_seeds"
-    with pytest.raises(ValueError, match="different name"):
-        env.run_benchmark(SMALL, [sets[0], sets[0]], [1])
+    for clash in (sets[0], env.PolicySet("INGRESS")):
+        with pytest.raises(ValueError, match="different name"):
+            env.run_benchmark(SMALL, [sets[0], clash], [1])
+    kept: list[tuple[str, int, float | None]] = []
+    env.run_benchmark(
+        SMALL, sets, [1, 2], on_run=lambda item, seed, run: kept.append((item.name, seed, None))
+    )
+    assert [entry[:2] for entry in kept] == [
+        ("ingress", 1),
+        ("ingress", 2),
+        ("balanced", 1),
+        ("balanced", 2),
+    ]
 
     for values in ([0.1, -0.2, 0.3, 0.05, 0.4], [0.01 * k - 0.07 for k in range(20)]):
         config = PairedStudyConfig(
@@ -347,9 +362,13 @@ def test_run_bundle_is_valid_and_studio_metrics_agree(tmp_path: Path) -> None:
     path = write_run_bundle(result, tmp_path / "run", label="x")
     with pytest.raises(FileExistsError):
         write_run_bundle(result, path, label="x")
+    with pytest.raises(ValueError, match="bundle label"):
+        write_run_bundle(result, tmp_path / "other", label="../x")
+    assert not (tmp_path / "other").exists()
     bundle = validate_bundle(path)
     assert bundle.report.may_import
     assert bundle.manifest is not None and bundle.manifest.run.execution_mode.value == "synthetic"
+    assert result.scenario.fingerprint()[:8] in bundle.manifest.bundle.bundle_id
     assert "SIMULATED_EXPLORATORY" in (bundle.manifest.provenance.notes or "")
     metrics = compute_metrics_for_bundle(bundle).by_key()
     summary = result.summary
@@ -383,10 +402,14 @@ def test_fcd_positions_load_and_drive_a_run(tmp_path: Path) -> None:
 
 
 def test_scenario_validation() -> None:
+    fields = {name: getattr(SMALL, name) for name in type(SMALL).model_fields}
     with pytest.raises(ValueError, match="unique"):
-        SMALL.model_copy(update={"rsus": (SMALL.rsus[0], SMALL.rsus[0])}).model_validate(
-            {**SMALL.__dict__, "rsus": (SMALL.rsus[0], SMALL.rsus[0])}
-        )
+        env.Scenario(**{**fields, "rsus": (SMALL.rsus[0], SMALL.rsus[0])})
+    late = env.ExplicitTask(
+        task_id="t", vehicle_id="v", arrival_us=10**12, deadline_us=1, cycles=1, size_bytes=0
+    )
+    with pytest.raises(ValueError, match="after the end"):
+        env.Scenario(**{**fields, "workload": None, "explicit_tasks": (late,)})
     with pytest.raises(ValueError, match="units must not exceed"):
         env.Rsu(rsu_id="r", x_m=0, y_m=0, units=4, max_units=3)
     with pytest.raises(ValueError, match="do not advance"):
@@ -400,10 +423,15 @@ def test_core_does_not_import_the_application() -> None:
         "import sys, traffictwin.env as e; "
         "e.run_benchmark(e.SCENARIOS['grid-small'](), [e.PolicySet('a')], [1]); "
         "heavy = {'streamlit', 'pyarrow', 'numpy', 'yaml', 'plotly', 'gymnasium', 'typer'}; "
+        "allowed = ('pydantic', 'pydantic_core', 'defusedxml', 'typing_extensions', "
+        "'annotated_types', 'typing_inspection', 'traffictwin'); "
+        "std = sys.stdlib_module_names; "
+        "extra = sorted({m.split('.')[0] for m in sys.modules} - set(std) - set(allowed)); "
+        "extra = [m for m in extra if not m.startswith('_')]; "
         "loaded = heavy & set(sys.modules); "
         "bad = [m for m in sys.modules if m.startswith('traffictwin.') "
         "and not m.startswith('traffictwin.env')]; "
-        "print(sorted(loaded), bad); raise SystemExit(bool(loaded or bad))"
+        "print(sorted(loaded), bad, extra); raise SystemExit(bool(loaded or bad or extra))"
     )
     done = subprocess.run(  # noqa: S603
         [sys.executable, "-c", code], capture_output=True, text=True, check=False
@@ -436,6 +464,8 @@ def test_gymnasium_environment_follows_the_api() -> None:
     assert total == on_time - (len(reference.outcomes) - on_time)
     _, info = environment.reset()
     assert info == {"workload_seed": 6}
+    with pytest.raises(ValueError, match="not a roadside unit index"):
+        environment.step(-1)
 
 
 def test_bench_command_writes_a_report_and_bundles(tmp_path: Path) -> None:
@@ -454,6 +484,20 @@ def test_bench_command_writes_a_report_and_bundles(tmp_path: Path) -> None:
     assert again.exit_code == 1 and "already exists" in again.output
     unknown = runner.invoke(app, ["bench", "run", "-o", str(tmp_path / "x"), "--scenario", "no"])
     assert unknown.exit_code == 1 and not (tmp_path / "x").exists()
+    for bad in (
+        ["--policy", "always-offload/least-loaded"],
+        ["--policy", "../../escape=always-offload"],
+        ["--policy", "my policy=always-offload"],
+        ["--policy", "A=always-offload", "--policy", "a=always-offload/least-loaded"],
+        ["--policy", "a=always-offload/nope"],
+        ["--fcd", str(ROOT / "README.md"), "--rsu", "0,0"],
+    ):
+        failed = runner.invoke(
+            app, ["bench", "run", "-o", str(tmp_path / "bad"), "--seeds", "1"] + bad
+        )
+        assert failed.exit_code == 1 and failed.output.startswith("Error:"), failed.output
+    assert sorted(item.name for item in tmp_path.iterdir()) == ["out"]
+    assert not (tmp_path.parent / "escape").exists()
     listed = runner.invoke(app, ["bench", "scenarios"])
     assert "grid-small" in listed.output and "grid-rush" in listed.output
     assert "least-loaded" in runner.invoke(app, ["bench", "policies"]).output

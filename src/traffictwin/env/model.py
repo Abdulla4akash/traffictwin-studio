@@ -74,7 +74,11 @@ class Workload(_Frozen):
 
 
 class ExplicitTask(_Frozen):
-    """One request supplied by the user instead of drawn from a workload."""
+    """One request supplied by the user instead of drawn from a workload.
+
+    With ``ingress`` set, the task uploads to that unit from distance zero and the
+    coverage check is skipped.
+    """
 
     task_id: str = Field(pattern=_IDENTIFIER)
     vehicle_id: str = Field(min_length=1)
@@ -193,6 +197,8 @@ class Scenario(BaseModel):
         for task in self.explicit_tasks:
             if task.ingress is not None and task.ingress not in identifiers:
                 raise ValueError(f"task {task.task_id} names an unknown ingress {task.ingress}")
+            if task.arrival_us >= self.duration_s * MICROSECONDS:
+                raise ValueError(f"task {task.task_id} arrives after the end of the scenario")
         names = [task.task_id for task in self.explicit_tasks]
         if len(names) != len(set(names)):
             raise ValueError("explicit task_id values must be unique")

@@ -580,7 +580,7 @@ def summarise(outcomes: Sequence[TaskOutcome], unit_seconds: float) -> dict[str,
         "drop_rate": sum(item.drop_reason is not None for item in outcomes) / total,
         "offload_share": offloaded / total,
         "forward_share": forwarded / offloaded if offloaded else 0.0,
-        "mean_latency_ms": sum(latencies) / len(latencies) if latencies else None,
+        "mean_latency_ms": math.fsum(latencies) / len(latencies) if latencies else None,
         "p95_latency_ms": percentile(latencies, 0.95) if latencies else None,
         "unit_seconds": unit_seconds,
     }

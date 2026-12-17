@@ -18,7 +18,7 @@ This runs three baseline policy sets on the `grid-small` scenario with ten match
 | `benchmark.json` | Every number, each seed, the method and the scenario fingerprint |
 | `runs/<policy set>/seed-<n>/` | One run bundle for each run. Open it in Studio or with `traffictwin bundle validate` |
 
-Use `--no-bundles` to write only the two report files. `traffictwin bench scenarios` and `traffictwin bench policies` list what is built in.
+A policy set name may use letters, digits, `.`, `_` and `-`. The directory appears only when the whole benchmark has finished. Use `--no-bundles` to write only the two report files. `traffictwin bench scenarios` and `traffictwin bench policies` list what is built in.
 
 ## Write a policy
 
@@ -80,10 +80,16 @@ Every policy also has a `name` and a `reset(scenario, seed)` method. The baselin
 
 ## Train with reinforcement learning
 
-Install the optional dependency, then use the [Gymnasium](https://gymnasium.farama.org/) environment for the placement decision.
+Install the optional dependency, then use the [Gymnasium](https://gymnasium.farama.org/) environment for the placement decision. From a checkout:
 
 ```bash
-pip install "traffictwin[rl]"
+uv sync --extra rl
+```
+
+Or install from GitHub with pip:
+
+```bash
+pip install "traffictwin[rl] @ git+https://github.com/Abdulla4akash/traffictwin-studio.git"
 ```
 
 ```python
@@ -122,7 +128,7 @@ For one seed, every policy set sees exactly the same vehicles and the same tasks
 - a paired percentile bootstrap interval for that mean (10,000 resamples, fixed resampling seed);
 - a two-sided paired sign-flip test. It is exact up to 16 seeds.
 
-These are the methods that the Studio matched-seed study uses, and a test checks that both give identical numbers. With fewer than three seeds the report gives the mean only. The intervals are not adjusted for the number of policy sets. Seeds vary the workload. They do not vary the street layout or the vehicle paths, so an interval describes workload variation on one scenario.
+These are the methods that the Studio matched-seed study uses, and a test checks that both give identical numbers. With fewer than three seeds the report gives the mean only. The intervals are not adjusted for the number of policy sets. A seed sets the workload and the random draws of any random policy. It does not change the street layout or the vehicle paths, so an interval describes workload variation on one scenario.
 
 ## Model and limits
 
@@ -151,11 +157,11 @@ The tests in [tests/unit/test_env_core.py](../tests/unit/test_env_core.py) compa
 | M/D/1 mean time in system | Pollaczek–Khinchine formula | 3% |
 | M/M/2 mean time in system | Erlang C formula | 5% |
 | M/M/1/K loss probability | Closed form | 5% |
-| Studio queue model | Every upload, start, finish and return time of 400 tasks is identical | Exact |
+| Studio queue model | Every upload, start, finish and return time of 400 tasks, given in arrival order, is identical | Exact |
 | Studio metric engine | Task counts, drop rate, mean and P95 latency of a written bundle agree | Exact to rounding |
 
 The model is not calibrated to any city, radio deployment or hardware. Do not present its output as a measurement.
 
 ## Relation to the rest of TrafficTwin
 
-The core is the package `traffictwin.env`. It needs only the Python standard library and Pydantic, and it does not import the Studio application. Studio reads the run bundles that the core writes. Imported evidence from external evaluators keeps its own admission and provenance rules; the core does not replace them and its output is not admitted evidence.
+The core is the package `traffictwin.env`. It needs only the Python standard library, Pydantic and defusedxml, and it does not import the Studio application. Studio reads the run bundles that the core writes. Imported evidence from external evaluators keeps its own admission and provenance rules; the core does not replace them and its output is not admitted evidence.

@@ -84,22 +84,25 @@ def load_fcd(path: str | Path, *, max_samples: int = 5_000_000) -> MobilityTrace
     ys: dict[str, list[float]] = {}
     frame_times: list[int] = []
     samples = 0
-    for _, element in ElementTree.iterparse(source, events=("end",)):
-        if element.tag != "timestep":
-            continue
-        time_us = round(float(element.attrib["time"]) * MICROSECONDS)
-        if frame_times and time_us <= frame_times[-1]:
-            raise ValueError("FCD time steps must advance")
-        frame_times.append(time_us)
-        for vehicle in element.iter("vehicle"):
-            identifier = vehicle.attrib["id"]
-            times.setdefault(identifier, []).append(time_us)
-            xs.setdefault(identifier, []).append(float(vehicle.attrib["x"]))
-            ys.setdefault(identifier, []).append(float(vehicle.attrib["y"]))
-            samples += 1
-            if samples > max_samples:
-                raise ValueError(f"FCD file has more than {max_samples} vehicle samples")
-        element.clear()
+    try:
+        for _, element in ElementTree.iterparse(source, events=("end",)):
+            if element.tag != "timestep":
+                continue
+            time_us = round(float(element.attrib["time"]) * MICROSECONDS)
+            if frame_times and time_us <= frame_times[-1]:
+                raise ValueError("FCD time steps must advance")
+            frame_times.append(time_us)
+            for vehicle in element.iter("vehicle"):
+                identifier = vehicle.attrib["id"]
+                times.setdefault(identifier, []).append(time_us)
+                xs.setdefault(identifier, []).append(float(vehicle.attrib["x"]))
+                ys.setdefault(identifier, []).append(float(vehicle.attrib["y"]))
+                samples += 1
+                if samples > max_samples:
+                    raise ValueError(f"FCD file has more than {max_samples} vehicle samples")
+            element.clear()
+    except (KeyError, ElementTree.ParseError) as exc:
+        raise ValueError(f"cannot read FCD file {source.name}: {exc}") from exc
     if len(frame_times) < 2:
         raise ValueError("FCD file needs at least two time steps")
     steps = {later - earlier for earlier, later in zip(frame_times, frame_times[1:], strict=False)}

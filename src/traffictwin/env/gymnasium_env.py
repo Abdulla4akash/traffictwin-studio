@@ -1,6 +1,6 @@
 """Gymnasium environment for the placement decision.
 
-Install the optional dependency first: ``pip install "traffictwin[rl]"``.
+Install the optional dependency first, from a checkout: ``uv sync --extra rl``.
 
 One step is one offloaded task that waits at its ingress. The action is the index
 of the roadside unit that serves it. One episode is one full run of the scenario.
@@ -15,7 +15,7 @@ try:
     import numpy as np
 except ImportError as exc:  # pragma: no cover - exercised only without the extra
     raise ImportError(
-        'The learning environment needs Gymnasium. Install it with: pip install "traffictwin[rl]"'
+        "The learning environment needs Gymnasium. From a checkout, run: uv sync --extra rl"
     ) from exc
 
 from traffictwin.env.bench import _build
@@ -105,6 +105,8 @@ class PlacementEnv(gymnasium.Env[Any, Any]):
     def step(self, action: Any) -> tuple[Any, float, bool, bool, dict[str, Any]]:  # noqa: ANN401
         if self._simulation is None:
             raise RuntimeError("call reset() before step()")
+        if not self.action_space.contains(action):
+            raise ValueError(f"action {action!r} is not a roadside unit index")
         self._simulation.place(self._rsu_ids[int(action)])
         request = self._simulation.advance()
         reward = self._reward()
