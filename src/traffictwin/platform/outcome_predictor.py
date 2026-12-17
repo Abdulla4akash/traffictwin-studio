@@ -45,10 +45,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from traffictwin.integration.vec_campaign.analysis import (
-    VecArmDescriptives,
-    VecCampaignAnalysis,
-)
+from traffictwin.platform.campaign_contracts import ArmDescriptives, CampaignAnalysis
 
 METHOD_VERSION: Literal["vec-outcome-predictor-1.0"] = "vec-outcome-predictor-1.0"
 DESIGN_REFERENCE: Literal["docs/platform/outcome_predictor_design.md"] = (
@@ -232,18 +229,17 @@ _REFUSAL_CODES = (
     "ACTOR_CAPACITY_NOT_MEASURED",
 )
 
-#: The mandatory producer/SUMO citation set (the permission's condition);
-#: every published prediction card and the fit documentation carry it.
+#: The mandatory external-evaluator citation set (the permission's condition);
+#: every published prediction card and the fit documentation carry it. The
+#: product source names no external repository or author: the attribution,
+#: repository identities and pinned commits live in the requirements record.
 PRODUCER_CITATION_REFERENCE: Literal["docs/producer_citation_requirements.md"] = (
     "docs/producer_citation_requirements.md"
 )
 PRODUCER_CITATION_BUNDLE: dict[str, str] = {
-    "environment_repository": "gitlab.cs.man.ac.uk/e62992rp/vec_env",
-    "environment_pinned_commit": "068b4ea33e640f206ce6a7d04f3d6fae2ac831f4",
-    "trace_data_repository": "gitlab.cs.man.ac.uk/e62992rp/tos-data",
-    "trace_data_audited_commit": "f6c67acbed3360dba3a0d5c8d1fd557caa99ecff",
+    "source": "external evaluator results (not first-party simulation)",
     "engine_version": "v2_post_nrsus_fix",
-    "author": "Randy Prasetia Putra, University of Manchester",
+    "attribution": "see requirements_record for the mandatory citation",
     "requirements_record": "docs/producer_citation_requirements.md",
 }
 
@@ -502,7 +498,7 @@ def _read_source_bytes(path: Path) -> bytes:
     return raw
 
 
-def _accept_campaign_analysis(path: Path, raw: bytes) -> VecCampaignAnalysis:
+def _accept_campaign_analysis(path: Path, raw: bytes) -> CampaignAnalysis:
     """Refuse by name, status, and pinned digest before structural validation."""
 
     payload = json.loads(raw.decode("utf-8"))
@@ -529,7 +525,7 @@ def _accept_campaign_analysis(path: Path, raw: bytes) -> VecCampaignAnalysis:
             f"registry pins {registered.design_fingerprint[:12]}…",
         )
     try:
-        return VecCampaignAnalysis.model_validate_json(raw)
+        return CampaignAnalysis.model_validate_json(raw)
     except ValidationError as exc:
         raise OutcomePredictorError(
             "SOURCE_INVALID", f"{path.name} is not a valid campaign analysis"
@@ -571,9 +567,9 @@ def _seed_stat(seed_values: dict[str, float]) -> SeedStat:
 
 
 def _descriptives_by_arm_metric(
-    analysis: VecCampaignAnalysis,
-) -> dict[tuple[str, str], VecArmDescriptives]:
-    table: dict[tuple[str, str], VecArmDescriptives] = {}
+    analysis: CampaignAnalysis,
+) -> dict[tuple[str, str], ArmDescriptives]:
+    table: dict[tuple[str, str], ArmDescriptives] = {}
     for row in [*analysis.primary_descriptives, *analysis.secondary_descriptives]:
         canonical = _ANALYSIS_METRIC_MAP.get(row.metric_key)
         if canonical is not None:
@@ -668,7 +664,7 @@ def fit_outcome_predictor(
     a typed refusal out.
     """
 
-    analyses: dict[str, tuple[VecCampaignAnalysis, FitSource]] = {}
+    analyses: dict[str, tuple[CampaignAnalysis, FitSource]] = {}
     pilot_dynamics: dict[str, object] | None = None
     ceiling_verdict: dict[str, object] | None = None
     tail_p50: dict[str, float] | None = None
@@ -755,7 +751,7 @@ def fit_outcome_predictor(
 
 
 def _top_arm_stats(
-    analysis: VecCampaignAnalysis,
+    analysis: CampaignAnalysis,
 ) -> tuple[str, dict[str, SeedStat]]:
     table = _descriptives_by_arm_metric(analysis)
     arm_labels = {arm for arm, _ in table}
@@ -769,7 +765,7 @@ def _top_arm_stats(
 
 
 def _build_inert_lookups(
-    analyses: dict[str, tuple[VecCampaignAnalysis, FitSource]],
+    analyses: dict[str, tuple[CampaignAnalysis, FitSource]],
 ) -> tuple[InertLookup, ...]:
     lookups: list[InertLookup] = []
     for experiment_id, (analysis, _) in sorted(analyses.items()):
@@ -793,7 +789,7 @@ def _build_inert_lookups(
 
 
 def _measured_capacity_range(
-    analyses: dict[str, tuple[VecCampaignAnalysis, FitSource]],
+    analyses: dict[str, tuple[CampaignAnalysis, FitSource]],
     trace: str,
     actor: str,
 ) -> tuple[float, float]:
@@ -810,7 +806,7 @@ def _measured_capacity_range(
 
 
 def _build_near_onset_arms(
-    analyses: dict[str, tuple[VecCampaignAnalysis, FitSource]],
+    analyses: dict[str, tuple[CampaignAnalysis, FitSource]],
     inert: tuple[InertLookup, ...],
 ) -> tuple[NearOnsetArm, ...]:
     inert_by_key = {(lookup.trace, lookup.actor): lookup for lookup in inert}
@@ -859,7 +855,7 @@ def _build_near_onset_arms(
 
 
 def _build_saturated_fits(
-    analyses: dict[str, tuple[VecCampaignAnalysis, FitSource]],
+    analyses: dict[str, tuple[CampaignAnalysis, FitSource]],
 ) -> dict[str, SaturatedActorFit]:
     slope_source = {
         TRAINED_ACTOR: "vec-capacity-squeeze-pilot",
@@ -983,7 +979,7 @@ def _build_p50_fit(
 
 
 def _crossover_margin_pp(
-    analyses: dict[str, tuple[VecCampaignAnalysis, FitSource]],
+    analyses: dict[str, tuple[CampaignAnalysis, FitSource]],
 ) -> float:
     trained_table = _descriptives_by_arm_metric(analyses["vec-capacity-squeeze-pilot"][0])
     baseline_table = _descriptives_by_arm_metric(analyses["vec-crossover-inc-baseline"][0])

@@ -61,13 +61,16 @@ derivation and gets structures back.
 
 from __future__ import annotations
 
+import math
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Any, Literal
 
 import numpy as np
 import numpy.typing as npt
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 
 from traffictwin.integration.manchester.bus_trajectory import (
     BusTraceDerivation,
@@ -75,14 +78,87 @@ from traffictwin.integration.manchester.bus_trajectory import (
     VehicleTrack,
 )
 from traffictwin.integration.manchester.models import ManchesterSnapshotModel
-from traffictwin.integration.vec_preprocessing.models import (
-    MAX_DENSE_TRACE_CELLS,
-    MAX_TIMESTEPS,
-    MAX_VEHICLE_OBSERVATIONS,
-    MAX_VEHICLES_PER_TIMESTEP,
-    VecFcdPreprocessRequest,
-    VecGreedyUrbanPlacement,
-)
+
+#: Trace-contract ceilings, owned here so the bridge depends on no external
+#: preprocessing adapter. Values match the historical VEC-06 contract.
+MAX_TIMESTEPS = 100_000
+MAX_VEHICLES_PER_TIMESTEP = 10_000
+MAX_VEHICLE_OBSERVATIONS = 20_000_000
+MAX_DENSE_TRACE_CELLS = 50_000_000
+MAX_OCCUPIED_PLACEMENT_CELLS = 5_000
+_REQUEST_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
+
+
+class BusTracePlacement(ManchesterSnapshotModel):
+    """Bounded parameters for a downstream greedy urban RSU set-cover stage.
+
+    Recorded for the downstream stage; nothing here computes placement.
+    """
+
+    strategy: Literal["greedy_urban_cover"] = "greedy_urban_cover"
+    radius_m: float = Field(default=500.0, ge=10.0, le=5_000.0)
+    cell_m: float = Field(default=50.0, ge=1.0, le=500.0)
+    max_rsus: int = Field(default=64, ge=1, le=256)
+    max_occupied_cells: int = Field(default=2_000, ge=1, le=MAX_OCCUPIED_PLACEMENT_CELLS)
+
+    @model_validator(mode="after")
+    def validate_effective_radius(self) -> BusTracePlacement:
+        if self.radius_m <= self.cell_m * math.sqrt(2.0) / 2.0:
+            raise ValueError("radius_m must exceed the grid-cell half diagonal")
+        return self
+
+
+class BusTracePreprocessRequest(ManchesterSnapshotModel):
+    """Evaluator-neutral preprocessing request composed from one bridge draft.
+
+    It pins no external source commit and names no external evaluator; a
+    downstream preprocessing stage decides admission on the real files.
+    """
+
+    schema_version: Literal["1.0"] = "1.0"
+    capability_id: Literal["VEC-06"] = "VEC-06"
+    input_id: str
+    scenario_day: str
+    window_label: str
+    fcd_file: str
+    network_file: str
+    fcd_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    network_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    sumo_seed: int = Field(ge=0, le=2_147_483_647)
+    placement: BusTracePlacement = Field(default_factory=BusTracePlacement)
+    vec06_admitted: Literal[False] = False
+
+    @field_validator("input_id", "scenario_day", "window_label")
+    @classmethod
+    def validate_label(cls, value: str) -> str:
+        if not _REQUEST_LABEL_RE.fullmatch(value):
+            raise ValueError("labels must be 1-96 ASCII letters, numbers, '.', '_' or '-'")
+        return value
+
+    @field_validator("fcd_file", "network_file")
+    @classmethod
+    def validate_relative_file(cls, value: str) -> str:
+        if len(value) > 256 or "\\" in value:
+            raise ValueError("input files must be bounded POSIX relative paths")
+        path = PurePosixPath(value)
+        if (
+            path.is_absolute()
+            or not path.parts
+            or any(part in {"", ".", ".."} for part in path.parts)
+        ):
+            raise ValueError("input files must be safe relative paths")
+        return path.as_posix()
+
+    @model_validator(mode="after")
+    def validate_files(self) -> BusTracePreprocessRequest:
+        if self.fcd_file == self.network_file:
+            raise ValueError("FCD and network files must be distinct")
+        if not self.fcd_file.lower().endswith(".xml"):
+            raise ValueError("the FCD input must be an uncompressed XML file")
+        if not self.network_file.lower().endswith(".xml"):
+            raise ValueError("the network input must be a SUMO network XML file")
+        return self
+
 
 BUS_VEC_BRIDGE_SCHEMA_VERSION: Literal["1.0"] = "1.0"
 BUS_VEC_BRIDGE_METHOD_VERSION: Literal["manchester-bus-vec-bridge-1.0"] = (
@@ -223,7 +299,7 @@ class BusVecRequestDraft(ManchesterSnapshotModel):
     scenario_day: str = Field(min_length=1, max_length=200)
     window_label: str = Field(min_length=1, max_length=200)
     sumo_seed: int = Field(ge=0, le=2_147_483_647)
-    placement: VecGreedyUrbanPlacement
+    placement: BusTracePlacement
 
     # What the derivation determined, recorded so the draft is self-describing.
     trace_label: str = Field(min_length=1, max_length=200)
@@ -244,7 +320,7 @@ class BusVecRequestDraft(ManchesterSnapshotModel):
         fcd_sha256: str,
         network_file: str,
         network_sha256: str,
-    ) -> VecFcdPreprocessRequest:
+    ) -> BusTracePreprocessRequest:
         """Compose the accepted VEC-06 request from this draft and two raw inputs.
 
         The digests are the caller's: they identify files this module never
@@ -252,7 +328,7 @@ class BusVecRequestDraft(ManchesterSnapshotModel):
         the accepted preflight decides that, on the real files.
         """
 
-        return VecFcdPreprocessRequest(
+        return BusTracePreprocessRequest(
             input_id=self.input_id,
             scenario_day=self.scenario_day,
             window_label=self.window_label,
@@ -297,7 +373,7 @@ def build_vec06_inputs(
     scenario_day: str,
     window_label: str,
     sumo_seed: int,
-    placement: VecGreedyUrbanPlacement | None = None,
+    placement: BusTracePlacement | None = None,
 ) -> BusVecBridgeResult:
     """Assemble one derivation into the VEC-06 trace shape, spans, and request draft.
 
@@ -340,7 +416,7 @@ def build_vec06_inputs(
         scenario_day=scenario_day,
         window_label=window_label,
         sumo_seed=sumo_seed,
-        placement=placement if placement is not None else VecGreedyUrbanPlacement(),
+        placement=placement if placement is not None else BusTracePlacement(),
         trace_label=derivation.report.trace_label,
         window_start_s=window_start_s,
         timestep_count=t_count,

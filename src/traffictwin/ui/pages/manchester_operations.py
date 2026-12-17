@@ -76,7 +76,6 @@ from traffictwin.ui.manchester_operations import (
     LocalDftSurveyOptions,
     LocalDftSurveyView,
     LocalManchesterScene,
-    LocalRandyCaseStudy,
     LocalWebtrisCatalogue,
     LocalWebtrisTimeseries,
     SceneFreshnessState,
@@ -95,12 +94,9 @@ from traffictwin.ui.manchester_operations import (
     load_local_dft_survey_options,
     load_local_dft_survey_view,
     load_local_manchester_scene,
-    load_local_randy_case_study,
     load_local_webtris_catalogue,
     load_local_webtris_timeseries,
     parse_bods_bounding_box,
-    randy_metric_rows,
-    randy_sample_rows,
     scene_filter_options,
     visible_layer_ids,
     webtris_chart_rows,
@@ -136,13 +132,6 @@ def _load_scene(workspace_path: str | None, mode: MapMode) -> LocalManchesterSce
     """Read one bounded local artifact; filtering remains outside the cache."""
 
     return load_local_manchester_scene(workspace_path, mode)
-
-
-@st.cache_data(ttl="5m", max_entries=4, show_spinner=False)  # type: ignore[untyped-decorator]
-def _load_randy_case_study(pack_path: str | None) -> LocalRandyCaseStudy:
-    """Verify one optional local VEC-11 pack; never expose its path."""
-
-    return load_local_randy_case_study(pack_path)
 
 
 @st.cache_data(ttl="30s", max_entries=4, show_spinner=False)  # type: ignore[untyped-decorator]
@@ -343,7 +332,6 @@ def render(config: UiConfig) -> None:
             _render_webtris_history(workspace)
         elif mode == "latest_available":
             _render_webtris_history(workspace)
-        _render_randy_case_study()
         _render_disabled_actions("No validated local Manchester scene is available.")
         return
 
@@ -502,7 +490,6 @@ def render(config: UiConfig) -> None:
     elif mode == "latest_available":
         _render_webtris_history(workspace)
 
-    _render_randy_case_study()
     _render_disabled_actions(
         "No accepted MAN-09 observation-to-SUMO mapping or MAN-10 comparison contract exists."
     )
@@ -1588,54 +1575,6 @@ def _filter_widget_key(
 
 def _human_label(value: object) -> str:
     return str(value).replace("_", " ").capitalize()
-
-
-def _render_randy_case_study() -> None:
-    """Render the permission-safe non-geographic MAN-06 case-study panel."""
-
-    st.subheader("Randy/TOS case-study evidence")
-    loaded = _load_randy_case_study(os.getenv("TRAFFICTWIN_RANDY_PACK_PATH"))
-    if loaded.status == "unconfigured":
-        st.caption(loaded.message)
-        return
-    if loaded.status == "rejected" or loaded.report is None:
-        st.error(loaded.message, icon=":material/gpp_bad:")
-        return
-
-    report = loaded.report
-    with st.container(border=True):
-        with st.container(horizontal=True, vertical_alignment="center"):
-            st.markdown("**Accepted VEC-11 sanitised pack**")
-            st.badge("local case study", color="blue")
-            st.badge("non-geographic", color="gray")
-            st.badge("not live", color="gray")
-        st.caption(
-            f"Run: {report.selected_run_label} · selection: {report.selection_label} · "
-            f"engine: {report.engine_version}. This non-geographic panel is separate from the "
-            "map and live Manchester evidence."
-        )
-        with st.container(horizontal=True):
-            st.metric("Sanitised samples", len(report.samples), border=True)
-            st.metric("Available aggregates", report.available_metric_count, border=True)
-            st.metric("Unavailable aggregates", report.unavailable_metric_count, border=True)
-        st.dataframe(randy_sample_rows(report), hide_index=True, width="stretch")
-
-        with st.expander("Aggregate evidence and unavailable states"):
-            st.dataframe(randy_metric_rows(report), hide_index=True, width="stretch")
-        with st.expander("Citations, fingerprints, and limitations"):
-            for citation in report.citations:
-                st.markdown(f"- [{citation.repository}]({citation.url}) — {citation.citation_text}")
-            st.caption(f"VEC-11 manifest fingerprint: {report.source_pack_manifest_fingerprint}")
-            st.caption(
-                f"Scientific admission fingerprint: {report.scientific_admission_fingerprint}"
-            )
-            for limitation in report.limitations:
-                st.markdown(f"- {limitation}")
-            st.warning(
-                "Pseudonymisation is not anonymity. Owner permission is not a formal licence, "
-                "and public hosting is not authorised.",
-                icon=":material/warning:",
-            )
 
 
 def _render_disabled_actions(reason: str) -> None:

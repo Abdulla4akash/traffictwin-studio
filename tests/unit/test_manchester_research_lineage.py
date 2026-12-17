@@ -129,7 +129,7 @@ def test_complete_observed_chain_preserves_semantic_transitions() -> None:
         ManchesterLineageEvidenceLabel.MANCHESTER_CALIBRATED_SIMULATION
     )
     assert labels[ManchesterLineageStageName.VEC_EXECUTION] is (
-        ManchesterLineageEvidenceLabel.RANDY_POLICY_ON_MANCHESTER_CALIBRATED_SIMULATION
+        ManchesterLineageEvidenceLabel.EXTERNAL_POLICY_ON_MANCHESTER_CALIBRATED_SIMULATION
     )
 
 
@@ -239,7 +239,7 @@ def test_complete_chain_does_not_widen_scientific_or_publication_claims() -> Non
     assert lineage.capability_acceptance_performed is False
     assert lineage.domain_validity_established is False
     assert lineage.causal_claim_available is False
-    assert lineage.randy_policy_validated_for_manchester is False
+    assert lineage.external_policy_validated_for_manchester is False
     assert lineage.generated_analysis_sites_are_canonical_infrastructure is False
 
 

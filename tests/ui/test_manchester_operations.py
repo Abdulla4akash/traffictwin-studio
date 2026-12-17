@@ -54,7 +54,6 @@ from traffictwin.release.compatibility import initialise_v07_workspace
 from traffictwin.ui.navigation_v07 import MANCHESTER_PAGE_SPEC, validate_v07_page_specs
 
 NOW = datetime(2026, 7, 23, 10, 0, tzinfo=UTC)
-PACK = Path("docs/reference/generated/vec_dissertation_pack").resolve()
 
 
 def _scene() -> ManchesterMapScene:
@@ -456,35 +455,14 @@ def test_local_dft_catalogue_filters_and_discrete_survey_rows(
     assert selected.view.continuous_time_series_available is False
 
 
-def test_optional_randy_case_study_is_integrity_gated_and_display_safe(
-    tmp_path: Path,
-) -> None:
-    unconfigured = operations.load_local_randy_case_study(None)
-    assert unconfigured.status == "unconfigured"
-    assert unconfigured.report is None
-
-    rejected = operations.load_local_randy_case_study(tmp_path / "missing")
-    assert rejected.status == "rejected"
-    assert rejected.report is None
-    assert str(tmp_path) not in rejected.message
-
-    loaded = operations.load_local_randy_case_study(PACK)
-    assert loaded.status == "available"
-    assert loaded.report is not None
-    assert len(operations.randy_sample_rows(loaded.report)) == 3
-    metric_rows = operations.randy_metric_rows(loaded.report)
-    unavailable = next(row for row in metric_rows if row["Metric"] == "task.completion.rate")
-    assert unavailable["Value"] == "unavailable"
-    assert unavailable["Missing evidence"] == "physical completion evidence is absent"
-    display_payload = json.dumps(
-        {
-            "samples": operations.randy_sample_rows(loaded.report),
-            "metrics": metric_rows,
-        },
-        sort_keys=True,
-    )
-    assert str(PACK) not in display_payload
-    assert "sumo_vehicle_id" not in display_payload
+def test_retired_producer_case_study_has_no_operations_surface() -> None:
+    for name in (
+        "load_local_randy_case_study",
+        "randy_sample_rows",
+        "randy_metric_rows",
+        "LocalRandyCaseStudy",
+    ):
+        assert not hasattr(operations, name)
 
 
 def test_additive_route_does_not_change_normative_page_inventory() -> None:
@@ -630,22 +608,19 @@ def test_historical_mode_renders_accepted_dft_survey_controls_and_discrete_view(
     assert any("discrete source survey rows only" in item.value for item in app.caption)
 
 
-def test_manchester_page_renders_optional_non_geographic_randy_case_study(
+def test_manchester_page_ignores_the_retired_case_study_pack_variable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _write_scene(tmp_path, _scene(), "latest_available.json")
     monkeypatch.setenv("TRAFFICTWIN_WORKSPACE_PATH", str(tmp_path))
-    monkeypatch.setenv("TRAFFICTWIN_RANDY_PACK_PATH", str(PACK))
+    monkeypatch.setenv("TRAFFICTWIN_RANDY_PACK_PATH", str(tmp_path / "pack"))
     app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
     app = app_test.from_file("src/traffictwin/ui/app_pages/manchester.py").run(timeout=20)
 
     assert not app.exception
-    assert any(item.value == "Randy/TOS case-study evidence" for item in app.subheader)
-    assert any(item.label == "Sanitised samples" and item.value == "3" for item in app.metric)
-    assert any(item.label == "Available aggregates" and item.value == "18" for item in app.metric)
-    assert any("non-geographic" in item.value for item in app.caption)
-    assert not any(str(PACK) in item.value for item in app.caption)
+    assert not any("case-study" in item.value for item in app.subheader)
+    assert not any(item.label == "Sanitised samples" for item in app.metric)
 
 
 def test_live_fetch_form_is_explicit_and_prerequisite_gated(

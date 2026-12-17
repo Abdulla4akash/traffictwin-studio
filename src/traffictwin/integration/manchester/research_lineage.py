@@ -5,7 +5,7 @@ acquisition, projection, calibration, SUMO execution, VEC execution, metric
 calculation, publication, or capability acceptance.  A reference is admitted
 only as a contiguous link in the frozen Manchester-to-VEC chain, and a
 complete chain remains evidence of reproducible software flow rather than
-proof that a Randy policy is scientifically valid for Manchester.
+proof that an external evaluator policy is scientifically valid for Manchester.
 """
 
 from __future__ import annotations
@@ -107,8 +107,8 @@ class ManchesterLineageEvidenceLabel(StrEnum):
     OBSERVED_MANCHESTER_EVIDENCE = "observed_manchester_evidence"
     MANCHESTER_CALIBRATION_CANDIDATE = "manchester_calibration_candidate"
     MANCHESTER_CALIBRATED_SIMULATION = "manchester_calibrated_simulation"
-    RANDY_POLICY_ON_MANCHESTER_CALIBRATED_SIMULATION = (
-        "randy_policy_on_manchester_calibrated_simulation"
+    EXTERNAL_POLICY_ON_MANCHESTER_CALIBRATED_SIMULATION = (
+        "external_policy_on_manchester_calibrated_simulation"
     )
 
 
@@ -260,15 +260,15 @@ class ManchesterResearchLineage(ManchesterSnapshotModel):
     capability_acceptance_performed: Literal[False] = False
     domain_validity_established: Literal[False] = False
     causal_claim_available: Literal[False] = False
-    randy_policy_validated_for_manchester: Literal[False] = False
+    external_policy_validated_for_manchester: Literal[False] = False
     generated_analysis_sites_are_canonical_infrastructure: Literal[False] = False
     interpretation_statement: Literal[
         "A complete lineage proves that named artifacts form the declared Manchester-to-VEC "
-        "software chain; it does not prove Manchester realism, Randy-policy domain validity, "
+        "software chain; it does not prove Manchester realism, external-policy domain validity, "
         "causality, public-hosting permission, or capability acceptance."
     ] = (
         "A complete lineage proves that named artifacts form the declared Manchester-to-VEC "
-        "software chain; it does not prove Manchester realism, Randy-policy domain validity, "
+        "software chain; it does not prove Manchester realism, external-policy domain validity, "
         "causality, public-hosting permission, or capability acceptance."
     )
 
@@ -456,4 +456,4 @@ def _evidence_label(
         ManchesterLineageStageName.FCD_PREPROCESSING,
     }:
         return ManchesterLineageEvidenceLabel.MANCHESTER_CALIBRATED_SIMULATION
-    return ManchesterLineageEvidenceLabel.RANDY_POLICY_ON_MANCHESTER_CALIBRATED_SIMULATION
+    return ManchesterLineageEvidenceLabel.EXTERNAL_POLICY_ON_MANCHESTER_CALIBRATED_SIMULATION

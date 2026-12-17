@@ -19,20 +19,18 @@ from traffictwin.integration.manchester.bus_trajectory import (
 )
 from traffictwin.integration.manchester.bus_vec_bridge import (
     BRIDGED_TRACE_KEYS,
+    MAX_VEHICLES_PER_TIMESTEP,
     OCCUPANCY_HEADER,
     STANDING_BRIDGE_LIMITATIONS,
     UNBRIDGED_TRACE_KEYS,
     VEC06_TRACE_KEYS,
+    BusTracePlacement,
+    BusTracePreprocessRequest,
     BusVecBridgeError,
     BusVecBridgeResult,
     BusVecRequestDraft,
     build_vec06_inputs,
     reconcile_spans_with_mask,
-)
-from traffictwin.integration.vec_preprocessing.models import (
-    MAX_VEHICLES_PER_TIMESTEP,
-    VecFcdPreprocessRequest,
-    VecGreedyUrbanPlacement,
 )
 
 SHA_A = "a" * 64
@@ -96,9 +94,7 @@ def _derivation(*tracks: VehicleTrack, trace_label: str = "b1-synthetic") -> Bus
     return BusTraceDerivation(report=_report(trace_label), tracks=tuple(tracks))
 
 
-def _build(
-    *tracks: VehicleTrack, placement: VecGreedyUrbanPlacement | None = None
-) -> BusVecBridgeResult:
+def _build(*tracks: VehicleTrack, placement: BusTracePlacement | None = None) -> BusVecBridgeResult:
     return build_vec06_inputs(
         _derivation(*tracks),
         input_id=INPUT_ID,
@@ -375,7 +371,7 @@ def test_the_admission_literal_cannot_be_set_true() -> None:
             scenario_day="2026-07-20",
             window_label="w",
             sumo_seed=0,
-            placement=VecGreedyUrbanPlacement(),
+            placement=BusTracePlacement(),
             trace_label="t",
             window_start_s=0,
             timestep_count=1,
@@ -410,7 +406,7 @@ def test_the_draft_composes_the_accepted_request_only_with_caller_digests() -> N
         network_sha256=SHA_B,
     )
 
-    assert isinstance(request, VecFcdPreprocessRequest)
+    assert isinstance(request, BusTracePreprocessRequest)
     assert request.capability_id == "VEC-06"
     assert request.input_id == draft.input_id
     assert request.sumo_seed == draft.sumo_seed
@@ -422,10 +418,10 @@ def test_placement_defaults_to_the_accepted_models_own_default() -> None:
     draft = _build(_track("token-a", (0, 3))).request_draft
     chosen = _build(
         _track("token-a", (0, 3)),
-        placement=VecGreedyUrbanPlacement(radius_m=250.0, max_rsus=8),
+        placement=BusTracePlacement(radius_m=250.0, max_rsus=8),
     ).request_draft
 
-    assert draft.placement == VecGreedyUrbanPlacement()
+    assert draft.placement == BusTracePlacement()
     assert chosen.placement.radius_m == 250.0
     assert chosen.placement.max_rsus == 8
 
@@ -455,3 +451,20 @@ def test_an_oversized_fleet_is_refused_before_any_array_is_allocated() -> None:
 
     with pytest.raises(BusVecBridgeError, match="concurrent slots"):
         _build(*crowd)
+
+
+def test_bridge_has_no_external_preprocessing_dependency() -> None:
+    import inspect
+
+    import traffictwin.integration.manchester.bus_vec_bridge as bridge
+
+    source = inspect.getsource(bridge)
+    assert "integration.vec_" not in source
+    request = _build(_track("token-a", (0, 3))).request_draft.to_preprocess_request(
+        fcd_file="derived/bus_fcd.xml",
+        fcd_sha256=SHA_A,
+        network_file="derived/network.net.xml",
+        network_sha256=SHA_B,
+    )
+    assert "source_commit" not in request.model_dump()
+    assert request.vec06_admitted is False

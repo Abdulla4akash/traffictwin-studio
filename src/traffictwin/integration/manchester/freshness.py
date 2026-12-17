@@ -31,7 +31,7 @@ FreshnessSource: TypeAlias = Literal[
     "dft_aadf",
     "webtris_daily",
     "tfgm_signals",
-    "randy_tos",
+    "external_evaluator",
     "national_highways_closures",
     "national_highways_speed_limits",
     "national_highways_vms",
@@ -289,7 +289,7 @@ class SourceFreshnessEvaluation(ManchesterFreshnessModel):
                 {"dft_raw_counts", "dft_count_points", "dft_aadf", "webtris_daily"}
             ),
             "static_reference_has_no_traffic_freshness": frozenset({"tfgm_signals"}),
-            "simulation_clock_has_no_wall_freshness": frozenset({"randy_tos"}),
+            "simulation_clock_has_no_wall_freshness": frozenset({"external_evaluator"}),
             "cached_snapshot_during_service_outage": frozenset(
                 {
                     "bods_siri_vm",
@@ -383,7 +383,7 @@ def source_freshness_policy(source: FreshnessSource) -> SourceFreshnessPolicy:
             missing_timestamp_behaviour="not_applicable",
             display_wording="Versioned infrastructure reference; no traffic freshness state.",
         )
-    if source == "randy_tos":
+    if source == "external_evaluator":
         return SourceFreshnessPolicy(
             source=source,
             source_time_basis="simulation_clock",
@@ -451,7 +451,7 @@ def evaluate_source_freshness(
             None,
             "static_reference_has_no_traffic_freshness",
         )
-    if request.source == "randy_tos":
+    if request.source == "external_evaluator":
         return result(
             "not_applicable",
             None,

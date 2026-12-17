@@ -16,8 +16,11 @@ from typing import Literal, TypeVar, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from traffictwin.integration.vec_campaign.analysis import VecCampaignAnalysis
-from traffictwin.integration.vec_campaign.models import VecCampaignDesign, VecCampaignReceipt
+from traffictwin.platform.campaign_contracts import (
+    CampaignAnalysis,
+    CampaignDesign,
+    CampaignReceipt,
+)
 from traffictwin.platform.scenario_registry import (
     EventReceipt,
     RegistryEvent,
@@ -270,7 +273,7 @@ class ScenarioLifecycleService:
         self, scenario_id: str, expected_prior_digest: str, artifact_path: Path
     ) -> EventReceipt:
         raw = self._read_import_artifact(artifact_path)
-        design = _parse_model(VecCampaignDesign, raw, "APPROVAL_ARTIFACT_INVALID")
+        design = _parse_model(CampaignDesign, raw, "APPROVAL_ARTIFACT_INVALID")
         record = self._registry.get_timeline(scenario_id).scenario
         predeclaration_digest = self._validate_approved_design(record, design)
         artifact_digest = _sha256(raw)
@@ -295,7 +298,7 @@ class ScenarioLifecycleService:
         self, scenario_id: str, expected_prior_digest: str, artifact_path: Path
     ) -> EventReceipt:
         raw = self._read_import_artifact(artifact_path)
-        receipt = _parse_model(VecCampaignReceipt, raw, "EXECUTION_ARTIFACT_INVALID")
+        receipt = _parse_model(CampaignReceipt, raw, "EXECUTION_ARTIFACT_INVALID")
         timeline = self._registry.get_timeline(scenario_id)
         self._validate_execution(timeline.scenario, timeline.events, receipt)
         if receipt.status.value == "refused":
@@ -348,7 +351,7 @@ class ScenarioLifecycleService:
         self, scenario_id: str, expected_prior_digest: str, artifact_path: Path
     ) -> EventReceipt:
         raw = self._read_import_artifact(artifact_path)
-        analysis = _parse_model(VecCampaignAnalysis, raw, "ANALYSIS_ARTIFACT_INVALID")
+        analysis = _parse_model(CampaignAnalysis, raw, "ANALYSIS_ARTIFACT_INVALID")
         timeline = self._registry.get_timeline(scenario_id)
         receipt_digest = self._validate_analysis(timeline.scenario, timeline.events, analysis)
         event = RegistryEvent(
@@ -496,7 +499,7 @@ class ScenarioLifecycleService:
             )
         return self._read_regular(resolved)
 
-    def _validate_approved_design(self, record: ScenarioRecord, design: VecCampaignDesign) -> str:
+    def _validate_approved_design(self, record: ScenarioRecord, design: CampaignDesign) -> str:
         if record.execution_design_digest is None:
             raise ScenarioLifecycleError(
                 "DRAFT_PROVENANCE_INVALID", "scenario lacks an execution-design binding"
@@ -516,7 +519,7 @@ class ScenarioLifecycleService:
 
     def _require_approval_event(self, record: ScenarioRecord, payload: dict[str, str]) -> None:
         raw = self._artifact_by_digest(payload.get("approval_artifact_digest", ""))
-        design = _parse_model(VecCampaignDesign, raw, "APPROVAL_ARTIFACT_INVALID")
+        design = _parse_model(CampaignDesign, raw, "APPROVAL_ARTIFACT_INVALID")
         predeclaration_digest = self._validate_approved_design(record, design)
         expected = {
             "approved_by": design.approval.approved_by,
@@ -535,11 +538,11 @@ class ScenarioLifecycleService:
         self,
         record: ScenarioRecord,
         events: tuple[RegistryEvent, ...],
-        receipt: VecCampaignReceipt,
+        receipt: CampaignReceipt,
     ) -> None:
         approval_event = _one_event(events, "approval_bound", "EXECUTION_AUTHORITY_MISSING")
         approval_raw = self._artifact_by_digest(approval_event.payload["approval_artifact_digest"])
-        design = _parse_model(VecCampaignDesign, approval_raw, "APPROVAL_ARTIFACT_INVALID")
+        design = _parse_model(CampaignDesign, approval_raw, "APPROVAL_ARTIFACT_INVALID")
         self._validate_approved_design(record, design)
         if (
             receipt.design_fingerprint != design.fingerprint()
@@ -573,7 +576,7 @@ class ScenarioLifecycleService:
         self,
         record: ScenarioRecord,
         events: tuple[RegistryEvent, ...],
-        analysis: VecCampaignAnalysis,
+        analysis: CampaignAnalysis,
     ) -> str:
         del record
         execution = _one_event(events, "execution_receipted", "EXECUTION_RECEIPT_MISSING")
@@ -666,7 +669,7 @@ class ScenarioLifecycleService:
         try:
             if event.event_type == "execution_receipted":
                 raw = self._artifact_by_digest(event.payload.get("receipt_digest", ""))
-                receipt = _parse_model(VecCampaignReceipt, raw, "EXECUTION_ARTIFACT_INVALID")
+                receipt = _parse_model(CampaignReceipt, raw, "EXECUTION_ARTIFACT_INVALID")
                 self._validate_execution(record, events, receipt)
                 return event.payload == {
                     "design_fingerprint": record.draft_design_digest,
@@ -695,7 +698,7 @@ class ScenarioLifecycleService:
                 }
             if event.event_type == "analysis_bound":
                 raw = self._artifact_by_digest(event.payload.get("analysis_digest", ""))
-                analysis = _parse_model(VecCampaignAnalysis, raw, "ANALYSIS_ARTIFACT_INVALID")
+                analysis = _parse_model(CampaignAnalysis, raw, "ANALYSIS_ARTIFACT_INVALID")
                 receipt_digest = self._validate_analysis(record, events, analysis)
                 return event.payload == {
                     "analysis_digest": _sha256(raw),
@@ -824,7 +827,7 @@ def _execution_projection_from_draft(draft: dict[str, object]) -> dict[str, obje
     return projection
 
 
-def _execution_projection_from_design(design: VecCampaignDesign) -> dict[str, object]:
+def _execution_projection_from_design(design: CampaignDesign) -> dict[str, object]:
     payload = design.model_dump(mode="json")
     return {
         "schema_version": payload["schema_version"],

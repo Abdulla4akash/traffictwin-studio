@@ -76,8 +76,8 @@ class TestSourcesWithoutAcceptedTermsStayUnavailable:
         states = source_freshness_policy("tfgm_signals").eligible_truth_states
         assert set(states) == {"unavailable", "synthetic"}
 
-    def test_randy_tos_offers_no_real_state(self) -> None:
-        states = source_freshness_policy("randy_tos").eligible_truth_states
+    def test_external_evaluator_offers_no_real_state(self) -> None:
+        states = source_freshness_policy("external_evaluator").eligible_truth_states
         assert set(states) == {"unavailable", "synthetic"}
 
     @pytest.mark.parametrize("source", _ALL_SOURCES)

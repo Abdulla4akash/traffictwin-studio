@@ -105,7 +105,7 @@ def dual_evidence(**changes: object) -> ManchesterSpatialPointEvidence:
 def test_policy_matrix_records_crs_runtime_and_no_inferred_joins() -> None:
     dual_sources = {"dft", "tfgm_signals"}
     direct_sources = {"webtris", "bods_siri_vm", "synthetic"}
-    unavailable_sources = {"randy_tos", "sumo_vec", "analysis_rsu"}
+    unavailable_sources = {"external_evaluator", "sumo_vec", "analysis_rsu"}
 
     for source in sorted(dual_sources | direct_sources | unavailable_sources):
         policy = source_spatial_policy(source)  # type: ignore[arg-type]

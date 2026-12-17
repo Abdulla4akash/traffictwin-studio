@@ -7,7 +7,6 @@ access, coordinate projection, source joins, or scientific calculation.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -48,10 +47,6 @@ from traffictwin.integration.manchester.map_layers import (
 )
 from traffictwin.integration.manchester.models import sha256_hex
 from traffictwin.integration.manchester.national_highways_live import overlay_relative_path
-from traffictwin.integration.manchester.randy import (
-    RandyManchesterBridgeReport,
-    load_randy_manchester_bridge,
-)
 from traffictwin.integration.manchester.spatial import GeographicScope
 from traffictwin.integration.manchester.webtris_acquisition import (
     WebtrisAcceptedSnapshotCatalogue,
@@ -74,7 +69,6 @@ MANCHESTER_SCENE_DIRECTORY = Path("manchester/scenes")
 MANCHESTER_SCENE_MAX_BYTES = 8 * 1024 * 1024
 
 SceneLoadStatus = Literal["available", "unavailable", "rejected"]
-RandyCaseStudyStatus = Literal["available", "unconfigured", "rejected"]
 SceneFreshnessState: TypeAlias = FreshnessTruthState | Literal["not_applicable"]
 LiveAcquisitionStatus = Literal[
     "ready",
@@ -144,15 +138,6 @@ class LiveAcquisitionReadiness:
     status: LiveAcquisitionStatus
     message: str
     ready: bool
-
-
-@dataclass(frozen=True, slots=True)
-class LocalRandyCaseStudy:
-    """Display-safe state for one optional verified VEC-11 pack."""
-
-    status: RandyCaseStudyStatus
-    message: str
-    report: RandyManchesterBridgeReport | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,77 +251,6 @@ class FilteredManchesterScene:
         return tuple(
             sorted({point.geographic_scope for layer in self.layers for point in layer.points})
         )
-
-
-def load_local_randy_case_study(
-    pack_path: str | Path | None,
-) -> LocalRandyCaseStudy:
-    """Load the accepted sanitised pack without retaining or displaying its path."""
-
-    if pack_path is None or not str(pack_path).strip():
-        return LocalRandyCaseStudy(
-            status="unconfigured",
-            message=(
-                "Set TRAFFICTWIN_RANDY_PACK_PATH to the accepted VEC-11 dissertation pack "
-                "to enable this optional local case study."
-            ),
-        )
-    try:
-        report = load_randy_manchester_bridge(Path(pack_path))
-    except (OSError, ValueError):
-        return LocalRandyCaseStudy(
-            status="rejected",
-            message=(
-                "The configured Randy/TOS case-study pack failed its accepted VEC-11 "
-                "integrity and permission contract."
-            ),
-        )
-    return LocalRandyCaseStudy(
-        status="available",
-        message="Accepted sanitised Randy/TOS case-study evidence loaded locally.",
-        report=report,
-    )
-
-
-def randy_sample_rows(report: RandyManchesterBridgeReport) -> list[dict[str, object]]:
-    """Return only the explicitly sanitised sample fields approved by VEC-11."""
-
-    return [
-        {
-            "Sample": sample.sample_id,
-            "Scenario": sample.scenario,
-            "Task class": sample.task_class.value,
-            "Deadline met": sample.deadline_met,
-            "Latency (rounded 10 ms)": sample.latency_ms_rounded_10,
-            "Slot tier": sample.slot_tier,
-            "EV slot": sample.slot_is_ev,
-            "Decision": sample.action.value,
-            "Target availability": sample.target_availability.value,
-            "Trip duration (rounded 10 s)": sample.trip_duration_s_rounded_10,
-            "Route length (rounded 100 m)": sample.trip_route_length_m_rounded_100,
-        }
-        for sample in report.samples
-    ]
-
-
-def randy_metric_rows(report: RandyManchesterBridgeReport) -> list[dict[str, object]]:
-    """Render available and unavailable aggregate states without filling missing values."""
-
-    return [
-        {
-            "Metric": metric.metric_key,
-            "Status": metric.status,
-            "Value": (
-                "unavailable"
-                if metric.value is None
-                else json.dumps(metric.value, sort_keys=True, separators=(",", ":"))
-            ),
-            "Unit": metric.unit,
-            "Scope": metric.scope,
-            "Missing evidence": "; ".join(metric.missing_evidence),
-        }
-        for metric in report.metrics
-    ]
 
 
 def load_local_webtris_catalogue(

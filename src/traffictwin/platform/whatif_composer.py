@@ -56,10 +56,10 @@ from urllib.request import Request, urlopen
 
 from pydantic import Field, ValidationError, model_validator
 
-from traffictwin.integration.vec_campaign.models import (
+from traffictwin.platform.campaign_contracts import (
     MAX_CAMPAIGN_CELLS,
-    VecCampaignArm,
-    VecCampaignBudget,
+    CampaignArm,
+    CampaignBudget,
 )
 from traffictwin.platform.outcome_predictor import (
     BASELINE_ACTOR,
@@ -643,17 +643,17 @@ def _design_draft(
 
     Every field the schema can validate without an approval is validated here
     (arms, budget, cell count, run-id shape, pinned trace identity). A real
-    ``VecCampaignDesign`` cannot be constructed from this draft until a human
+    ``CampaignDesign`` cannot be constructed from this draft until a human
     supplies the byte-bound approval — that gate belongs to the instrument.
     """
 
     requested = form.requested_capacity
-    baseline_arm = VecCampaignArm(
+    baseline_arm = CampaignArm(
         label=f"cap-{form.baseline_capacity:g}",
         rsu_capacity_per_vehicle=form.baseline_capacity,
     )
-    variation_arm = VecCampaignArm(label=f"cap-{requested:g}", rsu_capacity_per_vehicle=requested)
-    budget = VecCampaignBudget(
+    variation_arm = CampaignArm(label=f"cap-{requested:g}", rsu_capacity_per_vehicle=requested)
+    budget = CampaignBudget(
         max_cells=min(cost.cells, MAX_CAMPAIGN_CELLS),
         max_total_output_bytes=cost.max_total_output_bytes,
         halt_on_failure=True,
@@ -819,8 +819,8 @@ def _predeclaration_markdown(
         "",
         "The unmodified campaign instrument's predeclared STA-01 comparison per "
         "variation arm against the baseline arm, plus per-arm descriptives; "
-        "exploratory, no significance claim; analysis rendered by the committed "
-        "`vec_campaign` analysis path only.",
+        "exploratory, no significance claim; the analysis artifact must validate "
+        "against the platform's neutral campaign-analysis contract.",
         "",
         "## 8. Prediction and verdict rule",
         "",
@@ -906,8 +906,8 @@ def render_prediction_card(outcome: PredictionRecord | PredictionRefusal) -> str
         lines.append("")
         lines.append(
             f"producer-derived; citation set: `{PRODUCER_CITATION_REFERENCE}` "
-            f"(engine `{PRODUCER_CITATION_BUNDLE['engine_version']}`, author "
-            f"{PRODUCER_CITATION_BUNDLE['author']})"
+            f"(engine `{PRODUCER_CITATION_BUNDLE['engine_version']}`; attribution in "
+            "the requirements record)"
         )
         return "\n".join(lines)
     return "\n".join(

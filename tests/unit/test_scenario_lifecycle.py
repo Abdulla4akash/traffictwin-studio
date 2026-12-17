@@ -14,19 +14,16 @@ from traffictwin.experiments import (
     PairedStudyConfig,
     evaluate_paired_statistical_study,
 )
-from traffictwin.integration.vec_campaign.analysis import (
-    STANDING_ANALYSIS_LIMITATIONS,
-    VecArmDescriptives,
-    VecCampaignAnalysis,
-    VecCampaignComparison,
-)
-from traffictwin.integration.vec_campaign.models import (
-    VecCampaignApproval,
-    VecCampaignCell,
-    VecCampaignCellState,
-    VecCampaignDesign,
-    VecCampaignReceipt,
-    VecCampaignStatus,
+from traffictwin.platform.campaign_contracts import (
+    ArmDescriptives,
+    CampaignAnalysis,
+    CampaignApproval,
+    CampaignCell,
+    CampaignCellState,
+    CampaignComparison,
+    CampaignDesign,
+    CampaignReceipt,
+    CampaignStatus,
 )
 from traffictwin.platform.outcome_predictor import LoadedFit, load_outcome_predictor_fit
 from traffictwin.platform.scenario_lifecycle import (
@@ -48,6 +45,8 @@ ROOT = Path(__file__).resolve().parents[2]
 FIT_PATH = ROOT / "docs" / "platform" / "outcome_predictor_fit.json"
 NOW = "2026-08-02T10:00:00+00:00"
 LATER = "2026-08-02T10:05:00+00:00"
+
+_ANALYSIS_LIMITATIONS = ("Exploratory candidate evidence only; no confirmatory claim.",)
 
 
 def _admission_authority(record: ScenarioAdmissionRecord, raw: bytes) -> bool:
@@ -99,10 +98,10 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _approved_design(authority: Path, draft: ComposerDraft) -> tuple[VecCampaignDesign, Path]:
+def _approved_design(authority: Path, draft: ComposerDraft) -> tuple[CampaignDesign, Path]:
     predeclaration = authority / "approved-predeclaration.md"
     predeclaration.write_text("# Reviewed scenario predeclaration\n", encoding="utf-8")
-    approval = VecCampaignApproval(
+    approval = CampaignApproval(
         predeclaration_path=predeclaration.name,
         predeclaration_sha256=_sha(predeclaration),
         approved_by="A. Owner",
@@ -110,7 +109,7 @@ def _approved_design(authority: Path, draft: ComposerDraft) -> tuple[VecCampaign
         approved_at_utc=NOW,
     )
     source = draft.design_draft
-    design = VecCampaignDesign(
+    design = CampaignDesign(
         schema_version="1.0",
         method_version=source["schema_mirrors"],
         experiment_id=source["experiment_id"],
@@ -135,31 +134,32 @@ def _approved_design(authority: Path, draft: ComposerDraft) -> tuple[VecCampaign
     return design, _write_model(authority / "approved-design.json", design)
 
 
-def _receipt(design: VecCampaignDesign) -> VecCampaignReceipt:
-    cells: list[VecCampaignCell] = []
+def _receipt(design: CampaignDesign) -> CampaignReceipt:
+    cells: list[CampaignCell] = []
     for arm in design.arms():
         for seed in design.fleet_seeds:
-            request = design.cell_request(arm, seed)
+            run_id = design.cell_run_id(arm.label, seed)
+            request_fingerprint = hashlib.sha256(run_id.encode()).hexdigest()
             cells.append(
-                VecCampaignCell(
+                CampaignCell(
                     arm_label=arm.label,
                     fleet_seed=seed,
-                    run_id=request.run_id,
-                    request_fingerprint=request.fingerprint(),
-                    state=VecCampaignCellState.ADMITTED,
+                    run_id=run_id,
+                    request_fingerprint=request_fingerprint,
+                    state=CampaignCellState.ADMITTED,
                     output_directory_name=f"{arm.label}-fs{seed}",
                     elapsed_seconds=1.0,
                     output_bytes=10,
-                    receipt_fingerprint=hashlib.sha256(request.run_id.encode()).hexdigest(),
+                    receipt_fingerprint=hashlib.sha256(run_id.encode()).hexdigest(),
                     registry_run_id=f"registry-{arm.label}-fs{seed}",
                     admission_stable_fingerprint=hashlib.sha256(
-                        f"admission:{request.run_id}".encode()
+                        f"admission:{run_id}".encode()
                     ).hexdigest(),
                     detail="synthetic admitted test cell",
                 )
             )
-    return VecCampaignReceipt(
-        status=VecCampaignStatus.COMPLETED,
+    return CampaignReceipt(
+        status=CampaignStatus.COMPLETED,
         design_fingerprint=design.fingerprint(),
         experiment_id=design.experiment_id,
         phase=design.phase,
@@ -180,7 +180,7 @@ def _receipt(design: VecCampaignDesign) -> VecCampaignReceipt:
     )
 
 
-def _analysis(design: VecCampaignDesign) -> VecCampaignAnalysis:
+def _analysis(design: CampaignDesign) -> CampaignAnalysis:
     config = PairedStudyConfig(
         experiment_id=design.experiment_id,
         baseline_seed_id=design.baseline_arm.label,
@@ -191,7 +191,7 @@ def _analysis(design: VecCampaignDesign) -> VecCampaignAnalysis:
         expected_random_seeds=design.fleet_seeds,
     )
     study = evaluate_paired_statistical_study([], config)
-    return VecCampaignAnalysis(
+    return CampaignAnalysis(
         experiment_id=design.experiment_id,
         design_fingerprint=design.fingerprint(),
         campaign_status="completed",
@@ -199,7 +199,7 @@ def _analysis(design: VecCampaignDesign) -> VecCampaignAnalysis:
         baseline_label=design.baseline_arm.label,
         admitted_collection_count=0,
         comparisons=[
-            VecCampaignComparison(
+            CampaignComparison(
                 variation_label=design.variation_arms[0].label,
                 study_status=study.status.value,
                 admitted_pair_count=0,
@@ -207,7 +207,7 @@ def _analysis(design: VecCampaignDesign) -> VecCampaignAnalysis:
             )
         ],
         primary_descriptives=[
-            VecArmDescriptives(
+            ArmDescriptives(
                 arm_label=design.baseline_arm.label,
                 metric_key=design.primary_metric_key,
                 seed_values={"30": 0.5},
@@ -217,7 +217,7 @@ def _analysis(design: VecCampaignDesign) -> VecCampaignAnalysis:
             )
         ],
         generated_at_utc=LATER,
-        limitations=list(STANDING_ANALYSIS_LIMITATIONS),
+        limitations=list(_ANALYSIS_LIMITATIONS),
     )
 
 
@@ -230,7 +230,7 @@ def _approve_and_execute(
     service: ScenarioLifecycleService,
     authority: Path,
     draft: ComposerDraft,
-) -> tuple[str, VecCampaignDesign, Path, Path, str]:
+) -> tuple[str, CampaignDesign, Path, Path, str]:
     scenario_id, genesis = _register(service, draft)
     design, design_path = _approved_design(authority, draft)
     approved = service.bind_approval(scenario_id, genesis, design_path)
@@ -562,3 +562,15 @@ def test_no_execution_or_artifact_writer_surface_exists() -> None:
         "create_approval",
     ):
         assert forbidden not in source
+
+
+def test_lifecycle_contracts_do_not_depend_on_external_evaluator_adapters() -> None:
+    import inspect
+
+    import traffictwin.platform.campaign_contracts as contracts
+    import traffictwin.platform.scenario_lifecycle as lifecycle
+
+    for module in (contracts, lifecycle):
+        source = inspect.getsource(module)
+        assert "integration.vec_" not in source
+        assert "integration.tos" not in source

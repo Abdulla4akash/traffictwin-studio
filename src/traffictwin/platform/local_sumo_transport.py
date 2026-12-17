@@ -226,7 +226,7 @@ class LocalSumoPreparation(LocalSumoModel):
     staged_private_workspace: Literal[True] = True
     synthetic: Literal[True] = True
     manchester_traffic: Literal[False] = False
-    randy_vec_evidence: Literal[False] = False
+    external_evaluator_evidence: Literal[False] = False
     real_world_validation: Literal[False] = False
     evidence: Literal[False] = False
     scientific_use: Literal[False] = False

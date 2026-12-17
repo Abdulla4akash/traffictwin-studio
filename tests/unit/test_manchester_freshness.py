@@ -55,7 +55,7 @@ def test_policy_matrix_refuses_retrieval_time_and_near_live_claims() -> None:
         "dft_aadf",
         "webtris_daily",
         "tfgm_signals",
-        "randy_tos",
+        "external_evaluator",
         "synthetic",
     )
     policies = [source_freshness_policy(source) for source in sources]
@@ -171,7 +171,7 @@ def test_webtris_is_historical_but_cached_outage_evidence_is_stale() -> None:
     ("source", "reason"),
     [
         ("tfgm_signals", "static_reference_has_no_traffic_freshness"),
-        ("randy_tos", "simulation_clock_has_no_wall_freshness"),
+        ("external_evaluator", "simulation_clock_has_no_wall_freshness"),
     ],
 )
 def test_reference_and_simulation_sources_are_not_wall_clock_freshness(

@@ -83,7 +83,7 @@ def test_analysis_window_is_half_open() -> None:
         ),
         (DateOnlyTime(source_date=date(2026, 7, 22)), "date_only_has_no_instant"),
         (
-            SimulationClockTime(timestamp_s=Decimal("30"), clock_domain="randy_tos"),
+            SimulationClockTime(timestamp_s=Decimal("30"), clock_domain="external_evaluator"),
             "simulation_clock_is_not_wall_clock",
         ),
     ],

@@ -84,7 +84,7 @@ def test_the_executor_is_never_imported_or_referenced() -> None:
         encoding="utf-8"
     )
     assert "execute_campaign" not in source
-    assert "vec_campaign.service" not in source
+    assert "integration.vec_campaign" not in source
     assert not hasattr(composer_module, "execute_campaign")
 
 
@@ -188,9 +188,7 @@ def test_a_real_design_cannot_be_built_from_the_draft_without_a_human(
 ) -> None:
     from pydantic import ValidationError
 
-    from traffictwin.integration.vec_campaign.models import (
-        VecCampaignApproval,
-    )
+    from traffictwin.platform.campaign_contracts import CampaignApproval
 
     draft = compose_scenario(_form(), loaded, generated_at_utc=GENERATED_AT)
     assert draft.design_draft["approval"] == {
@@ -200,7 +198,7 @@ def test_a_real_design_cannot_be_built_from_the_draft_without_a_human(
     # The instrument's approval model refuses placeholder identities, so the
     # unsigned draft cannot be promoted by an agent filling in a placeholder.
     with pytest.raises(ValidationError):
-        VecCampaignApproval(
+        CampaignApproval(
             predeclaration_path="docs/evaluation/drafts/x.md",
             predeclaration_sha256="0" * 64,
             approved_by="TBD",
@@ -623,7 +621,9 @@ def test_artifacts_carry_the_producer_citation_bundle(loaded: LoadedFit, tmp_pat
     draft = compose_scenario(_form(), loaded, generated_at_utc=GENERATED_AT)
     assert "Citation and standing" in draft.predeclaration_markdown
     assert "producer_citation_requirements.md" in draft.predeclaration_markdown
-    assert "vec_env" in draft.predeclaration_markdown
+    assert "requirements_record" in draft.predeclaration_markdown
+    for producer_term in ("vec_env", "tos-data", "Randy"):
+        assert producer_term not in draft.predeclaration_markdown
     record = predict(VecScenario(trace="we", capacity=1.0, actor=TRAINED_ACTOR), loaded)
     card = render_prediction_card(record)
     assert "producer_citation_requirements.md" in card

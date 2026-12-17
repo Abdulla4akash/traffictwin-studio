@@ -271,7 +271,7 @@ def test_frozen_styles_use_symbol_and_text_not_only_colour() -> None:
         "webtris",
         "tfgm_signals",
         "bods_siri_vm",
-        "randy_tos",
+        "external_evaluator",
         "sumo_vec",
         "analysis_rsu",
         "synthetic",

@@ -25,7 +25,6 @@ from traffictwin.integration.manchester.dft import (
     DftRawCountRecord,
 )
 from traffictwin.integration.manchester.models import ManchesterSnapshotModel
-from traffictwin.integration.manchester.randy import RandyManchesterBridgeReport
 from traffictwin.integration.manchester.tfgm_signals import (
     COORDINATE_TOLERANCE_METRES,
     TfgmSignalLocation,
@@ -43,7 +42,7 @@ SpatialSource: TypeAlias = Literal[
     "webtris",
     "tfgm_signals",
     "bods_siri_vm",
-    "randy_tos",
+    "external_evaluator",
     "national_highways_closures",
     "national_highways_speed_limits",
     "national_highways_vms",
@@ -231,7 +230,15 @@ class SpatialAdmissionPolicy(ManchesterSpatialModel):
                 "identity_wgs84",
                 None,
             ),
-            "randy_tos": ((), (), "unavailable", "none", "unavailable", "unavailable", None),
+            "external_evaluator": (
+                (),
+                (),
+                "unavailable",
+                "none",
+                "unavailable",
+                "unavailable",
+                None,
+            ),
             "sumo_vec": (
                 (),
                 (),
@@ -601,7 +608,7 @@ def source_spatial_policy(source: SpatialSource) -> SpatialAdmissionPolicy:
             "webtris": "strategic_road_detector",
             "tfgm_signals": "traffic_signal_site",
             "bods_siri_vm": "transit_vehicle_position",
-            "randy_tos": "unavailable",
+            "external_evaluator": "unavailable",
             "sumo_vec": "simulation_position",
             "analysis_rsu": "analysis_site",
             "synthetic": "synthetic_point",
@@ -632,7 +639,7 @@ def source_spatial_policy(source: SpatialSource) -> SpatialAdmissionPolicy:
     required_scope: GeographicScope = "unavailable"
     required_basis: ScopeBasis = "none"
     geometry_by_source: dict[SpatialSource, GeometryMeaning] = {
-        "randy_tos": "unavailable",
+        "external_evaluator": "unavailable",
         "sumo_vec": "simulation_position",
         "analysis_rsu": "analysis_site",
         "dft": "road_count_point",
@@ -667,7 +674,7 @@ def spatial_policy_catalogue() -> tuple[SpatialAdmissionPolicy, ...]:
         "national_highways_closures",
         "national_highways_speed_limits",
         "national_highways_vms",
-        "randy_tos",
+        "external_evaluator",
         "sumo_vec",
         "synthetic",
         "tfgm_signals",
@@ -935,15 +942,21 @@ def bods_spatial_evidence(
     )
 
 
-def randy_spatial_evidence(
-    report: RandyManchesterBridgeReport,
+def external_evaluator_spatial_evidence(
+    source_record_fingerprint: str,
+    *,
+    point_id: str = "external-evaluator:non-geographic",
 ) -> ManchesterSpatialPointEvidence:
-    """Represent the audited bridge's missing geographic projection without invention."""
+    """Represent external-evaluator evidence's missing geographic projection.
+
+    External evaluator results are simulation-clock artifacts with no audited
+    Manchester geography; this records that absence without inventing a point.
+    """
 
     return ManchesterSpatialPointEvidence(
-        source="randy_tos",
-        source_record_fingerprint=report.fingerprint(),
-        point_id="randy:vec11-sanitised-pack",
+        source="external_evaluator",
+        source_record_fingerprint=source_record_fingerprint,
+        point_id=point_id,
         coordinate_kind="unknown",
         geographic_scope="unavailable",
         scope_basis="none",
