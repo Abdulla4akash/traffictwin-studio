@@ -126,84 +126,225 @@ function svg(tag, attrs, content) {
   if (content !== undefined) node.textContent = content;
   return node;
 }
+// Evenly spaced axis values on a 1, 2, 2.5 or 5 step. The range always includes
+// zero so equal vertical distances mean equal differences from zero.
+function axisTicks(low, high, count = 4) {
+  const span = Math.max(high - low, 1e-9);
+  const raw = span / count;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(f => f * power).find(s => s >= raw - 1e-12);
+  const first = Math.floor(low / step + 1e-9) * step;
+  const ticks = [];
+  for (let v = first; v < high + step - 1e-9; v += step) ticks.push(Number(v.toPrecision(12)));
+  if (ticks.at(-1) < high) ticks.push(Number((ticks.at(-1) + step).toPrecision(12)));
+  return ticks;
+}
+const units = {"RSU load": ["%", " pp"], "Traffic speed": [" m/s", " m/s"], "Queue": [" tasks", " tasks"]};
+const axisUnit = {"RSU load": "%", "Traffic speed": "m/s", "Queue": "tasks"};
+function reading(value) {
+  if (!Number.isFinite(value)) return "No recorded sample";
+  const unit = units[signal][0];
+  return number(value, 2) + (unit === " tasks" && Math.abs(value) === 1 ? " task" : unit);
+}
+function difference(value) {
+  if (Math.abs(value) < 1e-9) return "no difference";
+  const unit = units[signal][1];
+  return (value > 0 ? "+" : "−") + number(Math.abs(value), 2) +
+    (unit === " tasks" && Math.abs(value) === 1 ? " task" : unit);
+}
+const finite = points => (points ?? []).some(([, value]) => Number.isFinite(value));
+const sampleCount = points => (points ?? []).filter(([, value]) => Number.isFinite(value)).length;
+
+// The chart draws only recorded samples. Lines join consecutive recorded
+// samples of one run and break wherever a run has no sample. Pointer, touch and
+// keyboard choices all snap to a recorded timestamp.
+let plot = null;
+const pad = {left: 44, right: 16, top: 18, bottom: 172};
 function showChart() {
   const box = byId("chart");
-  const series = [baseline.traces[signal], current.traces[signal]];
-  const missing = series.some(points => !points.some(([, value]) => Number.isFinite(value)));
+  const runs = [["Baseline", baseline], [current.name, current]];
+  const series = runs.map(([, run]) => run.traces[signal] ?? []);
+  const absent = runs.filter((_, i) => !finite(series[i])).map(([name]) => name);
+  const missing = absent.length > 0;
   byId("trace-body").hidden = missing;
   byId("missing").hidden = !missing;
   byId("series-name").textContent = current.name;
-  byId("axis").textContent = signals[signal] + " · elapsed seconds";
   for (const button of byId("signals").querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button.textContent === signal));
   }
   if (missing) {
     times = [];
+    plot = null;
+    box.replaceChildren();
+    byId("axis").textContent = signals[signal] + " · elapsed time (s)";
     showFrame();
     byId("missing").textContent = "This comparison needs " + signal.toLowerCase() +
-      " readings for both runs. The variation has no samples for this trace.";
+      " readings for both runs. " + (absent.length === 2 ? "Neither run has" :
+        (absent[0] === "Baseline" ? "The baseline has no" : "The variation has no")) +
+      " samples for this trace. Missing readings are not shown as zero.";
     return;
   }
 
-  times = [...new Set(series.flat().map(([time]) => time))].sort((a, b) => a - b);
+  times = [...new Set(series.flat().filter(([, v]) => Number.isFinite(v)).map(([time]) => time))]
+    .sort((a, b) => a - b);
   const slider = byId("sample");
   slider.max = times.length - 1;
+  if (Number(slider.value) > times.length - 1) slider.value = times.length - 1;
+  byId("axis").textContent = signals[signal] + " · elapsed time (s) · recorded samples: " +
+    runs.map(([name], i) => name + " " + sampleCount(series[i])).join(", ");
   const width = box.clientWidth;
-  if (!width) return;
-  const chart = svg("svg", {role: "img", "aria-label": signals[signal] + " over time for both runs. Select a point or use the slider to inspect each sample."});
-  const max = Math.max(1, ...series.flat().map(([, v]) => v).filter(Number.isFinite));
-  const step = signal === "RSU load" && max <= 100 ? 25 : Math.max(1, Math.ceil(max / 4));
-  const x = time => 35 + (width - 49) * (time - times[0]) / (times.at(-1) - times[0] || 1);
-  const y = value => 174 - 158 * value / (4 * step);
-  for (let i = 0; i <= 4; i++) {
-    const v = step * i;
-    chart.append(svg("line", {x1:35, x2:width-14, y1:y(v), y2:y(v), class:"gridline"}));
-    chart.append(svg("text", {x:25, y:y(v)+4, "text-anchor":"end"}, number(v)));
+  plot = null;
+  if (width) {
+    const values = series.flat().map(([, v]) => v).filter(Number.isFinite);
+    const top = Math.max(1, ...values);
+    // Utilisation keeps its full 0–100% scale so variations stay comparable.
+    const ticks = signal === "RSU load" && top <= 100 && Math.min(...values) >= 0 ?
+      [0, 25, 50, 75, 100] : axisTicks(Math.min(0, ...values), top);
+    const [low, high] = [ticks[0], ticks.at(-1)];
+    const right = width - pad.right;
+    const x = time => pad.left + (right - pad.left) * (time - times[0]) / (times.at(-1) - times[0] || 1);
+    const y = value => pad.bottom - (pad.bottom - pad.top) * (value - low) / (high - low || 1);
+    const chart = svg("svg", {role:"img", style:"touch-action:pan-y",
+      "aria-label": signals[signal] + " for the baseline (dashed line, squares) and " + current.name +
+        " (solid line, circles) at " + times.length + " recorded times. Use the slider below to step through samples."});
+    for (const v of ticks) {
+      chart.append(svg("line", {x1:pad.left, x2:right, y1:y(v), y2:y(v), class:"gridline",
+        "stroke-width": v === 0 ? 1.25 : 1}));
+      chart.append(svg("text", {x:pad.left - 8, y:y(v) + 4, "text-anchor":"end"}, number(v, 2)));
+    }
+    chart.append(svg("text", {x:pad.left - 8, y:8, "text-anchor":"end"}, axisUnit[signal]));
+    const labels = svg("g", {"aria-hidden":"true"});
+    const room = Math.max(1, Math.floor((right - pad.left) / 46));
+    const stride = Math.max(1, Math.ceil(times.length / room));
+    const tickLabels = times.map((time, i) => {
+      const last = i === times.length - 1;
+      const label = svg("text", {x:x(time), y:192, "text-anchor": last && times.length > 1 ? "end" : "middle"},
+        number(time) + (last ? " s" : ""));
+      if (last && times.length > 1) label.setAttribute("x", x(time) + 4);
+      labels.append(label);
+      return label;
+    });
+    chart.append(labels);
+    const hover = svg("line", {y1:pad.top - 6, y2:pad.bottom, stroke:"currentColor",
+      style:"stroke:var(--soft);stroke-dasharray:1 3", visibility:"hidden"});
+    const guide = svg("line", {y1:pad.top - 6, y2:pad.bottom, class:"guide",
+      style:"stroke:var(--ink);stroke-dasharray:none;opacity:.55"});
+    // A transparent strip under the series catches pointer input between
+    // samples and leaves each marker's own tooltip reachable.
+    chart.append(svg("rect", {x:pad.left - 12, y:0, width:right - pad.left + 24, height:pad.bottom + 28,
+      fill:"transparent"}), hover, guide);
+    const marks = [];
+    series.forEach((points, i) => {
+      const colour = i ? "var(--var)" : "var(--base)";
+      const recorded = new Map(points.filter(([, v]) => Number.isFinite(v)));
+      let path = "";
+      let drawing = false;
+      for (const time of times) {
+        const value = recorded.get(time);
+        if (value === undefined) { drawing = false; continue; }
+        path += (drawing ? "L" : "M") + x(time).toFixed(2) + " " + y(value).toFixed(2);
+        drawing = true;
+      }
+      chart.append(svg("path", {d:path, fill:"none", stroke:colour, "stroke-width":i ? 2.25 : 2,
+        "stroke-linejoin":"round", "stroke-dasharray":i ? "none" : "6 4"}));
+      const name = runs[i][0];
+      const byTime = new Map();
+      for (const [t, v] of recorded) {
+        const mark = i ? svg("circle", {cx:x(t), cy:y(v), r:3.25, fill:colour})
+          : svg("rect", {x:x(t) - 3, y:y(v) - 3, width:6, height:6, fill:"var(--panel)",
+            stroke:colour, "stroke-width":1.75});
+        if (i) mark.setAttribute("stroke", "var(--panel)");
+        mark.append(svg("title", {}, name + " · " + number(t) + " s · " + reading(v)));
+        chart.append(mark);
+        byTime.set(t, mark);
+      }
+      marks.push(byTime);
+    });
+    box.replaceChildren(chart);
+    plot = {chart, x, y, guide, hover, marks, tickLabels, stride};
   }
-  const stride = width < 350 ? 5 : 2;
-  times.forEach((time, i) => {
-    if (i % stride === 0 || i === times.length - 1) {
-      chart.append(svg("text", {x:x(time), y:197, "text-anchor":"middle"}, number(time)));
-    }
+  showSample();
+}
+
+// Highlight the chosen sample, describe both runs at that timestamp, and move
+// the replay to a vehicle frame with exactly the same time when one exists.
+function showSample() {
+  if (!times.length) return;
+  const slider = byId("sample");
+  const index = Math.min(Math.max(0, Number(slider.value)), times.length - 1);
+  const chosen = times[index];
+  const runs = [["Baseline", baseline], [current.name, current]];
+  const values = runs.map(([, run]) => {
+    const hit = (run.traces[signal] ?? []).find(([t, v]) => t === chosen && Number.isFinite(v));
+    return hit ? hit[1] : undefined;
   });
-  const chosen = times[Number(slider.value)];
-  chart.append(svg("line", {x1:x(chosen),x2:x(chosen),y1:10,y2:174,class:"guide"}));
+  const both = values.every(Number.isFinite);
+  const change = both ? difference(values[1] - values[0]) : "";
+  const position = "sample " + (index + 1) + " of " + times.length;
   const output = byId("reading");
-  output.replaceChildren(element("b", number(chosen) + " s"));
-  slider.setAttribute("aria-valuetext", number(chosen) + " seconds");
-  series.forEach((points, i) => {
-    const colour = i ? "var(--var)" : "var(--base)";
-    const values = new Map(points);
-    let path = "";
-    let drawing = false;
-    for (const time of times) {
-      const value = values.get(time);
-      if (!Number.isFinite(value)) { drawing = false; continue; }
-      path += (drawing ? "L" : "M") + x(time) + " " + y(value);
-      drawing = true;
-    }
-    chart.append(svg("path", {d:path,fill:"none",stroke:colour,"stroke-width":2.75,
-      "stroke-linejoin":"round","stroke-dasharray":i ? "none" : "5 5"}));
-    const unit = {"RSU load":"%", "Traffic speed":" m/s", "Queue":" tasks"}[signal];
-    const reading = v => number(v, 2) + (unit === " tasks" && v === 1 ? " task" : unit);
-    const name = i ? current.name : "Baseline";
-    for (const [t, v] of points) {
-      if (!Number.isFinite(v)) continue;
-      const radius = t === chosen ? 5.5 : 3;
-      const mark = i ? svg("circle",{cx:x(t),cy:y(v),r:radius})
-        : svg("rect",{x:x(t)-radius,y:y(v)-radius,width:2*radius,height:2*radius,rx:1});
-      mark.setAttribute("fill",colour);
-      mark.setAttribute("stroke","var(--panel)");
-      mark.append(svg("title", {}, name + " · " + number(t) + " s · " + reading(v)));
-      chart.append(mark);
-    }
-    const v = values.get(chosen);
-    output.append(element("span", name + "  " + (Number.isFinite(v) ? reading(v) : "Unavailable")));
-  });
-  box.replaceChildren(chart);
-  const index = current.frames.findIndex(f => f.time === chosen);
-  if (index >= 0) frameSlider.value = index;
+  output.replaceChildren(element("b", number(chosen) + " s · " + position));
+  runs.forEach(([name], i) => output.append(element("span", name + " " + reading(values[i]) +
+    (i && both ? " (" + change + " vs baseline)" : ""))));
+  slider.setAttribute("aria-valuetext", number(chosen) + " seconds, " + position + ". " +
+    runs.map(([name], i) => name + " " + reading(values[i])).join(". ") + (both ? ". " + change : "") + ".");
+  if (plot) {
+    const {x, guide, marks, tickLabels, stride} = plot;
+    guide.setAttribute("x1", x(chosen));
+    guide.setAttribute("x2", x(chosen));
+    const near = 40;
+    tickLabels.forEach((label, i) => {
+      const selected = i === index;
+      const regular = i % stride === 0 || i === times.length - 1;
+      const clear = Math.abs(x(times[i]) - x(chosen)) >= near;
+      label.setAttribute("visibility", selected || (regular && clear) ? "visible" : "hidden");
+      if (selected) label.setAttribute("style", "fill:var(--ink);font-weight:650");
+      else label.removeAttribute("style");
+    });
+    marks.forEach((byTime, i) => {
+      for (const [t, mark] of byTime) {
+        const on = t === chosen;
+        if (i) mark.setAttribute("r", on ? 5.5 : 3.25);
+        else {
+          const half = on ? 5 : 3;
+          mark.setAttribute("x", x(t) - half);
+          mark.setAttribute("y", Number(mark.getAttribute("y")) + Number(mark.getAttribute("height")) / 2 - half);
+          mark.setAttribute("width", 2 * half);
+          mark.setAttribute("height", 2 * half);
+        }
+      }
+    });
+  }
+  const frame = current.frames.findIndex(f => f.time === chosen);
+  if (frame >= 0) frameSlider.value = frame;
   showFrame();
+}
+
+function nearestSample(event) {
+  if (!plot || !times.length) return -1;
+  const rect = plot.chart.getBoundingClientRect();
+  const width = byId("chart").clientWidth || rect.width;
+  const px = (event.clientX - rect.left) * (rect.width ? width / rect.width : 1);
+  let best = 0;
+  times.forEach((time, i) => {
+    if (Math.abs(plot.x(time) - px) < Math.abs(plot.x(times[best]) - px)) best = i;
+  });
+  return best;
+}
+function chooseSample(index) {
+  if (index < 0) return;
+  const slider = byId("sample");
+  if (Number(slider.value) === index) return;
+  slider.value = index;
+  showSample();
+}
+function previewSample(index) {
+  if (!plot) return;
+  const visible = index >= 0 && index !== Number(byId("sample").value);
+  plot.hover.setAttribute("visibility", visible ? "visible" : "hidden");
+  if (visible) {
+    plot.hover.setAttribute("x1", plot.x(times[index]));
+    plot.hover.setAttribute("x2", plot.x(times[index]));
+  }
 }
 
 // The explorer and the workbench share recorded positions and precomputed event counts.
@@ -225,7 +366,7 @@ function setFrame(index) {
   const sample = times.indexOf(point.time);
   if (sample >= 0) {
     byId("sample").value = sample;
-    showChart();
+    showSample();
   } else {
     showFrame();
   }
@@ -276,15 +417,20 @@ function showFrame() {
   byId("next").disabled = i === current.frames.length - 1;
   if (byId("next").disabled || timer === null) pause();
   byId("at-time").textContent = number(frame.time) + " s";
-  frameSlider.setAttribute("aria-valuetext", number(frame.time) + " seconds");
-  byId("incident-name").textContent = frame.incidents.length ?
+  const frames = current.frames.length;
+  frameSlider.setAttribute("aria-valuetext", number(frame.time) + " seconds, frame " + (i + 1) +
+    " of " + frames + (frame.incidents.length ? ", incident active" : ""));
+  byId("incident-name").textContent = (frame.incidents.length ?
     "Active incident · " + frame.incidents.join(", ").replaceAll("_", " ") :
-    number(frame.vehicles.length) + " recorded vehicle positions";
+    number(frame.vehicles.length) + " recorded vehicle positions") + " · frame " + (i + 1) + " of " + frames;
   byId("incident-name").classList.toggle("active", frame.incidents.length > 0);
   const speed = Number.isFinite(vehicle?.speed) ? number(vehicle.speed, 3) + " m/s" : "Speed unavailable";
+  const seen = current.frames.filter(f => f.vehicles.some(v => v.id === selected)).length;
+  const coverage = "recorded in " + seen + " of " + frames + " frames";
   byId("vehicle-detail").textContent = vehicle ?
-    [selected, "x " + number(vehicle.x, 3), "y " + number(vehicle.y, 3), speed, vehicle.lane ?? "Lane unavailable"].join("  ·  ") :
-    selected + " has no recorded position for this sample.";
+    [selected + " at " + number(frame.time) + " s", "x " + number(vehicle.x, 3), "y " + number(vehicle.y, 3),
+      speed, vehicle.lane ?? "Lane unavailable", coverage].join("  ·  ") :
+    selected + " has no recorded position at " + number(frame.time) + " s · " + coverage + ".";
   const baselineFrame = baseline.frames.find(f => f.time === frame.time);
   byId("window-time").textContent = "Task events · " + number(Math.max(0, frame.time - 60)) + "–" + number(frame.time) + " s";
   byId("event-counts").replaceChildren();
@@ -295,38 +441,54 @@ function showFrame() {
   const w = box.clientWidth;
   if (!w) return;
   const [[left, right], [bottom, top]] = bounds;
-  const x = value => 24 + (w - 48) * (value - left) / (right - left || 1);
-  const y = value => 154 - 130 * (value - bottom) / (top - bottom || 1);
+  const x = value => 52 + (w - 72) * (value - left) / (right - left || 1);
+  const y = value => 156 - 140 * (value - bottom) / (top - bottom || 1);
   const scene = svg("svg", {role:"img", "aria-label":frame.vehicles.length +
-    " recorded positions at " + frame.time + " seconds. Use Follow vehicle for individual readings."});
+    " recorded positions at " + number(frame.time) + " seconds" + (vehicle ? ". " + selected +
+      " is highlighted with its other recorded positions as hollow dots" : "") +
+    ". Use Follow vehicle for individual readings."});
+  // Neutral marks use the panel's text colour so they read on light or dark panels.
+  const grid = {stroke:"currentColor", opacity:.22, "stroke-width":1};
   for (let tick = 0; tick <= 4; tick++) {
     const v = left + tick * (right - left) / 4;
-    scene.append(svg("line", {x1:x(v),x2:x(v),y1:8,y2:170,stroke:"#314A60"}));
-    scene.append(svg("text", {x:x(v),y:190,"text-anchor":"middle"}, number(v, 2)));
+    scene.append(svg("line", {x1:x(v), x2:x(v), y1:10, y2:162, ...grid}));
+    scene.append(svg("text", {x:x(v), y:182, "text-anchor":"middle"}, number(v, 2)));
   }
-  const previous = new Map((current.frames[i-1]?.vehicles ?? []).map(v => [v.id, v]));
+  for (const v of top === bottom ? [bottom] : [bottom, (bottom + top) / 2, top]) {
+    scene.append(svg("line", {x1:44, x2:w - 12, y1:y(v), y2:y(v), ...grid}));
+    scene.append(svg("text", {x:40, y:y(v) + 4, "text-anchor":"end"}, number(v, 2)));
+  }
+  scene.append(svg("text", {x:w - 12, y:196, "text-anchor":"end"}, "x (synthetic units)"));
+  scene.append(svg("text", {x:40, y:196, "text-anchor":"end"}, "y"));
+  // The followed vehicle's other recorded positions are separate hollow dots.
+  // Nothing is drawn between samples, so no route or in-between position is implied.
+  for (const [n, other] of current.frames.entries()) {
+    const point = n === i ? null : other.vehicles.find(v => v.id === selected);
+    if (point) scene.append(svg("circle", {cx:x(point.x), cy:y(point.y), r:2.5, fill:"none",
+      stroke:"var(--accent)", "stroke-width":1.25, opacity:.7}));
+  }
   for (const v of frame.vehicles) {
-    const colour = v.id === selected ? "#FFD478" : "#55DCC5";
-    const prior = previous.get(v.id);
-    if (prior) scene.append(svg("line", {
-      x1:x(prior.x), x2:x(v.x), y1:y(prior.y), y2:y(v.y), stroke:colour,
-      "stroke-width":3, opacity:.46, "stroke-linecap":"round"
-    }));
-    const marker = svg("g", {transform:"translate(" + x(v.x) + " " + y(v.y) + ")"});
-    marker.append(svg("title", {}, "Follow " + v.id + " · x " + v.x + " · y " + v.y));
-    marker.append(svg("circle", {r:13, fill:"transparent"}));
-    if (v.id === selected) marker.append(svg("circle", {r:12,stroke:colour,fill:"none","stroke-width":1.5}));
-    marker.append(svg("rect", {x:-8,y:-4,width:16,height:8,rx:3,fill:colour}));
-    marker.append(svg("rect", {x:-3,y:-3,width:6,height:6,rx:1.4,fill:"#152C41"}));
+    if (v.id === selected) continue;
+    const marker = svg("circle", {cx:x(v.x), cy:y(v.y), r:4, fill:"currentColor", opacity:.62});
+    marker.append(svg("title", {}, "Follow " + v.id + " · x " + number(v.x, 3) + " · y " + number(v.y, 3)));
+    scene.append(marker);
+  }
+  if (vehicle) {
+    const marker = svg("g", {transform:"translate(" + x(vehicle.x) + " " + y(vehicle.y) + ")"});
+    marker.append(svg("title", {}, selected + " · " + number(frame.time) + " s · x " +
+      number(vehicle.x, 3) + " · y " + number(vehicle.y, 3)));
+    marker.append(svg("circle", {r:9.5, fill:"none", stroke:"currentColor", "stroke-width":1.5}));
+    marker.append(svg("circle", {r:5.5, fill:"var(--accent)", stroke:"currentColor", "stroke-width":1}));
     scene.append(marker);
   }
   // Neighbouring tap targets can touch on narrow screens. Pick the closest centre.
   scene.addEventListener("click", event => {
     const rect = scene.getBoundingClientRect();
+    const scale = rect.width ? w / rect.width : 1;
     let closest;
-    let limit = 15;
+    let limit = 18;
     for (const v of frame.vehicles) {
-      const distance = Math.hypot(event.clientX - rect.left - x(v.x), event.clientY - rect.top - y(v.y));
+      const distance = Math.hypot((event.clientX - rect.left) * scale - x(v.x), event.clientY - rect.top - y(v.y));
       if (distance < limit) { closest = v; limit = distance; }
     }
     if (closest) {
@@ -425,6 +587,7 @@ const planTask = byId("plan-task");
 const budget = byId("budget");
 const target = byId("target");
 const maxCredits = model => Math.max(20, ...model.plans.map(p => p.cost));
+const stageNames = ["Upload", "Wait", "Compute", "Return"];
 function preparePlans() {
   const model = current.planner;
   byId("plan-body").hidden = !model;
@@ -514,11 +677,18 @@ function drawPlan() {
   ].join(" · ");
   const i = planTask.selectedIndex;
   const job = offers[i];
+  if (!job) {
+    for (const id of ["plan-origin", "plan-due"]) byId(id).textContent = "";
+    byId("plan-explanation").textContent = "No infrastructure request is available to inspect.";
+    byId("plan-bars").replaceChildren();
+    byId("plan-times").replaceChildren();
+    return;
+  }
   const original = current.tasks.find(t => t.id === job.task);
   byId("plan-origin").textContent = (job.task === taskChoice.value ?
     "Task in timeline" : "Different task from timeline") + " · " + job.task +
     " · " + number(job.size_bytes) + " bytes · " + number(job.cycles) + " nominal cycles" +
-    " · Original outcome “" + original.card.outcome + "”";
+    " · Original outcome “" + (original?.card.outcome ?? "Unavailable") + "”";
   byId("plan-explanation").textContent = trial.events[i].explanation;
   const deadline = job.deadline_ms * 1000;
   const reference = ref.events[i];
@@ -538,15 +708,23 @@ function drawPlan() {
     if (complete) label.push(time + " ms");
     const track = element("div", undefined, "stage-track");
     track.setAttribute("aria-hidden", "true");
-    for (const stage of stages) {
+    stages.forEach((stage, n) => {
       const part = element("i");
       part.style.width = (stage ?? 0) * 100 / scale + "%";
+      part.title = stageNames[n] + " · " + (stage === null ? "did not occur" : ms(stage) + " ms");
       track.append(part);
-    }
+    });
     const line = element("b");
     line.style.left = "calc(" + (deadline * 100 / scale) + "% - 1px)";
+    line.title = "Deadline · " + ms(deadline) + " ms";
     track.append(line);
-    bars.append(element("div", label.join(" · ")), track);
+    // Spell out each stage so the breakdown does not depend on colour.
+    const parts = stages.map((stage, n) => stage === null ? null : stageNames[n] + " " + ms(stage))
+      .filter(Boolean).join(" + ");
+    const heading = element("div", label.join(" · "));
+    heading.append(element("span", parts ? " — " + parts + " ms" : ""));
+    heading.lastChild.setAttribute("style", "font-weight:400;color:var(--soft)");
+    bars.append(heading, track);
     row("plan-times", name, ...stages.map(ms), time);
   }
   byId("plan-due").textContent = "The line marks the " + ms(deadline) +
@@ -582,20 +760,34 @@ for (const label of signalNames) {
 }
 byId("scenario").addEventListener("change", render);
 byId("see-all").addEventListener("click", () => { byId("all-inputs").open = true; });
-byId("sample").addEventListener("input", () => { pause(); showChart(); });
+byId("sample").addEventListener("input", () => { pause(); showSample(); });
 // A deliberate tap, click or keyboard choice stays put while moving to Share.
-byId("chart").addEventListener("click", event => {
-  if (!times.length) return;
+// Pressing and dragging across the plot scrubs between recorded samples. Hover
+// only previews the nearest sample; it never changes the selection.
+const chartBox = byId("chart");
+let dragging = null;
+chartBox.addEventListener("pointerdown", event => {
+  if (!plot || (event.pointerType === "mouse" && event.button !== 0)) return;
   pause();
-  const bounds = byId("chart").getBoundingClientRect();
-  const position = (event.clientX - bounds.x - 35) / (bounds.width - 49);
-  const time = times[0] + position * (times.at(-1) - times[0]);
-  const closest = times.reduce((a, b) => Math.abs(b - time) < Math.abs(a - time) ? b : a);
-  const slider = byId("sample");
-  if (+slider.value !== times.indexOf(closest)) {
-    slider.value = times.indexOf(closest);
-    showChart();
-  }
+  dragging = event.pointerId;
+  chartBox.setPointerCapture?.(event.pointerId);
+  previewSample(-1);
+  chooseSample(nearestSample(event));
+});
+chartBox.addEventListener("pointermove", event => {
+  if (dragging === event.pointerId) chooseSample(nearestSample(event));
+  else if (event.pointerType === "mouse") previewSample(nearestSample(event));
+});
+for (const type of ["pointerup", "pointercancel"]) {
+  chartBox.addEventListener(type, event => {
+    if (dragging === event.pointerId) dragging = null;
+  });
+}
+chartBox.addEventListener("pointerleave", () => previewSample(-1));
+chartBox.addEventListener("click", event => {
+  if (!plot) return;
+  pause();
+  chooseSample(nearestSample(event));
 });
 
 // Use the public example address even from a local ZIP. Never copy the page's
