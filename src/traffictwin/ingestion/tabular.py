@@ -8,10 +8,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, TextIO, cast
-
-import pyarrow as pa
-import pyarrow.parquet as pq
+from typing import TYPE_CHECKING, Any, TextIO, cast
 
 from traffictwin.ingestion.manifest import (
     FileDeclaration,
@@ -19,6 +16,9 @@ from traffictwin.ingestion.manifest import (
     SourceFileFormat,
 )
 from traffictwin.validation.codes import ValidationCode
+
+if TYPE_CHECKING:
+    import pyarrow as pa
 
 MAX_TABULAR_UNCOMPRESSED_BYTES = 10_000_000
 
@@ -81,6 +81,19 @@ def iter_declared_table_chunks(
     if table_limit < 1 or chunk_limit < 1:
         raise ValueError("tabular byte limits must be positive")
 
+    decode_errors: tuple[type[Exception], ...] = (csv.Error, EOFError, OSError, UnicodeError)
+    if declaration.format is SourceFileFormat.PARQUET:
+        try:
+            from pyarrow import ArrowException
+        except ModuleNotFoundError as exc:
+            if exc.name != "pyarrow":
+                raise
+            raise TabularReadError(
+                ValidationCode.FILE_UNREADABLE,
+                "Reading Parquet requires PyArrow. Install TrafficTwin with [studio].",
+            ) from exc
+        decode_errors += (ArrowException,)
+
     try:
         if declaration.format is SourceFileFormat.CSV:
             if declaration.compression is SourceCompression.GZIP:
@@ -108,7 +121,7 @@ def iter_declared_table_chunks(
             return
     except TabularReadError:
         raise
-    except (csv.Error, EOFError, OSError, UnicodeError, pa.ArrowException) as exc:
+    except decode_errors as exc:
         raise TabularReadError(
             ValidationCode.TABULAR_FILE_INVALID,
             f"declared {declaration.format.value} file could not be decoded: {exc}",
@@ -204,6 +217,8 @@ def _iter_parquet_chunks(
     max_uncompressed_bytes: int,
     max_chunk_bytes: int,
 ) -> Iterator[TabularChunk]:
+    import pyarrow.parquet as pq
+
     parquet = pq.ParquetFile(path)
     headers = list(parquet.schema_arrow.names)
     _validate_unique_headers(headers)
@@ -277,6 +292,8 @@ def _validate_parquet_schema(schema: pa.Schema) -> None:
 
 
 def _is_supported_parquet_type(data_type: pa.DataType) -> bool:
+    import pyarrow as pa
+
     if pa.types.is_dictionary(data_type):
         return _is_supported_parquet_type(data_type.value_type)
     return bool(
