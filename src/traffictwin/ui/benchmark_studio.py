@@ -750,9 +750,7 @@ def load_export(data: bytes) -> tuple[BenchmarkConfig, dict[str, Any]]:
         # displaying any imported values or starting simulation.
         _digest(payload)
     except DuplicateKeyError as exc:
-        raise BenchmarkInputError(
-            f"the export repeats the member name {exc.name}; a page export never does"
-        ) from exc
+        raise BenchmarkInputError(f"the export repeats the member name {exc.name}") from exc
     except (ValueError, RecursionError, OverflowError) as exc:
         raise BenchmarkInputError(f"the file is not valid UTF-8 JSON: {exc}") from exc
     if not isinstance(payload, dict) or payload.get("schema") != EXPORT_SCHEMA:

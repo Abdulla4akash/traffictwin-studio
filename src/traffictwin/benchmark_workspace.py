@@ -15,6 +15,7 @@ from typing import Literal, NoReturn
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
+from traffictwin.benchmark_json import DuplicateKeyError, unique_object
 from traffictwin.env.bench import NAME_PATTERN
 from traffictwin.env.bundle import DECISIONS_FILE, DECISIONS_MARKER, TaskDecision, decision_header
 from traffictwin.env.model import EVIDENCE_LABEL, EXTENDED_LIMITATIONS, LIMITATIONS, MODEL_VERSION
@@ -71,39 +72,21 @@ def _illegal_constant(name: str) -> NoReturn:
     raise _NonFiniteError(name)
 
 
-class _DuplicateKeyError(ValueError):
-    pass
-
-
-def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    # Keys arrive unescaped, so "seeds" and "seeds" collide here.
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise _DuplicateKeyError(repr(key[:32]))
-        result[key] = value
-    return result
-
-
-def _check_finite_json(raw: bytes) -> None:
-    """Reject NaN, Infinity, overflowing exponents and duplicate keys anywhere.
-
-    Duplicate members would let readers with first-wins and last-wins semantics
-    see different run identifiers or per-seed task counts.
-    """
+def _read_json(raw: bytes, kind: str) -> object:
+    """Reject ambiguous keys and non-finite numbers even in unconsumed fields."""
     try:
-        json.loads(
+        return json.loads(
             raw,
             parse_constant=_illegal_constant,
             parse_float=_finite_float,
-            object_pairs_hook=_unique_object,
+            object_pairs_hook=unique_object,
         )
     except _NonFiniteError as exc:
-        raise ValueError(f"Invalid benchmark report: non-finite number {exc}") from exc
-    except _DuplicateKeyError as exc:
-        raise ValueError(f"Invalid benchmark report: duplicate key {exc}") from exc
+        raise ValueError(f"Invalid {kind}: non-finite number {exc}") from exc
+    except DuplicateKeyError as exc:
+        raise ValueError(f"Invalid {kind}: duplicate key {exc.name}") from exc
     except (ValueError, RecursionError) as exc:
-        raise ValueError("Invalid benchmark report") from exc
+        raise ValueError(f"Invalid {kind}") from exc
 
 
 def _count_csv_rows(path: Path, limit: int) -> int:
@@ -183,18 +166,24 @@ class BenchmarkRun:
                 or (verify_hashes and sha256_file(self.path / declaration.path) != checksum)
             ):
                 raise ValueError(f"Invalid {kind} declaration or checksum for {self.label}")
-        if marker and (
-            not _SHA.fullmatch(digest)
-            or (verify_hashes and sha256_file(self.path / DECISIONS_FILE) != digest)
-        ):
+        if marker and not _SHA.fullmatch(digest):
             raise ValueError(f"Invalid decision checksum for {self.label}")
         if verify_hashes and _count_csv_rows(self.path / "tasks.csv", self.tasks) != self.tasks:
             raise ValueError(
                 f"tasks.csv row count differs from the report's tasks_per_seed for {self.label}"
             )
         if marker and verify_hashes:
+            # Check the same bytes that are hashed, one JSON object at a time.
+            observed = hashlib.sha256()
             with (self.path / DECISIONS_FILE).open("rb") as stream:
-                _check_header(stream.readline(), manifest, self.path)
+                header = stream.readline()
+                observed.update(header)
+                _check_header(header, manifest, self.path)
+                for line in stream:
+                    observed.update(line)
+                    _read_json(line, "decision record")
+            if observed.hexdigest() != digest:
+                raise ValueError(f"Invalid decision checksum for {self.label}")
         return manifest
 
 
@@ -207,7 +196,7 @@ def discover_runs(root: Path) -> list[BenchmarkRun]:
     if not (root / "runs").is_dir():
         raise ValueError("No run bundles. A report alone cannot be replayed.")
     raw = report_path.read_bytes()
-    _check_finite_json(raw)
+    _read_json(raw, "benchmark report")
     try:
         report = _Report.model_validate_json(raw, strict=True)
     except ValueError as exc:
@@ -276,10 +265,7 @@ def _check_header(header: bytes, manifest: BundleManifest, root: Path) -> None:
         manifest.files["infra_state"].checksum_sha256 or "",
         sha256_file(root / "seed.yaml"),
     )
-    try:
-        actual = json.loads(header)
-    except RecursionError as exc:
-        raise ValueError("Invalid decision header") from exc
+    actual = _read_json(header, "decision header")
     if actual != expected:
         raise ValueError("Decision header does not match the run")
 
@@ -353,6 +339,9 @@ def _read_records(
         _check_header(header, manifest, root)
         for task, line in zip(bundle.canonical.tasks, stream, strict=True):
             digest.update(line)
+            # The strict model accepts a JSON array for the tuple of controller states.
+            # Check member names before that decoder can discard duplicates.
+            _read_json(line, "decision record")
             row = TaskDecision.model_validate_json(line)
             completion = (
                 None

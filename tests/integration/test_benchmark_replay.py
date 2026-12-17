@@ -197,6 +197,39 @@ def test_rehashed_records_must_match_task_identity(output: Path) -> None:
         read_decisions(validate_bundle(run.path))
 
 
+@pytest.mark.parametrize(
+    ("row", "original", "replacement"),
+    [
+        (0, b'"run_id":', b'"run_id":"another-run","run_id":'),
+        (1, b'"target":', b'"target":"other","target":'),
+        (1, b'"units":', rb'"\u0075nits":123,"units":'),
+    ],
+    ids=["header", "task", "nested-state"],
+)
+def test_duplicate_decision_keys_fail_even_with_matching_checksum(
+    output: Path, row: int, original: bytes, replacement: bytes
+) -> None:
+    run = discover_runs(output)[0]
+    path = run.path / DECISIONS_FILE
+    lines = path.read_bytes().splitlines(keepends=True)
+    assert original in lines[row]
+    lines[row] = lines[row].replace(original, replacement, 1)
+    path.write_bytes(b"".join(lines))
+    manifest = run.path / "manifest.yaml"
+    doc = yaml.safe_load(manifest.read_bytes())
+    prefix, marker, _ = doc["provenance"]["notes"].partition(DECISIONS_MARKER)
+    doc["provenance"]["notes"] = prefix + marker + sha256_file(path)
+    manifest.write_text(yaml.safe_dump(doc))
+
+    run.check()  # The directory listing does not open records.
+    with pytest.raises(ValueError, match="duplicate key"):
+        read_decisions(validate_bundle(run.path))
+    with pytest.raises(ValueError, match="duplicate key"):
+        run.check(verify_hashes=True)
+    result = _prepare(output)
+    assert result.exit_code == 1 and "duplicate key" in result.output
+
+
 def _prepare(root: Path) -> Result:
     return CliRunner().invoke(app, ["start", str(root), "--prepare-only"])
 
