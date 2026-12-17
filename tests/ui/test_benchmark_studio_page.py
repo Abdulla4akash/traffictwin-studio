@@ -300,3 +300,42 @@ def test_custom_policy_hint_is_a_complete_cli_command() -> None:
     baseline, mine = (PolicySet.parse(text) for text in params["policy"])
     assert baseline == PolicySet("ingress", "always-offload", "ingress", "fixed")
     assert mine == PolicySet("mine", "always-offload", "my_policy:MyPlacement", "fixed")
+
+
+def test_peer_fields_counts_and_export_round_trip() -> None:
+    from traffictwin.env.model import EXTENDED_LIMITATIONS, LIMITATIONS
+
+    app = _small(_app(), seeds=1)
+    assert not any(field.label.startswith("Peer") for field in app.number_input)
+    app.selectbox(key="bench_ps_vehicle_1").set_value("peer-if-available").run()
+    assert app.number_input(key="bench_peer_range_m").label == "Peer range (m)"
+    assert app.number_input(key="bench_peer_mbps").label == "Peer upload rate (Mbps)"
+    app.number_input(key="bench_peer_range_m").set_value(125.5)
+    app.number_input(key="bench_peer_mbps").set_value(17)
+    app.button(key="bench_run").click().run()
+    assert not app.exception
+    text = _texts(app)
+    assert EXTENDED_LIMITATIONS in text and LIMITATIONS not in text
+    assert "Local counts fallbacks" in text
+    row = app.dataframe[0].value.iloc[1]
+    assert row["Peer (V2V)"] > 0 and row["Local"] > 0
+    assert row["Peer (V2V)"] + row["Local"] == row["Tasks (all seeds)"]
+    exported = app.session_state["bench_outcome"].export_json().encode()
+    assert json.loads(exported)["config"]["scenario"]["peer"] == {"range_m": 125.5, "mbps": 17}
+
+    app.selectbox(key="bench_ps_vehicle_1").set_value("always-local").run()
+    assert _changed(app) and not any(field.label.startswith("Peer") for field in app.number_input)
+    assert EXTENDED_LIMITATIONS in _texts(app)
+    app.button(key="bench_run").click().run()
+    assert "Peer (V2V)" not in app.dataframe[0].value
+    assert app.session_state["bench_outcome"].config.scenario.peer is None
+
+    app.file_uploader(key="bench_verify_upload").set_value(
+        ("peer.json", exported, "application/json")
+    ).run()
+    app.button(key="bench_load").click().run()
+    assert app.number_input(key="bench_peer_range_m").value == 125.5
+    assert app.number_input(key="bench_peer_mbps").value == 17
+    app.button(key="bench_run").click().run()
+    assert not app.exception and not _changed(app)
+    assert app.session_state["bench_outcome"].export_json().encode() == exported

@@ -11,8 +11,8 @@ from typing import Any
 
 import streamlit as st
 
-from traffictwin.env.model import EVIDENCE_LABEL, LIMITATIONS
-from traffictwin.env.policies import PLACEMENTS, SCALINGS, VEHICLE_POLICIES
+from traffictwin.env.model import EVIDENCE_LABEL, EXTENDED_LIMITATIONS, LIMITATIONS
+from traffictwin.env.policies import PLACEMENTS, SCALINGS, VEHICLE_POLICIES, PeerIfAvailable
 from traffictwin.env.scenarios import SCENARIOS
 from traffictwin.ui.benchmark_charts import (
     metric_by_policy_figure,
@@ -22,6 +22,8 @@ from traffictwin.ui.benchmark_charts import (
 from traffictwin.ui.benchmark_studio import (
     MAX_DURATION_S,
     MAX_FIRST_SEED,
+    MAX_PEER_MBPS,
+    MAX_PEER_RANGE_M,
     MAX_POLICY_SETS,
     MAX_RATE,
     MAX_REPETITIONS,
@@ -31,9 +33,9 @@ from traffictwin.ui.benchmark_studio import (
     MAX_UNITS,
     MAX_VEHICLES,
     MAX_WAITING_SPACES,
-    METRIC_DENOMINATORS,
     METRIC_LABELS,
     MIN_DURATION_S,
+    MIN_PEER_RANGE_M,
     MIN_POLICY_SETS,
     MIN_RATE,
     MIN_REPETITIONS,
@@ -98,7 +100,7 @@ def render() -> None:
     )
     st.info(SCOPE_STATEMENT)
     with st.expander("Model limitations"):
-        st.write(LIMITATIONS)
+        limitations = st.empty()
         st.caption(
             "Only the packaged baseline policies can be chosen here. To benchmark your own "
             "policy code, run this on your own machine from the folder that holds "
@@ -108,6 +110,8 @@ def render() -> None:
         st.code(CUSTOM_POLICY_COMMAND, language="bash")
 
     config = _configuration()
+    if isinstance(config, BenchmarkConfig):
+        limitations.write(EXTENDED_LIMITATIONS if config.scenario.peer else LIMITATIONS)
     st.divider()
     _run_controls(config)
     outcome = st.session_state.get(RESULT_KEY)
@@ -231,6 +235,33 @@ def _configuration() -> BenchmarkConfig | BenchmarkInputError:
             )
         policy_sets.append(chosen)
 
+    loaded = st.session_state.get(EXPLICIT_KEY)
+    explicit = (
+        loaded["fields"] if isinstance(loaded, dict) and loaded.get("preset") == preset else ()
+    )
+    scenario = scenario_overrides(preset, values, mobility_seed, explicit=explicit)
+    if any(item["vehicle"] == PeerIfAvailable.name for item in policy_sets):
+        st.caption(
+            "All peer-if-available policies share these simulated settings. Each task uses "
+            "the nearest idle vehicle in range that remains present through upload and "
+            "execution. If none qualifies, the task runs locally."
+        )
+        left, right = st.columns(2)
+        scenario["peer"] = {
+            "range_m": left.number_input(
+                "Peer range (m)",
+                MIN_PEER_RANGE_M,
+                MAX_PEER_RANGE_M,
+                key=_default(_key("peer_range_m"), 100.0),
+            ),
+            "mbps": right.number_input(
+                "Peer upload rate (Mbps)",
+                1,
+                MAX_PEER_MBPS,
+                key=_default(_key("peer_mbps"), 10),
+            ),
+        }
+
     st.subheader("3. Seeds and statistics")
     left, right = st.columns(2)
     first_seed = left.number_input(
@@ -264,14 +295,10 @@ def _configuration() -> BenchmarkConfig | BenchmarkInputError:
             "Interval: paired percentile bootstrap of the mean difference. Test: two-sided "
             "paired sign-flip test (exact up to 16 seeds). Not adjusted for multiple comparisons."
         )
-    loaded = st.session_state.get(EXPLICIT_KEY)
-    explicit = (
-        loaded["fields"] if isinstance(loaded, dict) and loaded.get("preset") == preset else ()
-    )
     try:
         return parse_config(
             {
-                "scenario": scenario_overrides(preset, values, mobility_seed, explicit=explicit),
+                "scenario": scenario,
                 "policy_sets": policy_sets,
                 "first_seed": int(first_seed),
                 "seed_count": int(seed_count),
@@ -348,6 +375,14 @@ def _results(outcome: BenchmarkOutcome, current: BenchmarkConfig | BenchmarkInpu
     columns[2].metric("Matched seeds", len(report["seeds"]))
     columns[3].metric("Tasks per seed", f"{min(tasks):,.0f}–{max(tasks):,.0f}")
     st.caption(scenario["description"])
+    st.caption(report["limitations"])
+    if (peer := outcome.config.scenario.peer) is not None:
+        st.caption(
+            f"Peer range {peer.range_m} m and upload rate {peer.mbps} Mbps. "
+            "Peer (V2V) counts tasks sent to another vehicle. For peer-if-available, "
+            "Local counts fallbacks when no eligible peer was available. "
+            "Offloaded includes both V2I and V2V decisions."
+        )
     if len(report["seeds"]) < 3:
         st.warning("Fewer than three seeds: differences are shown without intervals or p-values.")
 
@@ -367,7 +402,7 @@ def _results(outcome: BenchmarkOutcome, current: BenchmarkConfig | BenchmarkInpu
         },
     )
     with st.expander("What each measure divides by"):
-        for key, text in METRIC_DENOMINATORS.items():
+        for key, text in outcome.denominators.items():
             st.markdown(f"- **{key}**: {text}")
 
     metric = st.selectbox(
@@ -501,6 +536,9 @@ def _apply_export_settings() -> None:
             float(chosen) if name == "arrival_rate_per_vehicle_s" else int(chosen)
         )
     state[_key("mobility_seed", preset)] = scenario.mobility_seed
+    if scenario.peer is not None:
+        state[_key("peer_range_m")] = scenario.peer.range_m
+        state[_key("peer_mbps")] = scenario.peer.mbps
     state[_key("policy_count")] = len(config.policy_sets)
     for index, item in enumerate(config.policy_sets):
         state[_key(f"ps_name_{index}")] = item.name

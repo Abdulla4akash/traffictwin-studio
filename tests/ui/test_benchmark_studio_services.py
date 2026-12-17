@@ -422,3 +422,92 @@ def test_verification_covers_studio_counts_and_malformed_metadata(
     assert isinstance(verify_export(json.dumps(payload).encode()), BenchmarkFailure)
     for data in (b"[" * 2000, b'{"value":NaN}', b'{"value":"\\ud800"}'):
         assert isinstance(verify_export(data), BenchmarkFailure)
+
+
+def test_non_peer_export_keeps_original_config_identity(outcome: BenchmarkOutcome) -> None:
+    payload = outcome.export_payload()
+    assert payload["config_sha256"] == (
+        "b215cf8f9618d375717c9a14a0714b085d50b6d1d77b3381e70cb4a6c77d01aa"
+    )
+    assert "peer" not in payload["config"]["scenario"]
+    assert payload["denominators"] == studio.METRIC_DENOMINATORS
+    assert not {"v2i", "v2v"}.intersection(outcome.counts["local"][0])
+
+
+def test_peer_decisions_and_local_fallback_survive_exports() -> None:
+    link = {"range_m": 150.5, "mbps": 20}
+    config = small_config(
+        scenario={**SMALL_SCENARIO, "peer": link},
+        policy_sets=[{"name": "peer", "vehicle": "peer-if-available"}, POLICY_SETS[1]],
+        seed_count=1,
+    )
+    scenario = build_scenario(config.scenario)
+    assert scenario.peer is not None and scenario.peer.model_dump() == link
+    result = execute_benchmark(config)
+    assert isinstance(result, BenchmarkOutcome)
+    counts = result.counts["peer"][0]
+    assert 0 < counts["v2v"] == counts["offloaded"] < counts["tasks"]
+    assert counts["v2i"] == 0 and counts["local"] == counts["tasks"] - counts["v2v"]
+    assert result.counts["ingress"][0]["v2i"] == counts["tasks"]
+    summary = result.report["policy_sets"][0]["per_seed"][0]
+    assert summary["offload_share"] == counts["v2v"] / counts["tasks"]
+    assert summary["forward_share"] == 0
+    payload = json.loads(result.export_json())
+    assert payload["config"]["scenario"]["peer"] == link
+    assert payload["limitations"] == scenario.limitations != SCENARIOS["grid-rush"]().limitations
+    assert "forwarded / v2i" in payload["denominators"]["forward_share"]
+    assert payload["counts"]["peer"] == [counts]
+    row = next(csv.DictReader(io.StringIO(result.export_csv())))
+    assert int(row["v2v"]) == counts["v2v"] and int(row["local"]) == counts["local"]
+    assert "| Local | V2I | V2V |" in result.export_markdown()
+    replay = verify_export(result.export_json().encode())
+    assert isinstance(replay, studio.VerificationResult) and replay.matches
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        None,
+        {"range_m": 10},
+        {"range_m": True, "mbps": 10},
+        {"range_m": 0, "mbps": 10},
+        {"range_m": studio.MAX_PEER_RANGE_M + 1, "mbps": 10},
+        {"range_m": 20, "mbps": 1.5},
+        {"range_m": 20, "mbps": studio.MAX_PEER_MBPS + 1},
+        {"range_m": 20, "mbps": 10, "extra": 1},
+    ],
+)
+def test_invalid_peer_import_is_rejected_even_with_matching_hash(
+    outcome: BenchmarkOutcome, link: dict[str, object] | None
+) -> None:
+    payload = outcome.export_payload()
+    config = payload["config"]
+    config["policy_sets"][0]["vehicle"] = "peer-if-available"
+    if link is not None:
+        config["scenario"]["peer"] = link
+    payload["config_sha256"] = studio._digest(config)
+    with pytest.raises(BenchmarkInputError, match="peer"):
+        load_export(json.dumps(payload).encode())
+
+
+def test_peer_settings_require_a_peer_policy_and_override_a_plain_preset() -> None:
+    scenario = {"peer": {"range_m": 100.0, "mbps": 10}}
+    with pytest.raises(BenchmarkInputError, match="peer"):
+        small_config(scenario=scenario)
+    configured = build_scenario(studio.ScenarioConfig.model_validate(scenario))
+    assert configured.peer is not None
+    assert configured.fingerprint() != SCENARIOS["grid-small"]().fingerprint()
+
+
+def test_single_vehicle_reports_only_local_fallbacks() -> None:
+    result = execute_benchmark(
+        small_config(
+            scenario={"vehicles": 1, "duration_s": 20, "peer": {"range_m": 100, "mbps": 10}},
+            policy_sets=[POLICY_SETS[0], {"name": "peer", "vehicle": "peer-if-available"}],
+            seed_count=1,
+        )
+    )
+    assert isinstance(result, BenchmarkOutcome)
+    row = summary_rows(result)[1]
+    assert row["Local"] == row["Tasks (all seeds)"] > 0
+    assert row["Peer (V2V)"] == row["Offloaded"] == row["Offload share"] == 0
