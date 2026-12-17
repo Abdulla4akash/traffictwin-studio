@@ -6,11 +6,14 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, NonNegativeInt, PositiveInt
 
-from traffictwin.env.model import Energy, Link, PeerLink, Scenario
+from traffictwin.env.model import Energy, Link, Outage, PeerLink, Scenario
 
 
 class ModelOptions(BaseModel):
-    """A supplied link object specifies the whole link, including its defaults."""
+    """A supplied link object specifies the whole link, including its defaults.
+
+    A supplied ``outages`` array replaces every scheduled outage; ``[]`` clears them.
+    """
 
     model_config = ConfigDict(extra="forbid", strict=True)
     state_age_ms: NonNegativeInt | None = None
@@ -21,6 +24,7 @@ class ModelOptions(BaseModel):
     peer: PeerLink | None = None
     energy: Energy | None = None
     split_streams: bool | None = None
+    outages: tuple[Outage, ...] | None = None
 
     def apply(self, scenario: Scenario) -> Scenario:
         if self.link and self.link.model == "custom":

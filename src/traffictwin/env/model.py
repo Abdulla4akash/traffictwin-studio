@@ -12,9 +12,17 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 MODEL_VERSION: Literal["traffictwin.env.v1"] = "traffictwin.env.v1"
 EVIDENCE_LABEL: Literal["SIMULATED_EXPLORATORY"] = "SIMULATED_EXPLORATORY"
@@ -32,6 +40,12 @@ EXTENDED_LIMITATIONS = (
     "Optional shared uplinks, peer execution and active energy are simplified estimates. "
     "No packet simulation, handover or migration. Input rates do not validate the model. "
     "Queueing checks do not establish city or deployment calibration."
+)
+OUTAGE_LIMITATION = (
+    "Scheduled roadside outages are admission blackouts: during a window coverage, "
+    "upload, placement and forwarding continue and admitted work drains, but every "
+    "task that reaches the unit is rejected as rsu_unavailable. Compute units stay "
+    "active and counted. Tasks are not redirected."
 )
 _IDENTIFIER = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
 
@@ -96,6 +110,23 @@ class ExplicitTask(_Frozen):
     cycles: int = Field(ge=1)
     size_bytes: int = Field(ge=0)
     ingress: str | None = None
+
+
+class Outage(_Frozen):
+    """One scheduled admission blackout at one roadside unit over ``[start_us, end_us)``."""
+
+    rsu_id: str = Field(pattern=_IDENTIFIER)
+    start_us: int = Field(ge=0, strict=True)
+    end_us: int = Field(ge=1, strict=True)
+
+    @model_validator(mode="after")
+    def _positive_window(self) -> Outage:
+        if self.end_us <= self.start_us:
+            raise ValueError("an outage must end after it starts")
+        return self
+
+    def covers(self, time_us: int) -> bool:
+        return self.start_us <= time_us < self.end_us
 
 
 class RateSample(_Frozen):
@@ -234,6 +265,20 @@ class Scenario(BaseModel):
     control_interval_s: int = Field(default=1, ge=1)
     state_age_ms: int = Field(default=0, ge=0)
     scaling_delay_s: int = Field(default=0, ge=0)
+    outages: tuple[Outage, ...] = ()
+
+    @field_validator("outages", mode="after")
+    @classmethod
+    def _canonical_outages(cls, value: tuple[Outage, ...]) -> tuple[Outage, ...]:
+        return tuple(sorted(value, key=lambda item: (item.rsu_id, item.start_us, item.end_us)))
+
+    @model_serializer(mode="wrap")
+    def _omit_no_outages(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Keep the serialised form of scenarios without outages exactly as before."""
+        data: dict[str, Any] = handler(self)
+        if not self.outages:
+            data.pop("outages", None)
+        return data
 
     @model_validator(mode="after")
     def _consistent(self) -> Scenario:
@@ -250,6 +295,15 @@ class Scenario(BaseModel):
         names = [task.task_id for task in self.explicit_tasks]
         if len(names) != len(set(names)):
             raise ValueError("explicit task_id values must be unique")
+        horizon = self.duration_s * MICROSECONDS
+        for earlier, later in zip(self.outages, self.outages[1:], strict=False):
+            if earlier.rsu_id == later.rsu_id and later.start_us < earlier.end_us:
+                raise ValueError(f"outage windows overlap at {later.rsu_id}")
+        for outage in self.outages:
+            if outage.rsu_id not in identifiers:
+                raise ValueError(f"an outage names an unknown roadside unit {outage.rsu_id}")
+            if outage.end_us > horizon:
+                raise ValueError(f"an outage at {outage.rsu_id} ends after the scenario")
         return self
 
     @property
@@ -261,7 +315,12 @@ class Scenario(BaseModel):
             or self.link.shared_wait_limit_us is not None
             or self.link.model in {"measured", "custom"}
         )
-        return EXTENDED_LIMITATIONS if extended else LIMITATIONS
+        text = EXTENDED_LIMITATIONS if extended else LIMITATIONS
+        return f"{text} {OUTAGE_LIMITATION}" if self.outages else text
+
+    def unavailable(self, rsu_id: str, time_us: int) -> bool:
+        """Return whether a scheduled outage blocks admission at ``rsu_id`` now."""
+        return any(item.rsu_id == rsu_id and item.covers(time_us) for item in self.outages)
 
     def fingerprint(self) -> str:
         """Return a stable identity for the scenario, including its mobility."""

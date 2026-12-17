@@ -591,10 +591,18 @@ class Simulation:
         return outcome.placement_request
 
     def _admit(self, task: Task, rsu_id: str) -> None:
+        """Admit a task that reaches its execution unit, or reject it exactly once.
+
+        A scheduled outage blocks admission only. Queued and running work continues.
+        """
         node = self._nodes[rsu_id]
         outcome = self.outcomes[task.index]
         node.arrivals += 1
-        if node.busy < node.units:
+        if self.scenario.unavailable(rsu_id, self._now):
+            node.drops += 1
+            outcome.drop_reason = "rsu_unavailable"
+            self._finish(outcome)
+        elif node.busy < node.units:
             outcome.admitted_us = self._now
             self._start(node, task)
         elif len(node.waiting) < node.rsu.waiting_spaces:
