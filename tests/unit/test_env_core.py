@@ -104,16 +104,28 @@ def _queue(
     return env.simulate(scenario, seed=7, vehicle_policy=AlwaysOffload(), placement=Ingress())
 
 
+def _mean_wait_ms(result: env.RunResult) -> float:
+    """Time before service, including immediate starts, for the lossless theory checks."""
+    total_us = 0
+    for outcome in result.outcomes:
+        assert outcome.admitted_us is not None and outcome.started_us is not None
+        total_us += outcome.started_us - outcome.admitted_us
+    return total_us / len(result.outcomes) / 1000
+
+
 def test_mm1_mean_sojourn_time_matches_theory() -> None:
     result = _queue(arrival_rate_s=50, service_ms=10, distribution="exponential")
     assert (result.summary["tasks"] or 0) > 70_000
+    assert _mean_wait_ms(result) == pytest.approx(1000 / (100 - 50) - 10, rel=0.05)
     assert result.summary["mean_latency_ms"] == pytest.approx(1000 / (100 - 50), rel=0.05)
 
 
 def test_md1_mean_sojourn_time_matches_pollaczek_khinchine() -> None:
     result = _queue(arrival_rate_s=50, service_ms=10, distribution="fixed")
     rho = 0.5
-    expected_ms = 10 + 1000 * rho / (2 * 100 * (1 - rho))
+    wait_ms = 1000 * rho / (2 * 100 * (1 - rho))
+    assert _mean_wait_ms(result) == pytest.approx(wait_ms, rel=0.05)
+    expected_ms = 10 + wait_ms
     assert result.summary["mean_latency_ms"] == pytest.approx(expected_ms, rel=0.03)
 
 
@@ -124,7 +136,9 @@ def test_mmc_mean_sojourn_time_matches_erlang_c() -> None:
     rho = offered / servers
     tail = offered**servers / (math.factorial(servers) * (1 - rho))
     wait = tail / (sum(offered**k / math.factorial(k) for k in range(servers)) + tail)
-    expected_ms = 1000 * (wait / (servers * mu - lam) + 1 / mu)
+    wait_ms = 1000 * wait / (servers * mu - lam)
+    assert _mean_wait_ms(result) == pytest.approx(wait_ms, rel=0.05)
+    expected_ms = wait_ms + 1000 / mu
     assert result.summary["mean_latency_ms"] == pytest.approx(expected_ms, rel=0.05)
 
 
