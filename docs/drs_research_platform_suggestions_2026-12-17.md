@@ -2,7 +2,7 @@
 
 **Status: proposal for independent review, 17 December 2026. Nothing in this document is approved, scheduled or executed. It changes no code, no evidence state and no research hold.**
 
-Written against `main` at `7add19fe`. Prepared by Claude (Fable 5.2) from a read-only investigation of this repository and of public sources. Reviewer: check section 2 first. The plan in section 6 is only as good as those findings.
+Written against `main` at `7add19fe`. Prepared by Claude (Fable 5.2) from a read-only investigation of this repository and of public sources. Reviewer: check section 2 first. The plan in section 6 is only as good as those findings. Section 8 was added after the owner chose a licence.
 
 ## 1. The answer in short
 
@@ -13,6 +13,7 @@ The owner's goal is that other researchers use TrafficTwin to do dynamic resourc
 3. **The field has no standard tool.** Several small simulators exist. None is widely adopted (section 3). The tools that did become standard in neighbouring fields share five traits: a small core, a standard interface, a permissive licence, shipped baselines and a paper to cite.
 4. **Recommendation:** add a small open simulation core with a standard policy interface, baselines and a benchmark command. Keep Studio as the inspection and statistics layer that every run opens in. Section 6 gives the stages and a "done when" check for each.
 5. **One decision gates the rest:** write a first-party core (recommended), or open the external evaluator together with its author (section 7, D2).
+6. **Licence decided.** On 17 December 2026 the owner chose Apache-2.0. It is not applied yet. Section 8 lists what it can cover and every file that must change.
 
 ## 2. What was checked in this repository
 
@@ -130,7 +131,7 @@ Stages are in dependency order. No time estimates are given because none were me
 
 ### Stage 0. Make it legal and installable
 
-- Choose and add a licence (D1).
+- Apply Apache-2.0 as the owner decided (D1), following the work order in section 8.
 - Publish to PyPI.
 - Split the install so that the core and environment do not require Streamlit. Offer the interface as `traffictwin[studio]`.
 - Archive a release with a DOI and put it in `CITATION.cff`.
@@ -219,13 +220,70 @@ Done when: one person from outside the project passes the 15-minute test unaided
 
 | | Decision | Recommendation and reason |
 | --- | --- | --- |
-| D1 | Licence | Apache-2.0. It is permissive, includes a patent grant, and matches JaxMARL and CityFlow. Run a licence inventory of bundled files first. The SUMO fixture keeps its EPL-2.0 notices. Confirm that no university or third-party terms restrict the choice. This is not legal advice. |
+| D1 | Licence | **Decided by the owner on 17 December 2026: Apache-2.0.** It is permissive, includes a patent grant, and matches JaxMARL and CityFlow. The inventory is in section 8. Still open: the owner confirms that no university or third-party terms restrict the choice, and decides the exclusions in section 8.2. This is not legal advice. |
 | D2 | Where the core comes from | Write a first-party core (route A). Opening the external evaluator with its author (route B) could be faster and brings a trained actor, but the project would depend on another person's code and consent. Design the interface so that route B can be added later as a second backend. |
 | D3 | Benchmark runs | Authorise them explicitly as new, separately labelled research workloads on open scenarios, or defer stage 3's published numbers. |
 | D4 | Public face | Decide which internal documents leave the default tree. |
 | D5 | Package layout | Confirm the PyPI name and the core/studio split. The split changes what a plain install provides. |
 
-## 8. What not to build
+## 8. Applying Apache-2.0: scope and work order
+
+The owner chose Apache-2.0 on 17 December 2026. This section is the result of a read-only inventory at `7add19fe`. Nothing has been changed. The licence is not in force until a reviewed commit adds it.
+
+### 8.1 What the licence can cover
+
+The owner's own work: the source in `src/`, `scripts/`, `gpu/` and `tests/`, the hand-written synthetic scenarios and fixtures, the web assets in `src/traffictwin/release/`, and the product documentation. No third-party copyright notice was found in the packaged JavaScript, CSS or HTML.
+
+### 8.2 What it cannot cover without a separate decision
+
+These files are tracked in the repository. A notice file must list them as exceptions, or they must move out.
+
+| Material | Where | Terms that apply |
+| --- | --- | --- |
+| SUMO-generated results from the official `tools/game/square` scenario | `src/traffictwin/resources/examples/sumo/tripinfo.xml` and `summary.xml`; `tests/fixtures/sumo/square_public/` | EPL-2.0 with the GPL-2.0-or-later secondary option. The files keep their generated notices. See the [fixture note](../src/traffictwin/resources/examples/sumo/README.md). |
+| Office for National Statistics boundaries | `src/traffictwin/integration/manchester/boundary_data/*.geojson` | Open Government Licence v3.0. The two attribution lines in `boundary_reference.py` must stay. |
+| Department for Transport, TfGM and National Highways samples | `tests/fixtures/manchester/dft`, `tfgm`, `webtris` | Recorded as Open Government Licence v3.0 in the source modules. |
+| Evidence derived from the external evaluator | `src/traffictwin/resources/research/`, `src/traffictwin/resources/studio_records.zip`, `docs/evaluation/`, `docs/research/`, `docs/integration/evidence/`, `docs/reference/generated/vec_end_to_end_research_artifact.zip`, and the evidence folders under `docs/dissertation/` | Published under the producer's permission with citation. The [publication policy](integration/randy_publication_policy.md) states that this permission is not a licence. The owner cannot relicense it alone. The first two locations ship inside the wheel. |
+| Dissertation, presentations and correspondence | `docs/dissertation/`, `docs/dissertation_appendices/`, `docs/presentations/`, `docs/correspondence/` and related top-level files | Academic and personal work. Recommended: exclude from the grant (all rights reserved) and move out of the default tree under D4. An exclusion can be widened later. A grant cannot be taken back. |
+
+The hand-written synthetic square scenario, the synthetic FCD fixture and the synthetic bus message are the project's own work and need no exception.
+
+Dependencies are not redistributed in the wheel. Their declared licences are permissive, except `sumolib` (EPL-2.0), which is an optional extra. This was read from memory of each project's licence, not audited. Add an automated dependency licence report to CI.
+
+### 8.3 Files to add
+
+- `LICENSE`: the Apache-2.0 text, verbatim from apache.org.
+- `NOTICE`: project name, the copyright line in the form the owner confirms, and the required attributions.
+- A third-party notices file with the table in 8.2. Include it in the wheel.
+
+### 8.4 Files that state the licence today
+
+Every one of these says that the licence is unspecified. They must change in the same commit so that the product tells one truth.
+
+| File | Note |
+| --- | --- |
+| `pyproject.toml` | Add `license = "Apache-2.0"` and `license-files`. The SPDX form needs a newer setuptools than the current floor of 68. Check the setuptools changelog and raise the floor. |
+| `CITATION.cff` | Add `license: Apache-2.0`. |
+| `README.md`, `deploy/README.md` | One sentence each. Both are link-tested guides. |
+| `src/traffictwin/release/metadata.py` | `licence_status` default. It feeds the offline site manifest, so `examples/TrafficTwin-demo.zip` must be rebuilt and checked. The public demo on `gh-pages` then differs from `main` until it is republished. |
+| `src/traffictwin/ui/pages/about.py` | About page text. The page also shows `licence_status` from the release metadata, and `tests/ui/test_product_polish.py` asserts the old value. |
+| `src/traffictwin/integration/tos/supervisor.py` | `licence_status` default and one sentence in the generated pack. |
+| `src/traffictwin/integration/sumo_execution/service.py` | Two statements that generated results are not redistributable. They also appear in `docs/reference/generated/sumo_execution_contract.json`. Check whether any pinned fingerprint includes this text before editing. Decide the new wording: the software becomes Apache-2.0, while SUMO output keeps SUMO's own notice. |
+| `src/traffictwin/research_object.py`, `docs/research_objects.md` | The default statement for exported research objects. Check the deterministic export tests. |
+| `scripts/audit_vec_source_snapshot.py`, `docs/reference/generated/vec_source_snapshot_audit.json` | This sentence describes the external repository, not this one. Leave it. |
+| `docs/reference/generated/pydantic_schemas.json` | Regenerate with `scripts/generate_reference_docs.py`. |
+| `docs/release_guide.md`, `docs/full_product_guide.md` (two places), `docs/deployment.md`, `docs/assumption-register.md` | Current guides and the living assumption register. |
+| `CHANGELOG.md` | Add a new entry. Leave the old entry at line 634 and all files under `docs/history/`, `docs/quality/` and `docs/reviews/` unchanged. They are historical records. |
+
+### 8.5 Done when
+
+- A search for "not yet specified" and "unspecified" near "licence" finds only historical records and the two external-repository sentences.
+- The built wheel contains `LICENSE`, `NOTICE` and the third-party notices, and its metadata reports Apache-2.0.
+- `scripts/build_example_archive.py --check` passes after the rebuild.
+- A new test fails if the About page, the package metadata and `CITATION.cff` disagree about the licence.
+- The complete gates pass on the exact commit, and an independent reviewer approves that commit.
+
+## 9. What not to build
 
 - A vehicle movement model. SUMO does this.
 - Packet-level radio. Veins and Simu5G do this. Offer simple, cited link models and accept measured link traces as input.
@@ -233,7 +291,7 @@ Done when: one person from outside the project passes the 15-minute test unaided
 - More wrappers around the external evaluator.
 - Cloud or cluster orchestration.
 
-## 9. Risks
+## 10. Risks
 
 - **Scope.** One maintainer already carries about 280,000 lines. The core must stay small and independent, or it will not be maintained.
 - **Credibility.** A new simulator with no validation is one more custom simulator. Stage 5 is what separates this from the tools in section 3. Do not skip it to ship sooner.
@@ -241,16 +299,17 @@ Done when: one person from outside the project passes the 15-minute test unaided
 - **Determinism across backends.** A second backend can drift from the first. Keep one reference and test the other against it.
 - **Perception.** Much of this code was written with AI assistance. Venues such as JOSS now ask for disclosure and evidence of human review. Plan for that review.
 
-## 10. Not verified
+## 11. Not verified
 
 - No test was run and the application was not started. Findings come from reading source and documentation, and from the CI status of `7add19fe`.
 - The external `vec_env` source is not in this repository and was not read. Its description comes from this repository's integration documents.
 - Competing tools were assessed from README files, abstracts and repository metadata. They were not installed. "No repository found" for VEC-Sim and VecSim does not prove that none exists.
 - No performance was measured.
-- Licence and intellectual-property questions were not checked with anyone qualified.
+- Licence and intellectual-property questions were not checked with anyone qualified. University terms for dissertation work were not read.
+- The licence inventory in section 8 came from text searches and file listings. A file that states the licence in unusual words could have been missed.
 - The JOSS requirements were read from a summary of its policy page. Read the current page before a submission.
 
-## 11. Sources
+## 12. Sources
 
 - Memedi et al., [VE-Sim poster, IEEE VNC 2025](https://www.tkn.tu-berlin.de/bib/memedi2025simulator/)
 - Wu et al., [VEC-Sim](https://arxiv.org/abs/2410.06934), *Computer Networks* 257, 2025
