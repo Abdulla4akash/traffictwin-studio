@@ -74,6 +74,14 @@ function showMetrics() {
     const block = element("section", undefined, "stat");
     const ratio = key === "task.completion.rate";
     const reading = element("strong", value, value === "Unavailable" ? "unavailable" : "");
+    if (ratio && current.tasks.length) {
+      const inspect = element("button", value);
+      inspect.type = "button";
+      inspect.setAttribute("aria-label", "Inspect tasks behind " + value + " completion");
+      inspect.setAttribute("aria-controls", "task-breakdown");
+      inspect.addEventListener("click", () => openBreakdown());
+      reading.replaceChildren(inspect);
+    }
     const before = element("p", "Baseline ");
     before.append(element("b", format(metric(baseline, key))));
     if (ratio) before.append(element("span", count(baseline), "count"));
@@ -83,6 +91,11 @@ function showMetrics() {
       element("span", (ratio ? count(current) + " · " : "") + detail), before);
     byId("metrics").append(block);
   }
+  byId("task-breakdown").hidden = true;
+  byId("inspect-tasks").setAttribute("aria-expanded", "false");
+  const incomplete = current.tasks.filter(t => t.card.outcome === "Incomplete").length;
+  byId("inspect-tasks").textContent = incomplete ? "Inspect " + incomplete + " incomplete tasks" : "Inspect tasks";
+  byId("inspect-tasks").disabled = !current.tasks.length;
   byId("warning").textContent = current.warnings.join(" ");
   byId("warning").hidden = current.warnings.length === 0;
   byId("data").replaceChildren();
@@ -388,6 +401,23 @@ function previewSample(index) {
 // Keep the chart in sync by matching timestamps, never by estimating a missing position.
 let timer = null;
 let bounds;
+let pairedBounds;
+let paired = false;
+let peakIndex = -1;
+
+function positionBounds(records) {
+  return ["x", "y"].map(axis => {
+    const values = records.map(v => v[axis]);
+    return [Math.min(...values), Math.max(...values)];
+  });
+}
+
+function setPaired(enabled) {
+  paired = enabled && !!current.frames.length && !!baseline.frames.length;
+  byId("replay-both").setAttribute("aria-pressed", String(paired));
+  byId("replay-grid").classList.toggle("paired", paired);
+  byId("base-recording").hidden = byId("pair-controls").hidden = byId("variation-title").hidden = !paired;
+}
 let firstIncident;
 const frameSlider = byId("frame");
 const frameIndex = () => Number(frameSlider.value);
@@ -412,7 +442,9 @@ function setFrame(index) {
 function prepareReplay() {
   pause();
   const frames = current.frames;
+  setPaired(false);
   taskPin = null;
+  frameSlider.value = 0;
   taskFilter.replaceChildren(new Option("All outcomes", ""),
     ...[...new Set(current.tasks.map(t => t.card.outcome))].map(value => new Option(value, value)));
   prepareTasks();
@@ -432,10 +464,19 @@ function prepareReplay() {
   const ids = [...new Set(vehicles.map(v => v.id))].sort();
   selected.replaceChildren(...ids.map(id => new Option(id, id)));
   if (ids.includes(keep)) selected.value = keep;
-  bounds = ["x", "y"].map(axis => {
-    const values = vehicles.map(v => v[axis]);
-    return [Math.min(...values), Math.max(...values)];
-  });
+  const baseVehicles = baseline.frames.flatMap(f => f.vehicles);
+  const baseIds = [...new Set(baseVehicles.map(v => v.id))].sort();
+  byId("baseline-vehicle").replaceChildren(...baseIds.map(id => new Option(id, id)));
+  byId("replay-both").hidden = !baseIds.length;
+  byId("variation-title").textContent = current.name;
+  bounds = positionBounds(vehicles);
+  pairedBounds = positionBounds([...vehicles, ...baseVehicles]);
+  // The queue trace is scoped to rsu-1. Pick the first exact frame at its maximum.
+  const queue = (current.traces.Queue ?? []).filter(([, q]) => Number.isFinite(q));
+  const peak = Math.max(...queue.map(([, q]) => q));
+  const firstPeak = queue.find(([, q]) => q === peak);
+  peakIndex = frames.findIndex(f => f.time === firstPeak?.[0]);
+  byId("peak-queue").hidden = peakIndex < 0;
   firstIncident = frames.findIndex(f => f.incidents.length);
   byId("incident").hidden = firstIncident < 0;
   byId("end-time").textContent = number(frames.at(-1).time) + " s";
@@ -447,7 +488,6 @@ function showFrame() {
   const i = frameIndex();
   const frame = current.frames[i];
   const selected = byId("vehicle").value;
-  const vehicle = frame.vehicles.find(v => v.id === selected);
   if (taskPin && (taskPin.time !== frame.time || taskPin.task.vehicle !== selected)) taskPin = null;
   drawTask(taskPin?.task ?? taskList.findLast(t => t.vehicle === selected && t.time <= frame.time));
   byId("previous").disabled = i === 0;
@@ -461,33 +501,54 @@ function showFrame() {
     "Active incident · " + frame.incidents.join(", ").replaceAll("_", " ") :
     number(frame.vehicles.length) + " recorded vehicle positions") + " · frame " + (i + 1) + " of " + frames;
   byId("incident-name").classList.toggle("active", frame.incidents.length > 0);
-  const speed = Number.isFinite(vehicle?.speed) ? number(vehicle.speed, 3) + " m/s" : "Speed unavailable";
-  const seen = current.frames.filter(f => f.vehicles.some(v => v.id === selected)).length;
-  const coverage = "recorded in " + seen + " of " + frames + " frames";
-  byId("vehicle-detail").textContent = vehicle ?
-    [selected + " at " + number(frame.time) + " s", "x " + number(vehicle.x, 3), "y " + number(vehicle.y, 3),
-      speed, vehicle.lane ?? "Lane unavailable", coverage].join("  ·  ") :
-    selected + " has no recorded position at " + number(frame.time) + " s · " + coverage + ".";
   const baselineFrame = baseline.frames.find(f => f.time === frame.time);
   byId("window-time").textContent = "Task events · " + number(Math.max(0, frame.time - 60)) + "–" + number(frame.time) + " s";
   byId("event-counts").replaceChildren();
   for (const [name, f] of [["Baseline", baselineFrame], [current.name, frame]]) {
     row("event-counts", name, f?.arrivals ?? "—", f?.completions ?? "—");
   }
-  const box = byId("plane");
+  drawPositions(current, frame, byId("vehicle"));
+  if (paired) {
+    byId("baseline-incident").textContent = !baselineFrame ? "No recorded frame at " + number(frame.time) + " s" :
+      (baselineFrame.incidents.length ? "Active incident · " + baselineFrame.incidents.join(", ").replaceAll("_", " ") :
+        baselineFrame.vehicles.length + " recorded vehicle positions") + " · " + number(frame.time) + " s";
+    if (baselineFrame) {
+      drawPositions(baseline, baselineFrame, byId("baseline-vehicle"));
+    } else {
+      byId("baseline-plane").replaceChildren();
+      byId("baseline-detail").textContent = "No position is inferred between samples.";
+    }
+  }
+}
+
+function drawPositions(run, frame, selector) {
+  const isBase = run === baseline;
+  const i = run.frames.indexOf(frame);
+  const frames = run.frames.length;
+  const selected = selector.value;
+  const vehicle = frame.vehicles.find(v => v.id === selected);
+  const speed = Number.isFinite(vehicle?.speed) ? number(vehicle.speed, 3) + " m/s" : "Speed unavailable";
+  const seen = run.frames.filter(f => f.vehicles.some(v => v.id === selected)).length;
+  const coverage = "recorded in " + seen + " of " + frames + " frames";
+  byId(isBase ? "baseline-detail" : "vehicle-detail").textContent = vehicle ?
+    [selected + " at " + number(frame.time) + " s", "x " + number(vehicle.x, 3), "y " + number(vehicle.y, 3),
+      speed, vehicle.lane ?? "Lane unavailable", coverage].join("  ·  ") :
+    selected + " has no recorded position at " + number(frame.time) + " s · " + coverage + ".";
+  const box = byId(isBase ? "baseline-plane" : "plane");
   const w = box.clientWidth;
   if (!w) return;
-  const [[left, right], [bottom, top]] = bounds;
+  const [[left, right], [bottom, top]] = paired ? pairedBounds : bounds;
   const x = value => 52 + (w - 72) * (value - left) / (right - left || 1);
   const y = value => 156 - 140 * (value - bottom) / (top - bottom || 1);
-  const scene = svg("svg", {role:"img", "aria-label":frame.vehicles.length +
+  const scene = svg("svg", {role:"img", "aria-label":run.name + " · " + frame.vehicles.length +
     " recorded positions at " + number(frame.time) + " seconds" + (vehicle ? ". " + selected +
       " is highlighted with its other recorded positions as hollow dots" : "") +
     ". Use Follow vehicle for individual readings."});
   // Neutral marks use the panel's text colour so they read on light or dark panels.
   const grid = {stroke:"currentColor", opacity:.22, "stroke-width":1};
-  for (let tick = 0; tick <= 4; tick++) {
-    const v = left + tick * (right - left) / 4;
+  const divisions = w < 340 ? 2 : 4;
+  for (let tick = 0; tick <= divisions; tick++) {
+    const v = left + tick * (right - left) / divisions;
     scene.append(svg("line", {x1:x(v), x2:x(v), y1:10, y2:162, ...grid}));
     scene.append(svg("text", {x:x(v), y:182, "text-anchor":"middle"}, number(v, 2)));
   }
@@ -499,7 +560,7 @@ function showFrame() {
   scene.append(svg("text", {x:40, y:196, "text-anchor":"end"}, "y"));
   // The followed vehicle's other recorded positions are separate hollow dots.
   // Nothing is drawn between samples, so no route or in-between position is implied.
-  for (const [n, other] of current.frames.entries()) {
+  for (const [n, other] of run.frames.entries()) {
     const point = n === i ? null : other.vehicles.find(v => v.id === selected);
     if (point) scene.append(svg("circle", {cx:x(point.x), cy:y(point.y), r:2.5, fill:"none",
       stroke:"var(--accent)", "stroke-width":1.25, opacity:.7}));
@@ -529,12 +590,22 @@ function showFrame() {
       if (distance < limit) { closest = v; limit = distance; }
     }
     if (closest) {
-      byId("vehicle").value = closest.id;
+      pause();
+      selector.value = closest.id;
       showFrame();
     }
   });
   box.replaceChildren(scene);
 }
+byId("replay-both").addEventListener("click", () => { pause(); setPaired(!paired); showFrame(); });
+byId("baseline-vehicle").addEventListener("change", () => { pause(); showFrame(); });
+byId("peak-queue").addEventListener("click", () => {
+  if (peakIndex < 0) return;
+  pause();
+  signal = "Queue";
+  showChart();
+  setFrame(peakIndex);
+});
 byId("vehicle").addEventListener("change", showFrame);
 frameSlider.addEventListener("input", () => { pause(); setFrame(frameIndex()); });
 byId("play").addEventListener("click", () => {
@@ -586,6 +657,10 @@ function drawTask(task) {
   ctx.textContent = current.name + " · " + (i + 1) + " of " + taskList.length +
     " matching tasks · " + (time === undefined ? "Vehicle samples unavailable" :
       "Vehicle frame at " + number(time, 3) + " s");
+  renderTaskRecord(history, task);
+}
+
+function renderTaskRecord(history, task) {
   history.dataset.outcome = task.card.outcome;
   const header = element("div");
   header.append(element("strong", task.card.title), element("span", task.card.outcome));
@@ -615,6 +690,118 @@ taskFilter.addEventListener("change", () => {
 taskChoice.addEventListener("change", () => selectTask(taskList[taskChoice.selectedIndex - 1]));
 byId("task-back").addEventListener("click", () => selectTask(taskList[taskChoice.selectedIndex - 2]));
 byId("task-next").addEventListener("click", () => selectTask(taskList[taskChoice.selectedIndex]));
+
+// The drill-down uses the original task cards, including incomplete and untimed
+// records. The source selector is independent of the main variation selection.
+const breakdownRun = byId("breakdown-run");
+const breakdownOutcome = byId("breakdown-outcome");
+const breakdownVehicle = byId("breakdown-vehicle");
+const breakdownTask = byId("breakdown-task");
+const reviewedRun = () => breakdownRun.value === "base" ? baseline : current;
+let records = [];
+
+function openBreakdown() {
+  pause();
+  breakdownRun.replaceChildren(new Option(current.name, "variation"), new Option("Baseline", "base"));
+  byId("task-breakdown").hidden = false;
+  byId("inspect-tasks").setAttribute("aria-expanded", "true");
+  chooseRun();
+  byId("breakdown-count").focus({preventScroll:true});
+  byId("task-breakdown").scrollIntoView({block:"nearest"});
+}
+function closeBreakdown() {
+  byId("task-breakdown").hidden = true;
+  byId("inspect-tasks").setAttribute("aria-expanded", "false");
+  byId("inspect-tasks").focus();
+}
+function chooseRun() {
+  const run = reviewedRun();
+  const outcomes = new Map();
+  for (const task of run.tasks) {
+    const key = task.card.outcome;
+    outcomes.set(key, (outcomes.get(key) ?? 0) + 1);
+  }
+  const incomplete = outcomes.get("Incomplete") ?? 0;
+  byId("breakdown-count").textContent = run.name + " · " + count(run) + " completed · " + incomplete + " incomplete";
+  breakdownOutcome.replaceChildren(new Option("All outcomes (" + run.tasks.length + ")", ""),
+    ...[...outcomes].map(([outcome,n]) => new Option(outcome + " (" + n + ")", outcome)));
+  if (incomplete) breakdownOutcome.value = "Incomplete";
+  breakdownVehicle.replaceChildren(new Option("All vehicles", ""),
+    ...[...new Set(run.tasks.map(t => t.vehicle))].sort().map(id => new Option(id, id)));
+  filterRecords();
+}
+function filterRecords() {
+  records = reviewedRun().tasks.filter(t =>
+    (!breakdownOutcome.value || t.card.outcome === breakdownOutcome.value) &&
+    (!breakdownVehicle.value || t.vehicle === breakdownVehicle.value));
+  breakdownTask.replaceChildren(...records.map(t =>
+    new Option(t.id + " · " + number(t.time, 3) + " s · " + t.vehicle, t.id)));
+  breakdownTask.disabled = records.length === 0;
+  showRecord();
+}
+function correspondingFrame(task) {
+  return current.frames.findIndex(f => f.time >= task.time &&
+    reviewedRun().frames.some(point => point.time === f.time && point.vehicles.some(v => v.id === task.vehicle)) &&
+    baseline.frames.some(point => point.time === f.time));
+}
+function showRecord() {
+  const task = records[breakdownTask.selectedIndex];
+  const history = byId("breakdown-history");
+  const status = byId("breakdown-status");
+  const open = byId("open-pair");
+  byId("open-task").hidden = !task || reviewedRun() === baseline;
+  const index = task ? correspondingFrame(task) : -1;
+  open.hidden = index < 0;
+  history.hidden = !task;
+  if (!task) {
+    history.replaceChildren();
+    status.textContent = "No matching requests. Choose another outcome or vehicle.";
+    return;
+  }
+  status.textContent = "Record " + (breakdownTask.selectedIndex + 1) + " of " + records.length +
+    " · Arrival " + number(task.time, 3) + " s" +
+    (index < 0 ? " · No matching pair of recorded vehicle frames." : "");
+  if (index >= 0) open.textContent = "Replay both at " + number(current.frames[index].time, 3) + " s";
+  renderTaskRecord(history, task);
+}
+function visitRecord(both) {
+  const task = records[breakdownTask.selectedIndex];
+  if (!task) return;
+  pause();
+  if (both) {
+    const index = correspondingFrame(task);
+    if (index < 0) return;
+    setPaired(true);
+    if (reviewedRun() === baseline) {
+      byId("baseline-vehicle").value = task.vehicle;
+    } else {
+      taskFilter.value = "";
+      prepareTasks();
+      byId("vehicle").value = task.vehicle;
+      taskPin = {task, time:current.frames[index].time};
+    }
+    setFrame(index);
+  } else {
+    if (reviewedRun() !== current) return;
+    taskFilter.value = breakdownOutcome.value;
+    prepareTasks();
+    selectTask(task);
+  }
+  const panel = byId(both ? "replay" : "task");
+  panel.focus({preventScroll:true});
+  panel.scrollIntoView({block:"start"});
+}
+byId("inspect-tasks").addEventListener("click", () => {
+  if (byId("task-breakdown").hidden) openBreakdown();
+  else closeBreakdown();
+});
+byId("close-breakdown").addEventListener("click", closeBreakdown);
+breakdownRun.addEventListener("change", chooseRun);
+breakdownOutcome.addEventListener("change", filterRecords);
+breakdownVehicle.addEventListener("change", filterRecords);
+breakdownTask.addEventListener("change", showRecord);
+byId("open-task").addEventListener("click", () => visitRecord(false));
+byId("open-pair").addEventListener("click", () => visitRecord(true));
 
 // All schedules and case counts come from the Python queue model. The two
 // sliders filter the fixed menu. Changing a budget never changes a schedule.
@@ -852,6 +1039,11 @@ function shareView(section) {
     const vehicle = byId("vehicle").value;
     parts.push(frame.time, vehicle);
     description.push(number(frame.time) + " s", vehicle);
+    if (section === "replay" && paired) {
+      parts[0] = "pair";
+      parts.push(byId("baseline-vehicle").value);
+      description.push("Baseline " + byId("baseline-vehicle").value);
+    }
   }
   link.value = demoAddress + "#" + parts.join("/");
   byId("share-description").textContent = description.join(" · ");
@@ -908,6 +1100,13 @@ function readView(fragment) {
     const task = run.tasks.find(t => t.id === time);
     return parts.length === 4 && task ? {section, id, measure, task} : null;
   }
+  if (section === "pair") {
+    const index = run.frames.findIndex(f => String(f.time) === time);
+    if (parts.length !== 6 || index < 0 || !baseline.frames.some(f => f.time === run.frames[index].time) ||
+        !run.frames.some(f => f.vehicles.some(v => v.id === vehicle)) ||
+        !baseline.frames.some(f => f.vehicles.some(v => v.id === parts[5]))) return null;
+    return {section:"replay", id, measure, index, vehicle, baseVehicle:parts[5]};
+  }
   if (section !== "compare" && section !== "replay") return null;
   if (!run.frames.length) {
     return section === "compare" && parts.length === 3 ? {section, id, measure} : null;
@@ -921,7 +1120,7 @@ function restoreView() {
   if (share.open) share.close();
   byId("view-error").hidden = true;
   const fragment = location.hash.slice(1);
-  if (!/^(compare|replay|task|plan)\//.test(fragment)) return;
+  if (!/^(compare|replay|pair|task|plan)\//.test(fragment)) return;
   const view = fragment.length <= 160 && readView(fragment);
   if (!view) {
     byId("view-error").hidden = false;
@@ -940,6 +1139,10 @@ function restoreView() {
     drawPlan();
   }
   if (view.index !== undefined) {
+    if (view.baseVehicle) {
+      byId("baseline-vehicle").value = view.baseVehicle;
+      setPaired(true);
+    }
     byId("vehicle").value = view.vehicle;
     setFrame(view.index);
   }

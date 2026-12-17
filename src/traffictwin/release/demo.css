@@ -183,6 +183,43 @@ dl#inputs {margin:.8rem 0;overflow-wrap:anywhere}
 .facts dt {font-size:.76rem;font-weight:600;color:var(--soft)}
 .facts dd {font-size:.86rem;font-weight:550}
 
+/* Follow the completion metric into a recorded request. */
+.measure-head,.task-jumps,.baseline-choice {display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center}
+.measure-head,.baseline-choice {justify-content:space-between;margin-bottom:.5rem}
+.measure-head h2 {margin:0}
+.measure-head button {color:var(--accent);min-height:2rem}
+.stat button {background:none;border:none;min-height:0;padding:0;color:var(--accent);font:inherit;letter-spacing:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+#task-breakdown {padding-top:1rem}
+.task-filters {display:grid;grid-template-columns:1fr 1fr .95fr 1.7fr;gap:.75rem}
+#breakdown-status {margin:.7rem 0}
+.task-jumps,.baseline-choice {margin-top:.75rem}
+.baseline-choice label {font-size:.84rem;color:var(--soft);white-space:nowrap}
+.replay-body.paired {grid-template-columns:repeat(2,minmax(0,1fr))}
+.paired .window {grid-column:1/-1}
+.paired .positions h3 {padding:.65rem .85rem 0;background:var(--panel);color:var(--accent)}
+.paired #base-recording h3 {color:var(--base)}
+#replay-both[aria-pressed=true] {background:var(--tint);color:var(--accent);border-color:var(--accent)}
+#baseline-incident,#baseline-detail {background:var(--panel);padding:.5rem .85rem;font-size:.82rem;overflow-wrap:anywhere;font-weight:550}
+#baseline-incident {border-bottom:1px solid var(--line)}
+#baseline-detail {border-top:1px solid var(--line);white-space:pre-wrap}
+#baseline-plane {padding:.2rem 0 .3rem}
+#baseline-plane svg {width:100%;height:198px;display:block;overflow:visible}
+#baseline-plane circle {cursor:pointer}
+#baseline-plane text {font:11px var(--sans);fill:var(--soft)}
+@media (max-width:52rem) {
+  .task-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .replay-body.paired {grid-template-columns:minmax(0,1fr)}
+  .baseline-choice .follow {margin-left:0}
+}
+@media (max-width:35rem) {
+  .task-filters {grid-template-columns:minmax(0,1fr)}
+  .measure-head h3 {font-size:.93rem}
+}
+@media print {
+  .measure-head button,.task-jumps,.task-filters,.baseline-choice {display:none}
+  .stat button {text-decoration:none;color:inherit}
+}
+
 /* Replay */
 .transport {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;min-width:0}
 .controls {margin-bottom:.8rem}

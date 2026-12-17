@@ -474,6 +474,71 @@ function globalThisBaseline() {
   return baselineCache;
 }
 
+check("open the completion figure, inspect a task and carry it into both replays", () => {
+  const {ids} = boot();
+  ids.get("metrics").all("button")[0].dispatch("click");
+  assert.equal(ids.get("task-breakdown").hidden, false);
+  assert.match(text(ids.get("breakdown-count")), /12 of 54 completed · 42 incomplete/);
+  assert.equal(ids.get("breakdown-outcome").value, "Incomplete");
+  assert.equal(ids.get("breakdown-task").options.length, 42);
+  ids.get("breakdown-task").value = "task-stressed_demand-0027";
+  ids.get("breakdown-task").dispatch("change");
+  assert.match(text(ids.get("breakdown-status")), /145\.174 s/);
+  ids.get("open-pair").dispatch("click");
+  assert.equal(ids.get("replay-both").getAttribute("aria-pressed"), "true");
+  assert.equal(ids.get("at-time").textContent, "150 s");
+  assert.equal(ids.get("task-choice").value, "task-stressed_demand-0027");
+  assert.equal(ids.get("vehicle").value, "veh-007");
+  assert.equal(ids.get("base-recording").hidden, false);
+  assert.equal(ids.get("baseline-plane").all("svg").length, 1);
+  assert.equal(ids.get("plane").all("svg").length, 1);
+  assert.deepEqual(ids.get("event-counts").all("td").map(text), ["7", "7", "11", "3"]);
+  ids.get("breakdown-run").value = "base";
+  ids.get("breakdown-run").dispatch("change");
+  assert.equal(ids.get("open-task").hidden, true);
+  assert.equal(ids.get("breakdown-task").options.length, 2);
+  assert.match(text(ids.get("breakdown-count")), /31 of 33 completed/);
+});
+
+check("paired replay restores independent selections and rejects unknown baseline IDs", () => {
+  const url = "#pair/stressed_demand/load/150/veh-007/veh-002";
+  const {ids, location, fire} = boot(basePayload, url);
+  assert.equal(ids.get("vehicle").value, "veh-007");
+  assert.equal(ids.get("baseline-vehicle").value, "veh-002");
+  ids.get("share-replay").dispatch("click");
+  assert.equal(ids.get("share-url").value.split("#")[1], url.slice(1));
+  location.hash = url.replace("veh-002", "unknown");
+  fire("hashchange");
+  assert.equal(ids.get("view-error").hidden, false);
+  ids.get("replay-both").dispatch("click");
+  assert.equal(ids.get("base-recording").hidden, true);
+  ids.get("peak-queue").dispatch("click");
+  assert.equal(ids.get("peak-queue").hidden, false);
+  assert.match(text(ids.get("reading")), /waiting|tasks|queue/i);
+});
+
+check("an empty task filter clears old details and missing frames never enable paired replay", () => {
+  const {ids} = boot();
+  ids.get("inspect-tasks").dispatch("click");
+  ids.get("breakdown-run").value = "base";
+  ids.get("breakdown-run").dispatch("change");
+  const excluded = ids.get("breakdown-vehicle").options.find(o => o.value &&
+    !ids.get("breakdown-task").options.some(task => text(task).includes(o.value)));
+  ids.get("breakdown-vehicle").value = excluded.value;
+  ids.get("breakdown-vehicle").dispatch("change");
+  assert.equal(ids.get("breakdown-task").disabled, true);
+  assert.equal(text(ids.get("breakdown-history")), "");
+  assert.equal(ids.get("open-pair").hidden, true);
+  ids.get("scenario").value = "partial_evidence";
+  ids.get("scenario").dispatch("change");
+  assert.equal(ids.get("task-breakdown").hidden, true);
+  ids.get("inspect-tasks").dispatch("click");
+  assert.equal(ids.get("open-pair").hidden, true);
+  assert.equal(ids.get("open-task").hidden, false);
+  ids.get("open-task").dispatch("click");
+  assert.ok(text(ids.get("task-context")).includes("Vehicle samples unavailable"));
+});
+
 let failed = 0;
 for (const [name, fn] of checks) {
   try {

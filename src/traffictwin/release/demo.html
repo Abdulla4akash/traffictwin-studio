@@ -63,8 +63,29 @@
       <a href="#all-inputs" id="see-all">Inspect all changes ↓</a>
     </section>
     <section class="pane measures" aria-labelledby="measures-title">
-      <h2 id="measures-title">Measurements</h2>
+      <div class="measure-head">
+        <h2 id="measures-title">Measurements</h2>
+        <button type="button" id="inspect-tasks" aria-controls="task-breakdown" aria-expanded="false">Inspect tasks</button>
+      </div>
       <div id="metrics" aria-live="polite" aria-atomic="true"></div>
+      <div id="task-breakdown" hidden>
+        <div class="measure-head">
+          <h3 id="breakdown-count" tabindex="-1"></h3>
+          <button type="button" id="close-breakdown">Close records</button>
+        </div>
+        <div class="task-filters">
+          <label class="select">Run<select id="breakdown-run"></select></label>
+          <label class="select">Outcome<select id="breakdown-outcome"></select></label>
+          <label class="select">Vehicle<select id="breakdown-vehicle"></select></label>
+          <label class="select">Matching records<select id="breakdown-task"></select></label>
+        </div>
+        <p id="breakdown-status" role="status" class="caption"></p>
+        <div id="breakdown-history" class="tt-history"></div>
+        <div class="task-jumps">
+          <button type="button" id="open-task">Open in task timeline</button>
+          <button type="button" id="open-pair">Replay both at the next sample</button>
+        </div>
+      </div>
     </section>
   </div>
   <p class="explain">Each roadside unit (RSU) handles computing tasks. P95 is the 95th percentile. Changes are variation minus baseline. “pp” means percentage points.</p>
@@ -87,6 +108,8 @@
           <button id="previous" type="button" aria-label="Previous sample">Previous</button>
           <button id="next" type="button" aria-label="Next sample">Next</button>
           <button id="incident" type="button">Jump to incident</button>
+          <button id="peak-queue" type="button">Peak queue at rsu-1</button>
+          <button id="replay-both" type="button" aria-pressed="false" aria-controls="base-recording">Replay both</button>
           <span class="follow">
             <label for="vehicle">Follow vehicle</label>
             <select id="vehicle"></select>
@@ -97,8 +120,20 @@
           <input type="range" id="frame" min="0" step="1" value="0" aria-label="Replay time">
           <span id="end-time"></span>
         </div>
-        <div class="replay-body">
+        <div class="baseline-choice" id="pair-controls" hidden>
+          <p class="caption">One clock and matching axis scales. Select a vehicle independently in each run.</p>
+          <label class="follow" for="baseline-vehicle">Baseline vehicle <select id="baseline-vehicle"></select></label>
+        </div>
+        <div class="replay-body" id="replay-grid">
+          <div class="positions" id="base-recording" hidden>
+            <h3>Baseline</h3>
+            <p id="baseline-incident"></p>
+            <div id="baseline-plane"></div>
+            <p class="plane-key" aria-hidden="true"><span>Recorded vehicle</span><span>Followed vehicle</span><span>Its other recorded positions</span></p>
+            <div id="baseline-detail"></div>
+          </div>
           <div class="positions">
+            <h3 id="variation-title" hidden></h3>
             <p id="incident-name"></p>
             <div id="plane"></div>
             <p class="plane-key" aria-hidden="true"><span>Recorded vehicle</span><span>Followed vehicle</span><span>Its other recorded positions</span></p>
