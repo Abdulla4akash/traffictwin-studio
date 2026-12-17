@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from html import escape
 from pathlib import Path
 
 import streamlit as st
@@ -95,16 +96,17 @@ def _render_v07_home(config: UiConfig) -> None:
     has_workspace, workspace_ready, _ws_status = _workspace_presence(effective_workspace)
     with st.container(key="tt_home", gap="small"):
         if effective_workspace is not None and workspace_ready:
-            heading, action = st.columns([2.3, 1], vertical_alignment="center")
-            heading.title("Scenario workbench")
+            heading, action = st.columns([2.6, 1], vertical_alignment="bottom")
+            heading.title("Scenario workbench", anchor=False)
+            # The preview's comparison is the primary step here; authoring is secondary.
             navigation_button(
                 action.button,
                 "Create what-if comparison",
                 UiPage.WHATIF_STUDIO,
                 key="home_v07_whatif",
-                kind="primary",
                 width="stretch",
             )
+            st.html(workspace_context(effective_workspace, run_count, comparison_count))
             render_saved_runs(effective_workspace)
             render_scenario_preview(effective_workspace)
         else:
@@ -130,11 +132,11 @@ def _render_v07_home(config: UiConfig) -> None:
             "What-If Studio · SYNTHETIC / DETERMINISTIC / LOCAL. "
             "This is a simulation, not Manchester observation and not a live traffic forecast."
         )
-        with st.container(horizontal=True):
-            st.metric("Registered runs", run_count, border=True)
-            st.metric("Comparisons", comparison_count, border=True)
-            st.metric("Visible local layers", len(visible_layers), border=True)
-            with st.container(border=True):
+        with st.container(horizontal=True, gap="large"):
+            st.metric("Registered runs", run_count)
+            st.metric("Comparisons", comparison_count)
+            st.metric("Visible local layers", len(visible_layers))
+            with st.container():
                 st.caption("Manchester evidence")
                 evidence_state_badge(manchester.status)
         reports = list_workspace_reports(effective_workspace)[:5]
@@ -202,6 +204,21 @@ def _render_v07_home(config: UiConfig) -> None:
         )
 
     _render_research_links()
+
+
+def workspace_context(workspace: Path, run_count: int, comparison_count: int) -> str:
+    """One escaped line naming the active workspace and its synthetic scope."""
+
+    runs = f"{run_count} registered run" + ("" if run_count == 1 else "s")
+    comparisons = f"{comparison_count} comparison" + ("" if comparison_count == 1 else "s")
+    parts = (
+        f"Workspace <code>{escape(str(workspace))}</code>",
+        escape(runs),
+        escape(comparisons),
+        "Synthetic example workspace",
+    )
+    separator = '<span class="tt-sep" aria-hidden="true">·</span>'
+    return f'<p class="tt-context">{separator.join(parts)}</p>'
 
 
 def _render_research_links() -> None:

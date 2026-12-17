@@ -11,12 +11,14 @@ import streamlit as st
 from traffictwin import __version__
 from traffictwin.ui.labels import PAGE_DESCRIPTIONS, UiPage
 
+# The route mark keeps its shape for recognition, in the workbench petrol with
+# a quiet warm junction instead of a bright accent.
 _MARK_SVG = (
     b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">'
-    b'<rect width="36" height="36" rx="9" fill="#12685f"/>'
+    b'<rect width="36" height="36" rx="6" fill="#006b64"/>'
     b'<path d="M5 10H17Q23 10 23 16V30M31 10H28Q14 10 14 23V30" '
-    b'fill="none" stroke="#aaf4df" stroke-width="3.5"/>'
-    b'<circle cx="23" cy="10" r="4" fill="#ffcd74" stroke="#12685f" stroke-width="2"/>'
+    b'fill="none" stroke="#e3f1ef" stroke-width="3.2"/>'
+    b'<circle cx="23" cy="10" r="3.6" fill="#e2b866" stroke="#006b64" stroke-width="2"/>'
     b"</svg>"
 )
 _MARK_URL = "data:image/svg+xml;base64," + b64encode(_MARK_SVG).decode("ascii")
@@ -115,8 +117,8 @@ def render_workspace_navigation(pages: dict[str, list[object]], current: _Page) 
             # This mark sits beside the text label. A native image widget would
             # add a redundant fullscreen button ahead of the tool finder.
             st.html(
-                f'<img src="{_MARK_URL}" alt="" width="36" height="36" style="display:block">',
-                width=36,
+                f'<img src="{_MARK_URL}" alt="" width="32" height="32" style="display:block">',
+                width=32,
             )
             st.markdown("**TrafficTwin**")
         st.selectbox(
@@ -131,7 +133,7 @@ def render_workspace_navigation(pages: dict[str, list[object]], current: _Page) 
         )
         pinned = {path for group in SHORTCUTS.values() for path in group}
         for group, paths in SHORTCUTS.items():
-            st.caption(group.upper())
+            st.caption(group)
             for path in paths:
                 tool = tools[path]
                 target = pages[""][0] if path == "home" and not current.url_path else tool.page
@@ -143,7 +145,7 @@ def render_workspace_navigation(pages: dict[str, list[object]], current: _Page) 
                     width="stretch",
                 )
         if current.url_path in tools and current.url_path not in pinned:
-            st.caption("CURRENT TOOL")
+            st.caption("Current tool")
             st.page_link(current, label=current.title, icon=current.icon, width="stretch")
         if st.button("All tools", icon=":material/apps:", key="tt_tools", width="stretch"):
             st.dialog("All tools", width="large")(_show_directory)(tools)
