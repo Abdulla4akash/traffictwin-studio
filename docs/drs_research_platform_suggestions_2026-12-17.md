@@ -4,30 +4,35 @@
 
 Written against `main` at `7add19fe`. Prepared by Claude (Fable 5.2) from a read-only investigation of this repository and of public sources. Reviewer: check section 2 first. The plan in section 6 is only as good as those findings. Section 8 was added after the owner chose a licence.
 
+**Correction, same day.** The first version of this document said that the repository has no simulator of its own and that the external evaluator's source is not here. That was wrong. The first search covered `src/`, `gpu/` and `scripts/` but not `docs/`. A working research evaluator, and copies of the external environment and evaluator source, are tracked under `docs/`. Sections 1, 2, 4, 6, 7 and 11 are corrected below. The recommendation for D2 changed as a result.
+
 ## 1. The answer in short
 
 The owner's goal is that other researchers use TrafficTwin to do dynamic resource scheduling and management (DRS) research for intelligent transport. DRS here means deciding where a vehicle's computing task runs, and how roadside computing capacity is placed, shared and scaled, while the traffic moves.
 
 1. **This is feasible, and it does not require competing with SUMO.** SUMO moves vehicles. It has no tasks, roadside units, queues or deadlines. TrafficTwin should take mobility from SUMO and own the layer above it.
-2. **Today TrafficTwin is the analysis half of that layer.** The simulation half is not first-party code. The only simulator that produces research results is an external evaluator with closed inputs (section 2).
+2. **Today the installable TrafficTwin is the analysis half of that layer.** A working DRS evaluator does exist in the repository, with placement, scaling, state delay and backhaul options. It is stored as research evidence under `docs/`, it is built on the external producer's code, it is not part of the package, and no licence covers it (section 2).
 3. **The field has no standard tool.** Several small simulators exist. None is widely adopted (section 3). The tools that did become standard in neighbouring fields share five traits: a small core, a standard interface, a permissive licence, shipped baselines and a paper to cite.
 4. **Recommendation:** add a small open simulation core with a standard policy interface, baselines and a benchmark command. Keep Studio as the inspection and statistics layer that every run opens in. Section 6 gives the stages and a "done when" check for each.
-5. **One decision gates the rest:** write a first-party core (recommended), or open the external evaluator together with its author (section 7, D2).
+5. **One decision gates the rest:** ask the external producer to license the environment and evaluator files so that the existing evaluator can become the core (recommended first step), or write a first-party core from scratch (section 7, D2).
 6. **Licence decided.** On 17 December 2026 the owner chose Apache-2.0. It is not applied yet. Section 8 lists what it can cover and every file that must change.
 
 ## 2. What was checked in this repository
 
 | Finding | Evidence |
 | --- | --- |
-| There is no first-party stepwise environment for vehicular edge computing. No module offers `reset` and `step` over tasks and roadside units, and nothing depends on Gymnasium or PettingZoo. | Source search of `src/`, `gpu/` and `scripts/`. The only `step` methods are replay clocks and the bounded SUMO transport. `pyproject.toml` has no such dependency. |
+| The installable package has no stepwise environment for vehicular edge computing. No module in `src/` offers `reset` and `step` over tasks and roadside units, and nothing depends on Gymnasium or PettingZoo. | Source search of `src/`, `gpu/` and `scripts/`. The only `step` methods are replay clocks and the bounded SUMO transport. `pyproject.toml` has no such dependency. |
+| A working research evaluator is tracked under `docs/`. It replays a mobility trace with a trained actor and offers infrastructure modes (`--rsu-lb` with join-shortest-queue, power of two choices, deadline-aware, per-task and round-robin variants), scaling (`--k8s-scale` static and reactive), state delay and backhaul delay. | [evaluator_v3.py](evaluation/e3a_csf3_2026-09-11/experimental/evaluator_v3.py), [p2c.py](evaluation/e3a_csf3_2026-09-11/experimental/p2c.py), [its README](evaluation/e3a_csf3_2026-09-11/experimental/README.md). About 214 Python files sit under `docs/`. |
+| That evaluator is built on the external producer's code. Copies of the producer's JAX environment and evaluator are tracked beside it. The environment models TR 37.885 path loss, Rician fading, Shannon capacity and a compute-time formula. | [vec_jax.py](evaluation/vec_followup_2026-09-07/frozen_evaluator/jaxmarl/env/vec_jax.py) (1,719 lines, ten tracked copies) and [eval_sumo_stage1_mc.py](evaluation/vec_followup_2026-09-07/frozen_evaluator/eval/eval_sumo_stage1_mc.py) |
+| Running that evaluator needs a mobility trace and an actor checkpoint. Neither is in the repository. | `--trace` and `--actor` are required arguments of `evaluator_v3.py`. |
 | The simulator behind the research results is the external `vec_env` evaluator. TrafficTwin runs it through a safe wrapper with closed inputs: two audited actors, a reviewed or preprocessed trace, a closed fleet preset, and two one-click presets. | [Evaluator runner](integration/vec_evaluator_runner.md), [one-click execution](integration/vec_one_click_execution.md) |
-| The external code is used under a recorded permission with citation. That is not a software licence, and complete repositories and checkpoints are excluded from publication. An outside researcher cannot obtain it from this project. | [Publication policy](integration/randy_publication_policy.md) |
+| The external code is used under a recorded permission with citation. That is not a software licence, and complete repositories and checkpoints are excluded from publication. An outside researcher can read the tracked copies but has no right to reuse them. | [Publication policy](integration/randy_publication_policy.md) |
 | The built-in generator does not simulate. It draws decisions, latencies and incomplete tasks from seeded formulas. The documentation says so. | `_decision`, `_latency_ms` and `_forced_incomplete` in [generator.py](../src/traffictwin/synthetic/generator.py); [synthetic data model](synthetic_data_model.md) |
 | The queue planner is a real but offline model. It replays a fixed list of requests whose target unit is an input. Each unit is one non-preemptive first-in-first-out server with a bounded waiting room and a fixed uplink rate. No policy acts during the run. | `_run` in [queue_lab.py](../src/traffictwin/synthetic/queue_lab.py) |
 | The interval model added on 17 December reuses that private `_run` function from another module. It allows at most three roadside units and 2,000 requests, and excludes radio contention, forwarding and background work. | [sumo_interval.py](../src/traffictwin/synthetic/sumo_interval.py) |
 | Live coupling to SUMO through TraCI exists. It accepts only the pinned synthetic-square scenario, returns aggregates only, and by design does not represent roadside computing capacity. | [Local SUMO transport design](platform/local_sumo_live_twin_transport_design.md) |
 | SUMO results can be imported and trajectories can be replayed. Turning an arbitrary trajectory file into an evaluator trace needs a local clone of the external repository. | [SUMO output adapter](integration/sumo_output_adapter.md), [FCD preprocessing](integration/vec_fcd_preprocessing.md) |
-| The placement and scaling strategies (`ingress_dla`, `per_task_dla`, `p2c_dla`; fixed, static, reactive, proactive) are named and specified. Executable first-party code for them was not found in `src/`. | [e3_strategy_semantics.py](../src/traffictwin/experiments/e3_strategy_semantics.py), [E3 product document](e3_dynamic_resource_v2_product.md) |
+| The placement and scaling strategies (`ingress_dla`, `per_task_dla`, `p2c_dla`; fixed, static, reactive, proactive) are specified in `src/` and executable only in the experimental evaluator under `docs/`. The proactive scaler was not found there. | [e3_strategy_semantics.py](../src/traffictwin/experiments/e3_strategy_semantics.py), [E3 product document](e3_dynamic_resource_v2_product.md), `--k8s-scale` choices in `evaluator_v3.py` |
 | The project has no licence. | [README](../README.md) ("currently unspecified"); the GitHub API reports no licence |
 | The package is not on PyPI. The names `traffictwin` and `traffictwin-studio` both returned "not found" on 17 December 2026. | PyPI JSON endpoint |
 | The base install requires Streamlit, pydeck, ReportLab, PyArrow and pyproj. | `pyproject.toml` |
@@ -76,7 +81,7 @@ What this shows:
 ## 4. What stops an outside researcher today, ranked
 
 1. **They cannot legally reuse it.** There is no licence.
-2. **They cannot simulate with it.** The real simulator is external and closed. The first-party models are a formula generator and an offline queue replay.
+2. **They cannot simulate with it.** The working evaluator is research evidence under `docs/`. It is not installable, it has no licence, and it needs a trace and an actor that the repository does not contain. The packaged models are a formula generator and an offline queue replay.
 3. **They cannot plug in their algorithm.** There is no policy interface. Policies are named synthetic profiles or pinned actors.
 4. **They have nothing to compare against.** No baseline runs as first-party code with published, regenerable numbers.
 5. **They cannot bring their own city.** Arbitrary networks need the external repository.
@@ -138,7 +143,11 @@ Stages are in dependency order. No time estimates are given because none were me
 
 Done when: `pip install traffictwin` works on a clean Python 3.11 and 3.12; `import traffictwin.env` succeeds with no interface package installed; the licence is in the repository, the package metadata and the README.
 
-### Stage 1. A first-party simulation core
+### Stage 1. A simulation core in the package
+
+If the producer licenses the environment and evaluator files (D2), build this stage by moving the existing evaluator and placement code from `docs/` into the package and generalising it. If not, write it again from the documented model without copying. The requirements below are the same on both routes.
+
+- An actor can be a plain function, so that a run does not need a trained checkpoint.
 
 - Inputs: mobility trace, roadside unit layout, workload specification, capacity specification, seeds.
 - A `reset` and `step` loop over the existing lifecycle states. No closed presets and no fixed limit on units or requests.
@@ -221,7 +230,7 @@ Done when: one person from outside the project passes the 15-minute test unaided
 | | Decision | Recommendation and reason |
 | --- | --- | --- |
 | D1 | Licence | **Decided by the owner on 17 December 2026: Apache-2.0.** It is permissive, includes a patent grant, and matches JaxMARL and CityFlow. The inventory is in section 8. Still open: the owner confirms that no university or third-party terms restrict the choice, and decides the exclusions in section 8.2. This is not legal advice. |
-| D2 | Where the core comes from | Write a first-party core (route A). Opening the external evaluator with its author (route B) could be faster and brings a trained actor, but the project would depend on another person's code and consent. Design the interface so that route B can be added later as a second backend. |
+| D2 | Where the core comes from | Ask the producer first (route B). A working evaluator with placement, scaling and state delay already exists on top of his environment, so one written licence grant for those files turns stage 1 from new work into packaging. Offer co-authorship of the software paper. If he declines, or the university holds the rights, write a first-party core (route A) from the documented model. Keep the interface independent of the backend on either route. |
 | D3 | Benchmark runs | Authorise them explicitly as new, separately labelled research workloads on open scenarios, or defer stage 3's published numbers. |
 | D4 | Public face | Decide which internal documents leave the default tree. |
 | D5 | Package layout | Confirm the PyPI name and the core/studio split. The split changes what a plain install provides. |
@@ -243,7 +252,7 @@ These files are tracked in the repository. A notice file must list them as excep
 | SUMO-generated results from the official `tools/game/square` scenario | `src/traffictwin/resources/examples/sumo/tripinfo.xml` and `summary.xml`; `tests/fixtures/sumo/square_public/` | EPL-2.0 with the GPL-2.0-or-later secondary option. The files keep their generated notices. See the [fixture note](../src/traffictwin/resources/examples/sumo/README.md). |
 | Office for National Statistics boundaries | `src/traffictwin/integration/manchester/boundary_data/*.geojson` | Open Government Licence v3.0. The two attribution lines in `boundary_reference.py` must stay. |
 | Department for Transport, TfGM and National Highways samples | `tests/fixtures/manchester/dft`, `tfgm`, `webtris` | Recorded as Open Government Licence v3.0 in the source modules. |
-| Evidence derived from the external evaluator | `src/traffictwin/resources/research/`, `src/traffictwin/resources/studio_records.zip`, `docs/evaluation/`, `docs/research/`, `docs/integration/evidence/`, `docs/reference/generated/vec_end_to_end_research_artifact.zip`, and the evidence folders under `docs/dissertation/` | Published under the producer's permission with citation. The [publication policy](integration/randy_publication_policy.md) states that this permission is not a licence. The owner cannot relicense it alone. The first two locations ship inside the wheel. |
+| Source code copied or adapted from the external repository, and evidence derived from the external evaluator | `docs/evaluation/`, `docs/research/`, `docs/dissertation/` (including `vec_jax.py`, `eval_sumo_stage1_mc.py` and the research evaluators built on them), `src/traffictwin/resources/research/`, `src/traffictwin/resources/studio_records.zip`, `docs/integration/evidence/`, `docs/reference/generated/vec_end_to_end_research_artifact.zip` | Kept under the producer's permission with citation. The [publication policy](integration/randy_publication_policy.md) states that this permission is not a licence. The owner cannot relicense it alone. The first two locations ship inside the wheel. |
 | Dissertation, presentations and correspondence | `docs/dissertation/`, `docs/dissertation_appendices/`, `docs/presentations/`, `docs/correspondence/` and related top-level files | Academic and personal work. Recommended: exclude from the grant (all rights reserved) and move out of the default tree under D4. An exclusion can be widened later. A grant cannot be taken back. |
 
 The hand-written synthetic square scenario, the synthetic FCD fixture and the synthetic bus message are the project's own work and need no exception.
@@ -302,7 +311,7 @@ Every one of these says that the licence is unspecified. They must change in the
 ## 11. Not verified
 
 - No test was run and the application was not started. Findings come from reading source and documentation, and from the CI status of `7add19fe`.
-- The external `vec_env` source is not in this repository and was not read. Its description comes from this repository's integration documents.
+- The tracked copies of the external environment and evaluator were found late and only skimmed: headers, argument lists and file sizes. Their behaviour was not checked. Which files under `docs/` are the project's own work and which derive from the producer's code was not established file by file.
 - Competing tools were assessed from README files, abstracts and repository metadata. They were not installed. "No repository found" for VEC-Sim and VecSim does not prove that none exists.
 - No performance was measured.
 - Licence and intellectual-property questions were not checked with anyone qualified. University terms for dissertation work were not read.
