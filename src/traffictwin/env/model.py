@@ -21,10 +21,10 @@ EVIDENCE_LABEL: Literal["SIMULATED_EXPLORATORY"] = "SIMULATED_EXPLORATORY"
 MICROSECONDS = 1_000_000
 LIMITATIONS = (
     "Simulated, exploratory output from the TrafficTwin open core. Vehicle positions are "
-    "an input and never react to computing decisions. Each uplink has its own channel: "
-    "there is no radio contention, interference, fading or handover. Vehicle-to-vehicle "
-    "offloading, energy and task migration are not modelled. The model is checked against "
-    "queueing theory only; it is not calibrated to any city or deployment."
+    "an input and never react to computing decisions. Independent uplinks by default. "
+    "Optional shared uplinks, peer execution and active energy are simplified estimates. "
+    "No packet simulation, handover or migration. Input rates do not validate the model. "
+    "Queueing checks do not establish city or deployment calibration."
 )
 _IDENTIFIER = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
 
@@ -71,6 +71,7 @@ class Workload(_Frozen):
 
     arrival_rate_per_vehicle_s: float = Field(gt=0)
     classes: tuple[TaskClass, ...] = Field(min_length=1)
+    split_streams: bool = Field(default=False, strict=True)
 
 
 class ExplicitTask(_Frozen):
@@ -90,6 +91,24 @@ class ExplicitTask(_Frozen):
     ingress: str | None = None
 
 
+class RateSample(_Frozen):
+    time_us: int = Field(ge=0, strict=True)
+    mbps: int = Field(gt=0, strict=True)
+
+
+class Energy(_Frozen):
+    """Assumed active power in milliwatts. All three inputs are required."""
+
+    transmit_mw: int = Field(gt=0, strict=True)
+    vehicle_mw: int = Field(gt=0, strict=True)
+    rsu_mw: int = Field(gt=0, strict=True)
+
+
+class PeerLink(_Frozen):
+    range_m: float = Field(gt=0, allow_inf_nan=False, strict=True)
+    mbps: int = Field(gt=0, strict=True)
+
+
 class Link(_Frozen):
     """Uplink, return and backhaul timing.
 
@@ -101,7 +120,12 @@ class Link(_Frozen):
     (at least one), and held for the whole upload.
     """
 
-    model: Literal["fixed", "log_distance"] = "log_distance"
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    model: Literal["fixed", "log_distance", "measured", "custom"] = "log_distance"
+    source: str | None = Field(default=None, pattern=r"\S", max_length=256)
+    samples: tuple[RateSample, ...] = ()
+    shared_wait_limit_us: int | None = Field(default=None, ge=0, strict=True)
     fixed_uplink_mbps: int = Field(default=20, ge=1)
     carrier_ghz: float = Field(default=5.9, gt=0)
     path_loss_exponent: float = Field(default=2.7, ge=2.0, le=5.0)
@@ -111,6 +135,21 @@ class Link(_Frozen):
     max_spectral_efficiency: float = Field(default=7.4, gt=0)
     return_ms: int = Field(default=10, ge=0)
     backhaul_ms: int = Field(default=5, ge=0)
+
+    @model_validator(mode="after")
+    def _rate_inputs(self) -> Link:
+        if (self.model in ("measured", "custom")) != (self.source is not None):
+            raise ValueError("specify source only and always for measured or custom links")
+        if self.model == "measured":
+            if not self.samples or self.samples[0].time_us != 0:
+                raise ValueError("measured samples must start at zero")
+            if any(
+                a.time_us >= b.time_us for a, b in zip(self.samples, self.samples[1:], strict=False)
+            ):
+                raise ValueError("sample times must increase strictly")
+        elif self.samples:
+            raise ValueError("samples require a measured link")
+        return self
 
 
 @dataclass(frozen=True)
@@ -182,6 +221,8 @@ class Scenario(BaseModel):
     workload: Workload | None = None
     explicit_tasks: tuple[ExplicitTask, ...] = ()
     link: Link = Link()
+    energy: Energy | None = None
+    peer: PeerLink | None = None
     local_speed_mcycles_s: int = Field(default=300, ge=1)
     control_interval_s: int = Field(default=1, ge=1)
     state_age_ms: int = Field(default=0, ge=0)
@@ -208,6 +249,15 @@ class Scenario(BaseModel):
         """Return a stable identity for the scenario, including its mobility."""
 
         payload = self.model_dump(mode="json", exclude={"mobility"})
+        # Preserve v1 identity including all original default fields.
+        for key in ("peer", "energy"):
+            if payload[key] is None:
+                del payload[key]
+        for key in ("source", "samples", "shared_wait_limit_us"):
+            if payload["link"][key] in (None, []):
+                del payload["link"][key]
+        if self.workload is not None and not self.workload.split_streams:
+            del payload["workload"]["split_streams"]
         payload["mobility"] = self.mobility.fingerprint()
         payload["model_version"] = MODEL_VERSION
         text = json.dumps(payload, sort_keys=True, separators=(",", ":"))

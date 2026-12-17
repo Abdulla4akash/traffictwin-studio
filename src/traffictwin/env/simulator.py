@@ -28,9 +28,16 @@ def ceil_div(numerator: int, denominator: int) -> int:
     return (numerator + denominator - 1) // denominator
 
 
-def uplink_mbps(link: Link, distance_m: float) -> int:
+def uplink_mbps(link: Link, distance_m: float, *, time_us: int = 0) -> int:
     """Return the whole-megabit uplink rate at one distance."""
 
+    if time_us < 0 or not math.isfinite(distance_m) or distance_m < 0:
+        raise ValueError("invalid link time or distance")
+    if link.model == "measured":
+        index = bisect.bisect_right(link.samples, time_us, key=lambda sample: sample.time_us)
+        return link.samples[index - 1].mbps
+    if link.model == "custom":
+        raise ValueError("custom links require a link_model in Simulation")
     if link.model == "fixed":
         return link.fixed_uplink_mbps
     distance = max(distance_m, 1.0)
@@ -60,6 +67,21 @@ class Task:
     ingress: str | None = None
 
 
+class LinkModel(Protocol):
+    """Pure user model. The source identifies the implementation and settings."""
+
+    source: str
+
+    def rate_mbps(self, task: Task, rsu: Rsu, distance_m: float, seed: int) -> int: ...
+
+
+@dataclass(frozen=True)
+class PeerOption:
+    vehicle_id: str
+    distance_m: float
+    upload_us: int
+
+
 @dataclass(frozen=True)
 class LinkOption:
     """One roadside unit that covers the vehicle when the task is created."""
@@ -78,6 +100,7 @@ class VehicleView:
     local_wait_us: int
     local_service_us: int
     links: tuple[LinkOption, ...]
+    peer: PeerOption | None = None
 
 
 @dataclass(frozen=True)
@@ -105,13 +128,13 @@ class PlacementRequest:
 
 
 class VehiclePolicy(Protocol):
-    """Choose local execution (``None``) or the roadside unit to upload to."""
+    """Choose local (None), an ingress ID or the offered peer."""
 
     name: str
 
     def reset(self, scenario: Scenario, seed: int) -> None: ...
 
-    def decide(self, view: VehicleView) -> str | None: ...
+    def decide(self, view: VehicleView) -> str | PeerOption | None: ...
 
 
 class Placement(Protocol):
@@ -149,6 +172,18 @@ class TaskOutcome:
     finished_us: int | None = None
     completion_us: int | None = None
     drop_reason: str | None = None
+    placement_request: PlacementRequest | None = None
+    observation_age_us: int | None = None
+    peer_id: str | None = None
+    upload_started_us: int | None = None
+    transmit_energy_nj: int | None = None
+    compute_energy_nj: int | None = None
+
+    @property
+    def energy_nj(self) -> int | None:
+        if self.transmit_energy_nj is None or self.compute_energy_nj is None:
+            return None
+        return self.transmit_energy_nj + self.compute_energy_nj
 
     @property
     def completed(self) -> bool:
@@ -222,6 +257,10 @@ def generate_tasks(scenario: Scenario, seed: int) -> tuple[Task, ...]:
             rng = random.Random(  # noqa: S311 - simulation, not security
                 f"traffictwin.env|tasks|{seed}|{vehicle}"
             )
+            class_rng = cycles_rng = rng
+            if scenario.workload.split_streams:
+                class_rng = random.Random(f"traffictwin.env|class|{seed}|{vehicle}")  # noqa: S311
+                cycles_rng = random.Random(f"traffictwin.env|cycles|{seed}|{vehicle}")  # noqa: S311
             first, end = scenario.mobility.presence_us(vehicle)
             clock = first
             count = 0
@@ -229,10 +268,10 @@ def generate_tasks(scenario: Scenario, seed: int) -> tuple[Task, ...]:
                 clock += max(1, round(rng.expovariate(rate) * MICROSECONDS))
                 if clock >= min(end, horizon):
                     break
-                chosen = rng.choices(classes, weights)[0]
+                chosen = class_rng.choices(classes, weights)[0]
                 cycles = chosen.cycles
                 if chosen.cycles_distribution == "exponential":
-                    cycles = max(1, round(rng.expovariate(1.0 / chosen.cycles)))
+                    cycles = max(1, round(cycles_rng.expovariate(1.0 / chosen.cycles)))
                 drafts.append(
                     (
                         clock,
@@ -309,9 +348,18 @@ class Simulation:
         seed: int,
         vehicle_policy: VehiclePolicy,
         scaling: Scaling | None = None,
+        link_model: LinkModel | None = None,
     ) -> None:
         if seed < 0:
             raise ValueError("seed must not be negative")
+        if scenario.link.model == "custom":
+            if link_model is None or link_model.source != scenario.link.source:
+                raise ValueError("custom link_model must match the configured source")
+        elif link_model is not None:
+            raise ValueError("link_model requires a custom link")
+        self._link_model = link_model
+        self._channel_free: dict[str, int] = {}
+        self._vehicles = scenario.mobility.vehicles if scenario.peer else ()
         self.scenario = scenario
         self.seed = seed
         self._vehicle_policy = vehicle_policy
@@ -426,25 +474,77 @@ class Simulation:
                 distance = math.hypot(position[0] - rsu.x_m, position[1] - rsu.y_m)
                 if distance > rsu.coverage_m:
                     continue
-            rate = uplink_mbps(self.scenario.link, distance)
+            if self._link_model is None:
+                rate = uplink_mbps(self.scenario.link, distance, time_us=self._now)
+            else:
+                rate = self._link_model.rate_mbps(task, rsu, distance, self.seed)
+                if type(rate) is not int or rate < 1:
+                    raise ValueError("link_model must return positive integer Mbps")
             options.append(
                 LinkOption(rsu.rsu_id, distance, rate, ceil_div(task.size_bytes * 8, rate))
             )
         options.sort(key=lambda option: (-option.uplink_mbps, option.distance_m, option.rsu_id))
         return tuple(options)
 
+    def _peer(self, task: Task, service: int) -> PeerOption | None:
+        config = self.scenario.peer
+        trace = self.scenario.mobility
+        if config is None or (origin := trace.position(task.vehicle_id, self._now)) is None:
+            return None
+        upload = ceil_div(task.size_bytes * 8, config.mbps)
+        best = None
+        for other in self._vehicles:
+            if other == task.vehicle_id or self._vehicle_free.get(other, 0) > self._now:
+                continue
+            position = trace.position(other, self._now)
+            if position is None or trace.presence_us(other)[1] < self._now + upload + service:
+                continue
+            distance = math.dist(origin, position)
+            if distance <= config.range_m and (best is None or distance < best.distance_m):
+                best = PeerOption(other, distance, upload)
+        return best
+
+    def _finish(self, outcome: TaskOutcome) -> None:
+        power = self.scenario.energy
+        if power is not None:
+            outcome.transmit_energy_nj = outcome.compute_energy_nj = 0
+            if outcome.upload_started_us is not None and outcome.uploaded_us is not None:
+                outcome.transmit_energy_nj = power.transmit_mw * (
+                    outcome.uploaded_us - outcome.upload_started_us
+                )
+            if outcome.started_us is not None and outcome.finished_us is not None:
+                mw = power.rsu_mw if outcome.decision == "v2i" else power.vehicle_mw
+                outcome.compute_energy_nj = mw * (outcome.finished_us - outcome.started_us)
+        self._finished.append(outcome)
+
     def _create(self, task: Task) -> None:
         outcome = self.outcomes[task.index]
         free = max(self._now, self._vehicle_free.get(task.vehicle_id, 0))
         service = ceil_div(task.cycles, self.scenario.local_speed_mcycles_s)
         links = self._links(task)
-        choice = self._vehicle_policy.decide(VehicleView(task, free - self._now, service, links))
+        peer = self._peer(task, service)
+        choice = self._vehicle_policy.decide(
+            VehicleView(task, free - self._now, service, links, peer)
+        )
+        if isinstance(choice, PeerOption):
+            if peer is None or peer != choice or self.scenario.peer is None:
+                raise ValueError("vehicle policy chose an unavailable peer")
+            outcome.decision = "v2v"
+            outcome.peer_id = peer.vehicle_id
+            outcome.uplink_mbps = self.scenario.peer.mbps
+            outcome.upload_started_us = self._now
+            outcome.uploaded_us = outcome.started_us = self._now + peer.upload_us
+            outcome.finished_us = outcome.started_us + service
+            self._vehicle_free[peer.vehicle_id] = outcome.finished_us
+            outcome.completion_us = outcome.finished_us + self.scenario.link.return_ms * 1000
+            self._finish(outcome)
+            return
         if choice is None:
             outcome.decision = "local"
             outcome.started_us = free
             outcome.finished_us = outcome.completion_us = free + service
             self._vehicle_free[task.vehicle_id] = free + service
-            self._finished.append(outcome)
+            self._finish(outcome)
             return
         chosen = next((option for option in links if option.rsu_id == choice), None)
         if chosen is None:
@@ -454,21 +554,34 @@ class Simulation:
         outcome.decision = "v2i"
         outcome.ingress = chosen.rsu_id
         outcome.uplink_mbps = chosen.uplink_mbps
-        outcome.uploaded_us = self._now + chosen.upload_us
+        start = self._now
+        limit = self.scenario.link.shared_wait_limit_us
+        if limit is not None and chosen.upload_us:
+            start = max(start, self._channel_free.get(chosen.rsu_id, 0))
+            if start - self._now > limit:
+                outcome.drop_reason = "channel_busy"
+                self._finish(outcome)
+                return
+            self._channel_free[chosen.rsu_id] = start + chosen.upload_us
+        outcome.upload_started_us = start
+        outcome.uploaded_us = start + chosen.upload_us
         self._push(outcome.uploaded_us, _ARRIVE, task.index, "")
 
     def _request(self, task: Task) -> PlacementRequest:
         ingress = self.outcomes[task.index].ingress
         assert ingress is not None
         age = self.scenario.state_age_ms * 1000
-        seen = None if age == 0 else self._now - age
-        return PlacementRequest(
+        seen = max(0, self._now - age)
+        outcome = self.outcomes[task.index]
+        outcome.observation_age_us = self._now - seen
+        outcome.placement_request = PlacementRequest(
             task=task,
             time_us=self._now,
             ingress=ingress,
             backhaul_us=self.scenario.link.backhaul_ms * 1000,
-            state=tuple(self._nodes[rsu_id].state(seen) for rsu_id in self._order),
+            state=tuple(self._nodes[rsu_id].state(seen if age else None) for rsu_id in self._order),
         )
+        return outcome.placement_request
 
     def _admit(self, task: Task, rsu_id: str) -> None:
         node = self._nodes[rsu_id]
@@ -483,7 +596,7 @@ class Simulation:
         else:
             node.drops += 1
             outcome.drop_reason = "queue_full"
-            self._finished.append(outcome)
+            self._finish(outcome)
         node.record(self._now)
 
     def _start(self, node: _Node, task: Task) -> None:
@@ -500,7 +613,7 @@ class Simulation:
         link = self.scenario.link
         hops = link.return_ms + (link.backhaul_ms if outcome.ingress != rsu_id else 0)
         outcome.completion_us = self._now + hops * 1000
-        self._finished.append(outcome)
+        self._finish(outcome)
         self._fill(node)
 
     def _fill(self, node: _Node) -> None:
@@ -572,14 +685,15 @@ def summarise(outcomes: Sequence[TaskOutcome], unit_seconds: float) -> dict[str,
     if total == 0:
         raise ValueError("the run produced no tasks; use a longer duration or a higher rate")
     latencies = [item.latency_us / 1000 for item in outcomes if item.latency_us is not None]
-    offloaded = sum(item.decision == "v2i" for item in outcomes)
+    v2i = sum(item.decision == "v2i" for item in outcomes)
+    offloaded = v2i + sum(item.decision == "v2v" for item in outcomes)
     forwarded = sum(item.target is not None and item.target != item.ingress for item in outcomes)
     return {
         "tasks": float(total),
         "on_time_rate": sum(item.on_time for item in outcomes) / total,
         "drop_rate": sum(item.drop_reason is not None for item in outcomes) / total,
         "offload_share": offloaded / total,
-        "forward_share": forwarded / offloaded if offloaded else 0.0,
+        "forward_share": forwarded / v2i if v2i else 0.0,
         "mean_latency_ms": math.fsum(latencies) / len(latencies) if latencies else None,
         "p95_latency_ms": percentile(latencies, 0.95) if latencies else None,
         "unit_seconds": unit_seconds,
@@ -593,10 +707,13 @@ def simulate(
     vehicle_policy: VehiclePolicy,
     placement: Placement,
     scaling: Scaling | None = None,
+    link_model: LinkModel | None = None,
 ) -> RunResult:
     """Run one scenario with one seed and one set of policies."""
 
-    simulation = Simulation(scenario, seed=seed, vehicle_policy=vehicle_policy, scaling=scaling)
+    simulation = Simulation(
+        scenario, seed=seed, vehicle_policy=vehicle_policy, scaling=scaling, link_model=link_model
+    )
     placement.reset(scenario, seed)
     while (request := simulation.advance()) is not None:
         simulation.place(placement.place(request))

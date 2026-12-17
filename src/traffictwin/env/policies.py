@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping
 
 from traffictwin.env.model import MICROSECONDS, Scenario
 from traffictwin.env.simulator import (
+    PeerOption,
     Placement,
     PlacementRequest,
     RsuState,
@@ -31,6 +32,15 @@ class AlwaysLocal(_Stateless):
 
     def decide(self, view: VehicleView) -> str | None:
         return None
+
+
+class PeerIfAvailable(_Stateless):
+    """Use the nearest available peer, falling back to local execution."""
+
+    name = "peer-if-available"
+
+    def decide(self, view: VehicleView) -> PeerOption | None:
+        return view.peer
 
 
 class AlwaysOffload(_Stateless):
