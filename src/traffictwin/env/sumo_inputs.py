@@ -64,7 +64,8 @@ class _LocalXML:
         self.depth += 1
         self.output.write(f"<{tag}")
         for key, value in attrs.items():
-            if key not in _ATTRIBUTES or "$" in value:
+            lane_count = self.root == "net" and tag == "type" and key == "numLanes"
+            if (key not in _ATTRIBUTES and not lane_count) or "$" in value:
                 raise ValueError(f"unsupported SUMO attribute or expansion in {key!r}")
             if key == "projParameter" and not re.fullmatch(
                 r"!|-|\.|\+proj=utm \+zone=[0-9]{1,2}(?: \+south)?"
@@ -188,6 +189,21 @@ def _sha(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _validate_options(
+    output: Path, source: str, terms: str, duration: int, seed: int, auto_rsus: int
+) -> None:
+    if output.exists() or output.is_symlink():
+        raise ValueError("choose a new output directory")
+    if type(duration) is not int or not 2 <= duration <= 86400:
+        raise ValueError("duration must be 2 to 86400 seconds")
+    if type(seed) is not int or not 0 <= seed <= 2147483647:
+        raise ValueError("invalid SUMO seed")
+    if type(auto_rsus) is not int or not 1 <= auto_rsus <= 64:
+        raise ValueError("choose 1 to 64 roadside units")
+    if not all(isinstance(s, str) and s.strip() for s in (source, terms)):
+        raise ValueError("provide source and terms")
+
+
 def prepare_sumo(
     net: Path,
     routes: Path,
@@ -200,16 +216,7 @@ def prepare_sumo(
     auto_rsus: int = 4,
 ) -> tuple[Rsu, ...]:
     """Write trace.xml and provenance.json together in a fresh directory."""
-    if output.exists() or output.is_symlink():
-        raise ValueError("choose a new output directory")
-    if type(duration) is not int or not 2 <= duration <= 86400:
-        raise ValueError("duration must be 2 to 86400 seconds")
-    if type(seed) is not int or not 0 <= seed <= 2147483647:
-        raise ValueError("invalid SUMO seed")
-    if type(auto_rsus) is not int or not 1 <= auto_rsus <= 64:
-        raise ValueError("choose 1 to 64 roadside units")
-    if not source.strip() or not terms.strip():
-        raise ValueError("provide source and terms")
+    _validate_options(output, source, terms, duration, seed, auto_rsus)
     found = shutil.which("sumo")
     if not found:
         raise ValueError("install SUMO and put sumo on PATH")
