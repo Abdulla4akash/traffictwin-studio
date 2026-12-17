@@ -181,7 +181,37 @@ def test_success_publishes_the_same_report_and_leaves_no_staging(tmp_path: Path)
     assert sorted(item.name for item in output.parent.iterdir()) == ["out"]
     assert sorted(item.name for item in output.iterdir()) == ["benchmark.json", "benchmark.md"]
     if POSIX:
-        assert output.stat().st_mode & 0o777 == 0o755
+        assert output.stat().st_mode & 0o777 == output.parent.stat().st_mode & 0o777
+
+
+@pytest.mark.skipif(not POSIX, reason="POSIX permission mask")
+def test_private_claim_stays_private_on_publish(tmp_path: Path) -> None:
+    old = os.umask(0o077)
+    try:
+        output = tmp_path / "private"
+        done = _bench("-o", str(output), "--fcd", str(FIXTURE), "--rsu", "0,0")
+        assert done.exit_code == 0, done.output
+        assert output.stat().st_mode & 0o777 == 0o700
+    finally:
+        os.umask(old)
+
+
+def test_inferred_horizon_keeps_partial_seconds_and_rejects_implausible_gaps(
+    tmp_path: Path,
+) -> None:
+    vehicle = '<vehicle id="v" x="0" y="0"/>'
+
+    def trace(last: str) -> Path:
+        return _fcd(
+            tmp_path,
+            f'<timestep time="0">{vehicle}</timestep><timestep time="{last}">{vehicle}</timestep>',
+        )
+
+    assert bench_cli._fcd_scenario(trace("0.75"), ["0,0"], None, 1).duration_s == 2
+    huge = trace("1e20")
+    with pytest.raises(ValueError, match="--duration"):
+        bench_cli._fcd_scenario(huge, ["0,0"], None, 1)
+    assert bench_cli._fcd_scenario(huge, ["0,0"], 30, 1).duration_s == 30
 
 
 @pytest.mark.parametrize(

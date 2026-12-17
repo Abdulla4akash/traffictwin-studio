@@ -188,7 +188,10 @@ class _Output:
 
     def publish(self) -> None:
         assert self.staging is not None
-        self.staging.chmod(0o755)
+        if os.name == "posix":
+            # The claim was made with the user's umask. Publishing must never
+            # open a private experiment to more users than that original claim.
+            self.staging.chmod(self.output.stat().st_mode & 0o777)
         if os.name == "nt":
             # Windows cannot rename onto a directory. Removing the claim fails unless it
             # is still empty, and the rename below never replaces anything there.
@@ -244,11 +247,17 @@ def _fcd_scenario(path: Path, rsus: list[str], duration_s: int | None, rate: flo
             raise ValueError(f"cannot read --rsu {text!r}; use x,y in metres as finite numbers")
         units.append(Rsu(rsu_id=f"rsu-{number:02d}", x_m=x_m, y_m=y_m))
     last = max(times[-1] for times in mobility.times_us.values()) + mobility.step_us
+    if duration_s is None:
+        duration_s = max(1, (last + 999_999) // 1_000_000)
+        # Even two finite XML times can imply a practically unbounded workload.
+        # Large spans require an explicit horizon. Explicit runs stay uncapped.
+        if duration_s > 5_000_000:
+            raise ValueError("FCD implies over 5,000,000 seconds. Choose --duration explicitly.")
     return scenario_from_mobility(
         "fcd",
         mobility,
         tuple(units),
-        duration_s=duration_s or max(1, last // 1_000_000),
+        duration_s=duration_s,
         arrival_rate_per_vehicle_s=rate,
         description=f"Recorded positions from {path.name} with {len(units)} roadside units.",
     )

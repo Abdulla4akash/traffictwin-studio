@@ -5,6 +5,10 @@ Use an installed TrafficTwin environment and a trusted local `sumo` executable o
 resulting positions for each scheduling policy. Neither step needs a scenario
 download or an external evaluator.
 
+When reading an FCD file directly, the benchmark rounds the inferred span up
+to include the final partial second. For spans above 5,000,000 seconds, set
+`--duration` explicitly. Check the time units and gaps before choosing a long run.
+
 ## Prepare a trace
 
 For a small synthetic example, start in the TrafficTwin checkout.
