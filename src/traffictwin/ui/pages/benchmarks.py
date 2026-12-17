@@ -511,7 +511,18 @@ def _apply_export_settings() -> None:
         return
     if config.confidence not in CONFIDENCE_LEVELS:
         st.session_state[VERIFY_KEY] = BenchmarkFailure(
-            "This confidence level cannot be loaded into the form. Use Re-run and compare."
+            "This confidence level cannot be loaded into the form. Use Re-run and compare. "
+            "Your current settings were not changed."
+        )
+        return
+    # Check the same scenario and workload limits the Run button uses before touching any
+    # widget, so a settings file the page cannot run never replaces the user's choices.
+    try:
+        check_budget(config)
+    except BenchmarkInputError as exc:
+        st.session_state[VERIFY_KEY] = BenchmarkFailure(
+            "These settings cannot be loaded because the page could not run them: "
+            f"{str(exc).rstrip('.')}. Your current settings were not changed."
         )
         return
     scenario = config.scenario
@@ -586,7 +597,10 @@ def _reproduce() -> None:
     if result is None:
         return
     if result == "loaded":
-        st.success("Settings loaded from the export. Run the benchmark to repeat it.")
+        st.success(
+            "Settings loaded from the export into the form. Its results have not been "
+            "verified: use Re-run and compare to check them against the exported report."
+        )
         st.session_state[VERIFY_KEY] = None
         return
     if isinstance(result, BenchmarkFailure):
