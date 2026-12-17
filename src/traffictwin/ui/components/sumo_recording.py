@@ -17,6 +17,7 @@ from traffictwin.integration.sumo_recording import (
 )
 from traffictwin.rendering.task_timeline import seconds
 from traffictwin.ui.components.queue_lab import render_burst
+from traffictwin.ui.components.sumo_hotspots import render_hotspots, reset_hotspots
 from traffictwin.ui.components.sumo_interval import render_interval
 from traffictwin.ui.components.sumo_project import PROJECT, attach_outputs, render_project
 from traffictwin.ui.components.vehicle_selection import vehicle_hit
@@ -98,12 +99,28 @@ def map_figure(recording: Recording, frame: Frame, selected: str | None) -> go.F
 def _reset() -> None:
     for key in ("fcd_prepare", PROJECT, _DATA, _FRAME, _FOLLOW, _PLAYING, _LAST, _SLIDER):
         st.session_state.pop(key, None)
+    reset_hotspots()
 
 
 def _seek(number: int | None = None) -> None:
     st.session_state[_PLAYING] = False
     if number is not None:
         st.session_state[_FRAME] = number
+
+
+def _jump_to(fingerprint: str, number: int, vehicle: str) -> bool:
+    """Pause on a recorded frame and select a vehicle only if both still exist."""
+
+    recording = st.session_state.get(_DATA)
+    if not isinstance(recording, Recording) or recording.fingerprint != fingerprint:
+        return False
+    if type(number) is not int or not 1 <= number <= len(recording.frames):
+        return False
+    if all(v.name != vehicle for v in recording.frames[number - 1].vehicles):
+        return False
+    st.session_state[_FOLLOW] = vehicle
+    _seek(number)
+    return True
 
 
 def _scrub() -> None:
@@ -211,6 +228,7 @@ def _player(recording: Recording, *, scheduled: bool) -> None:
             selection_mode="points",
             config={"displayModeBar": False, "scrollZoom": False},
         )
+    render_hotspots(recording, _jump_to)
     if playing:
         st.caption("Pause on a vehicle to compare hypothetical computing requests.")
     else:
