@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Updated the workbench and offline explorer to put baseline comparisons, recorded samples and scenario changes together. Trace labels adapt to the available chart width.
+- Made replay controls, task timelines and report tables easier to use on small screens and with a keyboard. Printed reports retain their data labels and units.
 - Linked the replay clock, vehicle selector, source observations and task records. Added shareable task links to the public and offline demos.
 - Added a [queue planner](docs/queue_planner.md) with matched requests, explicit assumptions, budget and target checks, workload sensitivity cases, per-task timing bars and reproducible downloads.
 - Added a session-only SUMO network and floating car data viewer. Select a vehicle or model a hypothetical simultaneous burst of requests without changing the import registry.

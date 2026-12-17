@@ -36,12 +36,9 @@ _HOVER = {
     "Queue": "%{y:.0f} waiting",
 }
 
-# Baseline is slate-blue and dashed, the variation petrol and solid. Dark
-# backgrounds get lighter tints of the same hues so both lines keep contrast.
-_LINES = {
-    "light": {"baseline": "#526b91", "variation": "#006b64"},
-    "dark": {"baseline": "#9fb3d1", "variation": "#4fc1b4"},
-}
+# Match the table keys. Streamlit can switch themes without rerunning Python,
+# so both strokes need enough contrast on light and dark plot backgrounds.
+_LINES = {"baseline": "#6b84aa", "variation": "#0f8a80"}
 
 # Ordered by priority: the comparison is the main next step from the preview.
 _ACTIONS = (
@@ -212,14 +209,6 @@ def _description(run: BundleAnalysis) -> str | None:
     return seed.description if seed is not None else None
 
 
-def _theme() -> str:
-    try:
-        kind = st.context.theme.type
-    except AttributeError:
-        return "light"
-    return "dark" if kind == "dark" else "light"
-
-
 def _sample_summary(name: str, points: list[tuple[float, float | None]]) -> str:
     missing = sum(1 for _, value in points if value is None)
     text = f"{name}: {len(points)} sample" + ("" if len(points) == 1 else "s")
@@ -229,10 +218,9 @@ def _sample_summary(name: str, points: list[tuple[float, float | None]]) -> str:
 
 
 def _render_chart(pair: ExamplePair, signal: str, label: str) -> None:
-    colours = _LINES[_theme()]
     runs: tuple[tuple[str, BundleAnalysis, str, str, str], ...] = (
-        ("Baseline", pair.baseline, colours["baseline"], "dash", "square"),
-        (label, pair.variation, colours["variation"], "solid", "circle"),
+        ("Baseline", pair.baseline, _LINES["baseline"], "dash", "square"),
+        (label, pair.variation, _LINES["variation"], "solid", "circle"),
     )
     hover = _HOVER.get(signal, "%{y:.2f}")
     chart = go.Figure()
@@ -280,7 +268,7 @@ def _render_chart(pair: ExamplePair, signal: str, label: str) -> None:
         },
     )
     st.plotly_chart(chart, width="stretch", config={"displayModeBar": False}, key="tt_signal")
-    st.caption(" · ".join(summaries) + ". Raw samples from one source; no smoothing.")
+    st.caption(" · ".join(summaries) + ". Recorded samples are shown without smoothing.")
 
 
 def _render_identity(pair: ExamplePair) -> None:
@@ -326,7 +314,7 @@ def context_line(pair: ExamplePair) -> str:
 
     text = (
         "<strong>Synthetic examples</strong> generated locally from deterministic seeds, "
-        "not Manchester observation or a traffic forecast."
+        "not Manchester observations or traffic forecasts."
     )
     intent = scenario_intent(_description(pair.variation))
     if intent:
@@ -367,7 +355,7 @@ def render_scenario_preview(workspace: Path) -> None:
                 )
             )
             st.caption(
-                "Change is variation minus baseline; rates in percentage points (pp). "
+                "Change is variation minus baseline. Rate changes use percentage points (pp). "
                 "P95 is the 95th percentile. Differences alone do not establish cause."
             )
         with plot:
