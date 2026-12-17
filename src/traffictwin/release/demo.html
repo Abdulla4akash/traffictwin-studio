@@ -312,7 +312,7 @@
         <h2 id="local-title">Run TrafficTwin locally</h2>
         <p>Build a scenario, compare changes or inspect your own SUMO results. With Git and uv installed, run this command in the folder where you want to keep your work.</p>
         <div class="launch">
-          <code id="launch-command" tabindex="0">uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start</code>
+          <code id="launch-command" tabindex="0">uvx --python 3.12 --from "traffictwin[studio] @ git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start</code>
           <button id="copy-command" type="button" hidden>Copy command</button>
         </div>
         <p id="command-status" role="status"></p>
@@ -320,7 +320,7 @@
         <details id="rerun">
           <summary>Rerun these reports locally</summary>
           <ol>
-            <li>For command-line use, install TrafficTwin in a Python environment and activate it.</li>
+            <li>For command-line use, install TrafficTwin with its <code>studio</code> extra in a Python environment and activate it.</li>
             <li>In a fresh folder, run <code>traffictwin start --prepare-only</code> to create the example runs.</li>
             <li>Run <code>cd .traffictwin-demo/bundles</code>. Open a report above and try its <strong>Reproduction Commands</strong> from this folder.</li>
           </ol>

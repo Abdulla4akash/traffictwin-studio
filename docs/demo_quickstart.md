@@ -12,14 +12,14 @@ For a new scenario or your own files, install the app below.
 
 ## Install and launch
 
-The first install needs internet access. Python 3.11 and 3.12 are the project’s test targets.
+The first install needs internet access. Python 3.11 and 3.12 are the project’s test targets. The app needs the `studio` extra. A plain install provides only the simulation core and [`traffictwin bench`](getting_started.md). A source checkout run with uv includes Studio by default.
 
 ### Launch from GitHub
 
 With Git and [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, open a terminal where you want to keep your workspace. Run the command below in the same folder on each visit.
 
 ```bash
-uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start
+uvx --python 3.12 --from "traffictwin[studio] @ git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start
 ```
 
 To reproduce a particular revision, add `@` and the full commit ID after `.git` inside the quotes. To use the exact dependency lock as well, check out that commit and use the source instructions below.
@@ -41,7 +41,7 @@ uv run --locked --python 3.12 traffictwin start
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install .
+python -m pip install ".[studio]"
 traffictwin start
 ```
 
@@ -49,7 +49,7 @@ traffictwin start
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python.exe -m pip install .
+.venv\Scripts\python.exe -m pip install ".[studio]"
 .venv\Scripts\traffictwin.exe start
 ```
 
@@ -73,7 +73,7 @@ Select **Create what-if comparison**. Choose a baseline and adjust a value on **
 
 ## Work from a terminal
 
-These commands use a source checkout with uv. In an activated pip environment, omit `uv run --locked`. When using the direct GitHub launcher, replace `uv run --locked` with `uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git"`.
+These commands use a source checkout with uv. In an activated pip environment, omit `uv run --locked`. When using the direct GitHub launcher, replace `uv run --locked` with `uvx --python 3.12 --from "traffictwin[studio] @ git+https://github.com/Abdulla4akash/traffictwin-studio.git"`.
 
 ```bash
 uv run --locked traffictwin start --prepare-only
@@ -108,6 +108,7 @@ Start TrafficTwin again from the same folder. Once you have created a scenario o
 
 | Symptom | What to do |
 | --- | --- |
+| `traffictwin start` asks for the `studio` extra | The environment has only the simulation core. Run the printed install command, or `python -m pip install ".[studio]"` in the checkout. |
 | `traffictwin` is missing | Run from the checkout with `uv run --locked traffictwin --help`, or run `python -m traffictwin start` with the interpreter you used to install the app. |
 | No browser opens | Open the printed local address. For manual control use `traffictwin start --headless`. |
 | The port is busy | Use `traffictwin start --port 8502` and open the new address. |

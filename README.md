@@ -4,7 +4,7 @@
 
 TrafficTwin Studio is a local research workbench for traffic and vehicular edge computing (VEC). [Trace a high latency or queue peak](docs/user_guide.md#investigate-a-measurement) to individual requests, replay two runs together and [find roadside upgrades](docs/queue_planner.md#allocate-blocks-by-roadside-unit) that fit a budget.
 
-[**Try TrafficTwin**](https://abdulla4akash.github.io/traffictwin-studio/) · [Compare queue plans](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90) · [Offline demo](examples/TrafficTwin-demo.zip?raw=true) · [First comparison](docs/demo_quickstart.md) · [Examples](examples/README.md) · [User guide](docs/user_guide.md) · [CLI](docs/reference/generated/command_index.md) · [Python API](docs/api_reference.md) · [All documentation](docs/index.md)
+[**Try TrafficTwin**](https://abdulla4akash.github.io/traffictwin-studio/) · [Compare queue plans](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90) · [Offline demo](examples/TrafficTwin-demo.zip?raw=true) · [First comparison](docs/demo_quickstart.md) · [First benchmark](docs/getting_started.md) · [Examples](examples/README.md) · [User guide](docs/user_guide.md) · [CLI](docs/reference/generated/command_index.md) · [Python API](docs/api_reference.md) · [All documentation](docs/index.md)
 
 ![The TrafficTwin workbench comparing baseline and stressed demand. The chart shows roadside load over five minutes and a table shows completion, latency, trip time and queue length.](docs/images/workbench.png)
 
@@ -22,17 +22,17 @@ Write a policy in a few lines of Python and compare it with the baselines on ide
 uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin bench run --output my-first-benchmark
 ```
 
-Its output is simulated and exploratory. Start from [a first policy](examples/my_first_policy.py), or train one with the [Gymnasium environment](docs/open_core.md#train-with-reinforcement-learning).
+This command installs only the simulation core. Its output is simulated and exploratory. [Your first benchmark](docs/getting_started.md) changes one placement rule in about 15 minutes, and the [link and compute model](docs/link_and_compute_model.md) gives the equations behind each run. Start from [a first policy](examples/my_first_policy.py), or train one with the [Gymnasium environment](docs/open_core.md#train-with-reinforcement-learning).
 
 ## Start locally
 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git installed, run this command from the folder where you want to keep your work.
 
 ```bash
-uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start
+uvx --python 3.12 --from "traffictwin[studio] @ git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start
 ```
 
-Already have the source? From the folder containing `pyproject.toml`, use the locked dependencies.
+The `studio` extra adds the app to the simulation core. Already have the source? From the folder containing `pyproject.toml`, use the locked dependencies. A source checkout includes Studio by default.
 
 ```bash
 uv run --locked --python 3.12 traffictwin start

@@ -20,7 +20,7 @@ uv run --locked traffictwin start --prepare-only
 uv run --locked python examples/first_comparison.py
 ```
 
-The development environment includes packages for the integration tests. The ordinary installation needs neither optional extra. Keep the generated `.traffictwin-demo/` directory local.
+The development environment includes Studio, the `rl` extra and packages for the integration tests. A plain install provides only the simulation core and `traffictwin bench`; the `studio` extra adds the app. Keep the generated `.traffictwin-demo/` directory local.
 
 ## Make a change
 
@@ -52,13 +52,23 @@ uv run --locked python -m pytest --cov=traffictwin --cov-report=term-missing
 uv run --locked python -m build
 ```
 
-The [installed-app check](scripts/check_installed_app.py) runs with the Python interpreter of a clean virtual environment containing the built wheel. It starts from a temporary working directory to catch missing package files. Use `--all-pages` to test every direct link. For a local Unix shell, use the following commands after building the package.
+The [installed-app check](scripts/check_installed_app.py) runs with the Python interpreter of a clean virtual environment containing the built wheel and its `studio` extra. It starts from a temporary working directory to catch missing package files. Use `--all-pages` to test every direct link. For a local Unix shell, use the following commands after building the package.
 
 ```bash
 TEST_ENV="$(mktemp -d)"
 uv venv --python 3.12 "$TEST_ENV"
-uv pip install --python "$TEST_ENV/bin/python" dist/*.whl
+WHEEL=(dist/traffictwin-*.whl)
+uv pip install --python "$TEST_ENV/bin/python" "${WHEEL[0]}[studio]"
 "$TEST_ENV/bin/python" scripts/check_installed_app.py --all-pages
+```
+
+The [core check](scripts/check_core_install.py) uses a second clean environment with the wheel alone.
+
+```bash
+CORE_ENV="$(mktemp -d)"
+uv venv --python 3.12 "$CORE_ENV"
+uv pip install --python "$CORE_ENV/bin/python" "${WHEEL[0]}"
+"$CORE_ENV/bin/python" scripts/check_core_install.py
 ```
 
 ## Submit for review

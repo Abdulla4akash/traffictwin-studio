@@ -5,7 +5,7 @@ This exercise uses the full 62-scenario synthetic library. Start in the reposito
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install .
+python -m pip install ".[studio]"
 traffictwin demo initialise .demo
 traffictwin demo status .demo
 traffictwin compare .demo/bundles/baseline .demo/bundles/stressed_demand

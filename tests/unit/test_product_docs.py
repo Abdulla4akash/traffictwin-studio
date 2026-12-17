@@ -87,7 +87,8 @@ def test_studio_installation_citation_and_app_links_share_one_repository() -> No
     assert project["urls"]["Issues"] == f"{REPOSITORY_URL}/issues"
     assert project["urls"]["Documentation"] == f"{SOURCE_BASE}docs/index.md"
     assert project["urls"]["Changelog"] == f"{SOURCE_BASE}CHANGELOG.md"
-    launch = f'uvx --python 3.12 --from "git+{REPOSITORY_URL}.git" traffictwin start'
+    source = f"traffictwin[studio] @ git+{REPOSITORY_URL}.git"
+    launch = f'uvx --python 3.12 --from "{source}" traffictwin start'
     for path in ("README.md", "docs/demo_quickstart.md", "docs/full_product_guide.md"):
         instructions = (ROOT / path).read_text(encoding="utf-8")
         assert launch in instructions, path
