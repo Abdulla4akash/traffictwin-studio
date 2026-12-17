@@ -263,6 +263,90 @@ check("selected sample is emphasised and its axis label is shown", () => {
   assert.equal(text(ids.get("reading").children[0]), "300 s · sample 11 of 11");
 });
 
+// Independent conservative glyph box for a time label (12px chart font).
+// Chrome measured "270" at 22px and "300 s" at 32px; these must not be smaller.
+function labelBox(label) {
+  let w = 0;
+  for (const ch of text(label)) w += /[.,: ]/.test(ch) ? 3.8 : 7.6;
+  if (/font-weight/.test(label.getAttribute("style") ?? "")) w *= 1.1;
+  const at = Number(label.getAttribute("x"));
+  const anchor = label.getAttribute("text-anchor");
+  const left = anchor === "end" ? at - w : anchor === "start" ? at : at - w / 2;
+  return [left, left + w];
+}
+
+function assertLegibleTimeAxis(probe, width, index, where) {
+  const labels = probe.plot.tickLabels;
+  const visible = labels.map((l, i) => [i, l]).filter(([, l]) => l.getAttribute("visibility") === "visible");
+  const selected = labels[index];
+  assert.equal(selected.getAttribute("visibility"), "visible", where + ": selected label shown");
+  assert.match(selected.getAttribute("style"), /font-weight:650/, where);
+  const [a, b] = labelBox(selected);
+  assert.ok(a >= 0 && b <= width, where + ": selected label inside the chart " + [a, b]);
+  const boxes = visible.map(([i, l]) => [i, ...labelBox(l)]).sort((p, q) => p[1] - q[1]);
+  for (let k = 1; k < boxes.length; k++) {
+    assert.ok(boxes[k - 1][2] + 4 <= boxes[k][1],
+      where + ": labels " + boxes[k - 1][0] + " and " + boxes[k][0] + " overlap " + JSON.stringify(boxes));
+  }
+  return new Set(visible.map(([i]) => i));
+}
+
+check("time labels never collide and the selected time stays readable at any width", () => {
+  assert.ok(7.6 * 3 >= 22 && 7.6 * 3 + 3.8 + 7.6 >= 32, "estimate covers Chrome glyph widths");
+  const {ids, probe, fire} = boot();
+  const slider = ids.get("sample");
+  for (const width of [280, 320, 335, 360, 390, 430, 480, 560, 640, 900]) {
+    ids.get("chart").clientWidth = width;
+    fire("resize");
+    for (let index = 0; index < probe.times.length; index++) {
+      slider.value = index;
+      slider.dispatch("input");
+      const shown = assertLegibleTimeAxis(probe, width, index, width + "px sample " + index);
+      assert.ok(shown.size >= Math.min(3, probe.times.length), width + "px keeps context labels");
+      if (width >= 480 && index > 1 && index < probe.times.length - 2) {
+        assert.ok(shown.has(0) && shown.has(probe.times.length - 1), width + "px shows both endpoints");
+      }
+    }
+  }
+  ids.get("chart").clientWidth = 335;
+  fire("resize");
+  slider.value = 0;
+  slider.dispatch("input");
+  const shown = assertLegibleTimeAxis(probe, 335, 0, "reported case");
+  assert.ok(!(shown.has(9) && shown.has(10)), "270 and 300 s are not both drawn");
+  assert.ok(shown.has(10), "the end of the recording stays labelled");
+  assert.equal(text(ids.get("reading").children[0]), "0 s · sample 1 of 11", "readout unchanged");
+  for (const pick of [9, 10]) {
+    slider.value = pick;
+    slider.dispatch("input");
+    assertLegibleTimeAxis(probe, 335, pick, "selected " + probe.times[pick]);
+  }
+});
+
+check("irregular recorded times keep labels apart without changing the samples", () => {
+  const payload = JSON.parse(basePayload);
+  const warp = t => Number((t * t / 37 + (t % 60 ? 0.25 : 0)).toFixed(2));
+  for (const scenario of payload.scenarios) {
+    scenario.traces["RSU load"] = scenario.traces["RSU load"].map(([t, v]) => [warp(t), v]);
+  }
+  const {ids, probe, fire} = boot(JSON.stringify(payload));
+  const expected = [...new Set(payload.scenarios[0].traces["RSU load"].map(([t]) => t))].sort((a, b) => a - b);
+  assert.deepEqual([...probe.times], expected);
+  const slider = ids.get("sample");
+  for (const width of [320, 390, 640]) {
+    ids.get("chart").clientWidth = width;
+    fire("resize");
+    for (let index = 0; index < probe.times.length; index++) {
+      slider.value = index;
+      slider.dispatch("input");
+      assertLegibleTimeAxis(probe, width, index, "irregular " + width + "px sample " + index);
+      assert.equal(text(ids.get("reading").children[0]),
+        probe.times[index].toLocaleString("en-GB", {maximumFractionDigits: 1}) + " s · sample " +
+        (index + 1) + " of " + probe.times.length);
+    }
+  }
+});
+
 check("signal buttons switch measurement and keep the chosen time", () => {
   const {ids, probe} = boot();
   ids.get("sample").value = 5;
