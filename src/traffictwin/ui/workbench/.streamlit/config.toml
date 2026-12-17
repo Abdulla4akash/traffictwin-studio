@@ -5,76 +5,86 @@ toolbarMode = "minimal"
 [browser]
 gatherUsageStats = false
 
-# Native light and dark themes. No remote fonts or downloaded styles.
+# Native light and dark themes. Fonts come from the operating system: no remote
+# fonts, downloaded styles or external requests.
 
-# Options without per-mode variants live here; the categorical palette uses
-# mid-tone colours that stay readable on light and dark backgrounds.
+# Options without per-mode variants live here. The categorical palette starts
+# with the workbench pair (petrol variation, slate-blue baseline) and uses
+# mid-tone colours that stay readable on both light and dark backgrounds.
 [theme]
 showSidebarBorder = true
+font = "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+headingFont = "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+codeFont = "ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
 chartCategoricalColors = [
-    "#0d9488",
-    "#d97706",
-    "#64748b",
-    "#16a34a",
-    "#8b5cf6",
-    "#dc2626",
-    "#3b82f6",
+    "#0f8a80",
+    "#6b84aa",
+    "#b7791f",
+    "#7a6aa8",
+    "#5d8a3c",
+    "#b5524a",
+    "#6f7f8f",
 ]
 
 [theme.light]
-primaryColor = "#087669"
+primaryColor = "#006b64"
 backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f2f6f8"
-textColor = "#1b3047"
-linkColor = "#087669"
-borderColor = "#d5dfe7"
-codeBackgroundColor = "#f2f6f8"
-dataframeBorderColor = "#d5dfe7"
-dataframeHeaderBackgroundColor = "#f2f6f8"
-baseRadius = "8px"
+secondaryBackgroundColor = "#f6f8fa"
+textColor = "#172b40"
+linkColor = "#006b64"
+borderColor = "#d6dfe6"
+codeBackgroundColor = "#f6f8fa"
+codeTextColor = "#172b40"
+dataframeBorderColor = "#d6dfe6"
+dataframeHeaderBackgroundColor = "#f6f8fa"
+baseRadius = "4px"
+buttonRadius = "4px"
 showWidgetBorder = true
-redColor = "#b91c1c"
-orangeColor = "#b45309"
-yellowColor = "#a16207"
-greenColor = "#15803d"
-blueColor = "#0369a1"
-violetColor = "#6d28d9"
-grayColor = "#475569"
+redColor = "#b42318"
+orangeColor = "#a15c07"
+yellowColor = "#8a6d00"
+greenColor = "#2f7d32"
+blueColor = "#2d5c8a"
+violetColor = "#5b4b8a"
+grayColor = "#506276"
 
 [theme.light.sidebar]
-backgroundColor = "#102035"
-secondaryBackgroundColor = "#1b3047"
-textColor = "#e2e8f0"
-borderColor = "#1b3047"
-primaryColor = "#52dfc4"
-linkColor = "#63e4cb"
-codeBackgroundColor = "#1b3047"
+backgroundColor = "#f6f8fa"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#172b40"
+borderColor = "#d6dfe6"
+primaryColor = "#006b64"
+linkColor = "#006b64"
+codeBackgroundColor = "#ffffff"
 
 [theme.dark]
-primaryColor = "#52dfc4"
-backgroundColor = "#102035"
-secondaryBackgroundColor = "#1b3047"
-textColor = "#e2e8f0"
-linkColor = "#63e4cb"
-borderColor = "#32495f"
-codeBackgroundColor = "#1b3047"
-dataframeBorderColor = "#32495f"
-dataframeHeaderBackgroundColor = "#1b3047"
-baseRadius = "8px"
+primaryColor = "#4fc1b4"
+backgroundColor = "#111b26"
+secondaryBackgroundColor = "#18263a"
+textColor = "#e4eaf0"
+linkColor = "#6fd0c4"
+borderColor = "#334457"
+codeBackgroundColor = "#18263a"
+codeTextColor = "#e4eaf0"
+dataframeBorderColor = "#334457"
+dataframeHeaderBackgroundColor = "#18263a"
+baseRadius = "4px"
+buttonRadius = "4px"
 showWidgetBorder = true
-redColor = "#f87171"
-orangeColor = "#fb923c"
-yellowColor = "#facc15"
-greenColor = "#4ade80"
-blueColor = "#60a5fa"
-violetColor = "#a78bfa"
-grayColor = "#94a3b8"
+redColor = "#f19a92"
+orangeColor = "#f0b46a"
+yellowColor = "#e8cf6a"
+greenColor = "#8fd19a"
+blueColor = "#9cc0e8"
+violetColor = "#bcaee8"
+grayColor = "#9fb0c0"
 
 [theme.dark.sidebar]
-backgroundColor = "#0c182a"
-secondaryBackgroundColor = "#102035"
-textColor = "#e2e8f0"
-borderColor = "#1b3047"
-primaryColor = "#52dfc4"
-linkColor = "#63e4cb"
-codeBackgroundColor = "#102035"
+backgroundColor = "#0d1620"
+secondaryBackgroundColor = "#18263a"
+textColor = "#e4eaf0"
+borderColor = "#263547"
+primaryColor = "#4fc1b4"
+linkColor = "#6fd0c4"
+codeBackgroundColor = "#18263a"

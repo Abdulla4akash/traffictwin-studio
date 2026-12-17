@@ -1,23 +1,35 @@
-/* Keep native keyboard behavior and focus rings. */
+/* TrafficTwin workspace styles.
+   Native Streamlit widgets keep their keyboard behaviour and focus rings.
+   Colours come from the light/dark theme in config.toml; the few fixed values
+   below are mid-tones or currentColor mixes that read on both backgrounds. */
+
+/* ---------- Page frame and type ---------- */
 [data-testid="stMainBlockContainer"] {
-  padding: 3.7rem clamp(1.2rem, 3.8vw, 4.8rem) 4rem;
-  max-width: 1480px;
+  padding: 3.4rem clamp(1rem, 3.4vw, 3.6rem) 4rem;
+  max-width: 1440px;
+  container: workbench / inline-size;
 }
 [data-testid="stMain"] h1 {
-  letter-spacing: -.038em;
-  font-size: clamp(1.7rem, 2.3vw, 2.3rem);
-  line-height: 1.17;
-  padding-block: .18rem .35rem;
+  letter-spacing: -.02em;
+  font-size: clamp(1.55rem, 2.1vw, 2rem);
+  line-height: 1.2;
+  padding-block: .1rem .3rem;
 }
-[data-testid="stMain"] h2, [data-testid="stMain"] h3 {
-  letter-spacing: -.023em;
-  padding-block: .65rem .2rem;
+[data-testid="stMain"] :is(h2, h3) {
+  letter-spacing: -.01em;
+  padding-block: .6rem .2rem;
 }
-[data-testid="stMain"] h3 { font-size: 1.2rem; }
-[data-testid="stMetricValue"] { font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+[data-testid="stMain"] h3 { font-size: 1.12rem; }
+[data-testid="stMain"] :is(table, [data-testid="stMetricValue"], [data-testid="stMetricDelta"], code),
+[data-testid="stSidebar"] :is(table, code) {
+  font-variant-numeric: tabular-nums;
+}
+[data-testid="stMetricValue"] { letter-spacing: -.01em; }
+
 /* Wrap long evidence IDs and workspace paths without altering preformatted code. */
-[data-testid="stMain"] :is(li, p, td, dd),
-[data-testid="stMain"] :is(li, p, td, dd) code { overflow-wrap: anywhere; }
+[data-testid="stMain"] :is(li, p, td, th, dd),
+[data-testid="stMain"] :is(li, p, td, th, dd) code { overflow-wrap: anywhere; }
+
 /* Keep evidence labels and long identifiers readable inside narrow metric cards. */
 .stMetric :is([data-testid="stMetricLabel"], [data-testid="stMetricValue"]) :is([data-testid="stMarkdownContainer"], p) {
   white-space: normal;
@@ -28,115 +40,200 @@
 [data-testid="stMetricLabel"] p { line-height: 1.35; }
 .stColumn .stMetric { container-type: inline-size; }
 :where(.stColumn) [data-testid="stMetricValue"] {
-  font-size: clamp(1.125rem, 13cqw, 2rem);
+  font-size: clamp(1.125rem, 12cqw, 1.75rem);
 }
-.stColumn:has(> .stVerticalBlock > :only-child > .stMetric) {
-  display: flex;
-}
+/* A metric that is the only child of a column fills the row height. */
+.stColumn:has(> .stVerticalBlock > :only-child > .stMetric) { display: flex; }
 .stColumn > .stVerticalBlock > :only-child:has(> .stMetric),
 .stColumn > .stVerticalBlock > :only-child > .stMetric,
-.stColumn > .stVerticalBlock > :only-child > .stMetric > div {
-  height: 100%;
-}
+.stColumn > .stVerticalBlock > :only-child > .stMetric > div { height: 100%; }
 .stColumn > .stVerticalBlock > :only-child > .stMetric > div {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
 }
-/* Use the available work area after the sidebar has taken its share. */
-[data-testid="stMainBlockContainer"] { container: workbench / inline-size; }
-@container workbench (min-width: 38.01rem) and (max-width: 58rem) {
-  .stHorizontalBlock:has(> .stColumn:nth-child(6) > .stVerticalBlock > :only-child > :is(.stMetric, .stButton)) > .stColumn {
-    min-width: calc(33.33% - .68rem);
+
+/* ---------- Reflow with the work area, not the window ----------
+   Rows of single metrics or buttons wrap by content width, so a long row
+   never squeezes values below a readable size. No column counting. */
+@container workbench (max-width: 58rem) {
+  .stHorizontalBlock > .stColumn:has(> .stVerticalBlock > :only-child > :is(.stMetric, .stButton)) {
+    min-width: min(100%, 10.5rem);
   }
 }
 @container workbench (max-width: 38rem) {
   .stHorizontalBlock > .stColumn { min-width: 100%; }
-  .stHorizontalBlock:has(> .stColumn:nth-child(4) > .stVerticalBlock > :only-child > :is(.stMetric, .stButton)) > .stColumn {
+  .stHorizontalBlock > .stColumn:has(> .stVerticalBlock > :only-child > :is(.stMetric, .stButton)) {
     min-width: calc(50% - .5rem);
   }
 }
-[data-testid="stSidebarUserContent"] { padding-block: .25rem 1.6rem; }
-/* Dark themes need a light accent for text, and a deeper fill under white labels. */
-[data-testid="stMain"] button:is([kind="primary"],[kind="primaryFormSubmit"]):enabled {
-  background-color: #087669;
-  border-color: #087669;
+@media (max-width: 700px) {
+  [data-testid="stMainBlockContainer"] { padding-inline: 1rem; }
+  [data-testid="stMain"] h1 { font-size: 1.55rem; }
+}
+
+/* ---------- Actions and focus ---------- */
+/* White labels need a deep fill in both themes; the dark theme's accent is light. */
+[data-testid="stMain"] button:is([kind="primary"], [kind="primaryFormSubmit"]):enabled {
+  background-color: #006b64;
+  border-color: #006b64;
   color: #fff;
 }
-[data-testid="stMain"] button:is([kind="primary"],[kind="primaryFormSubmit"]):enabled:hover {
-  background-color: #076358;
-  border-color: #076358;
+[data-testid="stMain"] button:is([kind="primary"], [kind="primaryFormSubmit"]):enabled:hover {
+  background-color: #00574f;
+  border-color: #00574f;
 }
 [data-testid="stMain"] button[data-variant="segmented_control"][aria-checked="true"] {
   box-shadow: inset 0 -2px currentColor;
 }
+:is([data-testid="stMain"], [data-testid="stSidebar"]) :is(a, summary):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+[data-testid="stExpander"] details { border-radius: 4px; }
+
+/* ---------- Sidebar navigation ---------- */
+[data-testid="stSidebarUserContent"] { padding-block: .25rem 1.6rem; }
+.st-key-tt_brand { padding: 0 0 .5rem .25rem; }
+.st-key-tt_brand p { font-size: 1.2rem; font-weight: 650; letter-spacing: -.015em; }
+.st-key-tt_tools { margin: .5rem 0 .3rem; }
 .st-key-tt_nav [data-testid="stCaptionContainer"] p {
-  font-weight: 650;
-  font-size: .69rem;
-  letter-spacing: .12em;
-  padding: .55rem .6rem 0;
+  font-weight: 600;
+  font-size: .72rem;
+  letter-spacing: .06em;
+  padding: .6rem .6rem 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
 }
-.st-key-tt_nav [data-testid="stPageLink"] p { font-size: .93rem; line-height: 1.45; }
-.st-key-tt_brand { padding: 0 0 .55rem .3rem; }
-.st-key-tt_brand p { font-size: 1.4rem; letter-spacing: -.04em; }
-.st-key-tt_tools { margin: .55rem 0 .35rem; }
-.st-key-tt_nav [data-testid="stPageLink"] a { border-radius: .45rem; }
+.st-key-tt_nav [data-testid="stPageLink"] p { font-size: .92rem; line-height: 1.4; }
+.st-key-tt_nav [data-testid="stPageLink"] a {
+  border-radius: 4px;
+  padding: .3rem .6rem;
+}
 .st-key-tt_nav [data-testid="stPageLink"] a[aria-current="page"] {
-  background: #14b8a626;
-  box-shadow: inset 3px 0 #26b9a2;
+  background: color-mix(in srgb, #0f8a80 14%, transparent);
+  box-shadow: inset 2px 0 #0f8a80;
 }
-.st-key-tt_preview_ids [data-testid="stMetricValue"] { font-size: 1.12rem; }
-.st-key-tt_home [data-testid="stMetricValue"] { font-size: 1.65rem; }
-.st-key-tt_readout [data-testid="stMetricValue"],
-.st-key-tt_sumo_counts [data-testid="stMetricValue"] { font-size: 1.7rem; }
-.st-key-tt_sumo_readout [data-testid="stMetricValue"] { font-size: 1.35rem; }
-.st-key-tt_eyebrow p { font-weight: 650; font-size: .75rem; letter-spacing: .1em; }
-@media (max-width: 700px) {
-  [data-testid="stMainBlockContainer"] { padding-inline: 1.05rem; }
-  [data-testid="stMain"] h1 { font-size: 1.7rem; }
+.st-key-tt_nav [data-testid="stPageLink"] a[aria-current="page"] p { font-weight: 600; }
+@media (forced-colors: active) {
+  .st-key-tt_nav [data-testid="stPageLink"] a[aria-current="page"] {
+    outline: 2px solid CanvasText;
+  }
 }
-.st-key-tt_nav a[data-testid="stPageLink-NavLink"] { padding: .32rem .65rem; }
-.st-key-tt_preview { padding: 1.3rem 1.4rem; }
-.st-key-tt_preview > [data-testid="stHorizontalBlock"]:first-child strong {
-  font-size: 1.19rem;
-  letter-spacing: -.02em;
+
+/* ---------- Workbench (Home) ---------- */
+.st-key-tt_home [data-testid="stMetricValue"] { font-size: 1.5rem; }
+.tt-context {
+  margin: 0;
+  font-size: .86rem;
+  line-height: 1.5;
+  color: color-mix(in srgb, currentColor 76%, transparent);
 }
+.tt-context strong { font-weight: 600; color: inherit; }
+.tt-context code {
+  font-size: .82rem;
+  padding: 0 .2rem;
+  overflow-wrap: anywhere;
+}
+.tt-context .tt-sep { padding-inline: .35rem; opacity: .6; }
+
+.st-key-tt_preview { padding: 1.1rem 1.25rem 1.2rem; }
+.st-key-tt_preview h3 { padding-top: 0; }
+@media (max-width: 1100px) {
+  .st-key-tt_preview { padding-inline: .8rem; }
+}
+
+/* Run identity: two runs, side by side, every value selectable and wrapped. */
+[data-testid="stMain"] table.tt-runs {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-collapse: collapse;
+  font-size: .84rem;
+}
+[data-testid="stMain"] .tt-runs :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  background: transparent;
+  padding: .38rem .5rem .38rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+.tt-runs thead th { font-weight: 600; }
+.tt-runs th[scope="row"] {
+  font-weight: 400;
+  white-space: nowrap;
+  color: color-mix(in srgb, currentColor 76%, transparent);
+}
+.tt-runs code { font-size: .8rem; background: transparent; padding: 0; }
+.tt-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Baseline / variation keys shared by the table header and the chart legend. */
+.tt-key { display: inline-flex; align-items: center; gap: .4rem; }
+.tt-key::before {
+  content: "";
+  width: 1.1rem;
+  border-top: 2px solid #0f8a80;
+  forced-color-adjust: none;
+}
+.tt-key-baseline::before { border-top: 2px dashed #6b84aa; }
+
+/* Paired metric readout, also used by the Comparison page. */
 [data-testid="stMain"] table.tt-pair {
   width: 100%;
   margin: 0;
   border: 0;
-  font-size: .93rem;
+  font-size: .92rem;
   font-variant-numeric: tabular-nums;
   border-collapse: collapse;
 }
-[data-testid="stMain"] .tt-pair :is(th,td) {
+[data-testid="stMain"] .tt-pair :is(th, td) {
   border: 0;
-  border-bottom: 1px solid #8396a73d;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   background: transparent;
   text-align: right;
-  vertical-align: middle;
-  padding: .74rem .25rem;
+  vertical-align: top;
+  padding: .62rem .2rem .62rem .6rem;
 }
-.tt-pair thead th { opacity: .78; font-size: .82rem; font-weight: 500; }
+[data-testid="stMain"] .tt-pair thead th {
+  font-size: .8rem;
+  font-weight: 600;
+  vertical-align: bottom;
+  border-bottom-color: color-mix(in srgb, currentColor 34%, transparent);
+}
+[data-testid="stMain"] .tt-pair :is(th, td):first-child { text-align: left; padding-left: 0; }
 .tt-pair th[scope="row"] { font-weight: 500; }
-[data-testid="stMain"] .tt-pair th:first-child { text-align: left; }
-.tt-pair td:last-child { font-weight: 650; }
-.tt-pair small { display: block; font-size: .78rem; opacity: .76; font-weight: 400; }
-.tt-pair tbody tr:first-child td { font-size: 1.17rem; }
-@media(max-width: 1100px) {
-  .st-key-tt_preview { padding-inline: .9rem; }
-  [data-testid="stMain"] table.tt-pair { font-size: .81rem; }
+.tt-pair td.tt-var { font-weight: 600; }
+.tt-pair small {
+  display: block;
+  font-size: .76rem;
+  font-weight: 400;
+  color: color-mix(in srgb, currentColor 72%, transparent);
 }
-.st-key-tt_player [data-testid="stMetricValue"] { font-size: 1.43rem; }
+.tt-pair thead small { font-weight: 400; }
+@media (max-width: 1100px) {
+  [data-testid="stMain"] table.tt-pair { font-size: .84rem; }
+}
+
+/* ---------- Other pages that share this stylesheet ---------- */
+.st-key-tt_preview_ids [data-testid="stMetricValue"] { font-size: 1.1rem; }
+.st-key-tt_sumo_counts [data-testid="stMetricValue"] { font-size: 1.6rem; }
+.st-key-tt_sumo_readout [data-testid="stMetricValue"] { font-size: 1.3rem; }
+.st-key-tt_player [data-testid="stMetricValue"] { font-size: 1.4rem; }
 .st-key-tt_player [data-testid="stMetricLabel"] p { font-size: .79rem; }
-.st-key-tt_player [data-testid="stButton"] button { border-radius: .55rem; }
 @media (max-width: 760px) {
-  :is(.st-key-tt_counts,.st-key-tt_sumo_counts,.st-key-tt_sumo_readout) [data-testid="stHorizontalBlock"] {
+  :is(.st-key-tt_counts, .st-key-tt_sumo_counts, .st-key-tt_sumo_readout) [data-testid="stHorizontalBlock"] {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: .5rem;
   }
-  :is(.st-key-tt_counts,.st-key-tt_sumo_counts,.st-key-tt_sumo_readout) [data-testid="stColumn"] {
+  :is(.st-key-tt_counts, .st-key-tt_sumo_counts, .st-key-tt_sumo_readout) [data-testid="stColumn"] {
     min-width: 0;
     width: 100%;
   }
