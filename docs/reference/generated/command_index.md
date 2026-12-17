@@ -4,13 +4,13 @@
 
 Use `traffictwin start` to open the app. For options and required arguments, append `-h` to any entry. For example, try `traffictwin report compare -h`.
 
-[archive](#archive) · [baseline](#baseline) · [bench](#bench) · [bundle](#bundle) · [capsule](#capsule) · [demo](#demo) · [diagnose](#diagnose) · [evidence](#evidence) · [evidence-admission](#evidence-admission) · [experiment](#experiment) · [integration](#integration) · [manifest](#manifest) · [metric-contract](#metric-contract) · [metrics](#metrics) · [participant-evaluation](#participant-evaluation) · [provenance](#provenance) · [registry](#registry) · [release](#release) · [replay](#replay) · [report](#report) · [synthetic](#synthetic) · [workspace](#workspace)
+[archive](#archive) · [baseline](#baseline) · [bench](#bench) · [bundle](#bundle) · [capsule](#capsule) · [city](#city) · [demo](#demo) · [diagnose](#diagnose) · [evidence](#evidence) · [evidence-admission](#evidence-admission) · [experiment](#experiment) · [integration](#integration) · [manifest](#manifest) · [metric-contract](#metric-contract) · [metrics](#metrics) · [participant-evaluation](#participant-evaluation) · [provenance](#provenance) · [registry](#registry) · [release](#release) · [replay](#replay) · [report](#report) · [synthetic](#synthetic) · [workspace](#workspace)
 
 ## Top-level commands
 
 | Command | Purpose |
 | --- | --- |
-| `traffictwin start` | Create or reopen a local example workspace and explore the first comparison. |
+| `traffictwin start` | Explore synthetic examples or replay completed benchmark runs. |
 | `traffictwin validate-seed` | Validate a scenario seed YAML file. |
 | `traffictwin normalise-seed` | Validate and export a deterministic YAML representation. |
 | `traffictwin capabilities` | Show the default export/import-only capability manifest. |
@@ -32,6 +32,7 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | [`traffictwin integration`](#integration) | Evidence-gated external data tools. |
 | [`traffictwin participant-evaluation`](#participant-evaluation) | Analyse explicitly labelled synthetic mock participant results. |
 | [`traffictwin manifest`](#manifest) | Deterministic, confirmation-gated CSV manifest inference. |
+| [`traffictwin city`](#city) | Inspect or fetch public SUMO example inputs. |
 | [`traffictwin bench`](#bench) | Compare scheduling policies on the open simulation core (simulated, exploratory). |
 | [`traffictwin baseline`](#baseline) | Manage baseline candidates, approvals, and promotion workflow. |
 | [`traffictwin evidence-admission`](#evidence-admission) | Evidence admission inbox — human review queue for preregistration attachment |
@@ -65,6 +66,7 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 
 | Command | Purpose |
 | --- | --- |
+| `traffictwin bench prepare-sumo` | Run local SUMO and print suggested bench run arguments. |
 | `traffictwin bench scenarios` | List the built-in scenarios. |
 | `traffictwin bench policies` | List the baseline policies for each of the three slots. |
 | `traffictwin bench run` | Run policy sets on matched seeds and write a paired comparison. |
@@ -92,6 +94,13 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | `traffictwin capsule contract` | Show the versioned Study Capsule contract. |
 | `traffictwin capsule create` | Build a verified deterministic Study Capsule ZIP from a request JSON file. |
 | `traffictwin capsule verify` | Verify a Study Capsule ZIP offline without extraction or mutation. |
+
+## city
+
+| Command | Purpose |
+| --- | --- |
+| `traffictwin city list` | Show pinned selections and repository licences offline. |
+| `traffictwin city fetch` | Download verified files and a scenario card without running SUMO. |
 
 ## demo
 
