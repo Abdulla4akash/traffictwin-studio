@@ -24,7 +24,8 @@ python -m traffictwin.env.sumo_inputs \
 For a city scenario, substitute your own self-contained network and route XML
 and give the source revision and applicable terms reference. Both labels are
 user-supplied and recorded verbatim. Keep paths, credentials and personal data
-out of them. Use a new directory each time.
+out of them. Use a new directory each time. If the demand refers to vehicle
+types kept in a separate file, pass that file with `--vehicle-types` (see below).
 
 The last line printed is a shell command for `traffictwin bench run`. Copy it to
 use the suggested sites. It includes the trace path, duration, coordinates and
@@ -49,6 +50,12 @@ controls driving. Benchmark seeds control the scheduling workload.
   signal phases, vehicle types, vehicles, routes, trips and flows are supported
   within the attribute list in [sumo_inputs.py](../src/traffictwin/env/sumo_inputs.py).
   Projection metadata is restricted to simple markers and basic WGS84 UTM.
+- Optionally, one local `--vehicle-types` file (Python: `vehicle_types=`), up to
+  128 MiB. Its root must be `<additional>` with only childless top-level `<vType>`
+  elements, each with a unique non-empty `id` not also defined by a `vType` or
+  `vTypeDistribution` in the routes. The same attribute list and rejections apply.
+  Other additional elements such as stops, detectors, distributions and parameters
+  are rejected. It is checked before SUMO starts and loaded as an additional file.
 - The adapter rewrites supported elements into private temporary files. It drops
   schema hints and comments, rejects DTDs, includes, generic parameters, file
   and output directives and unsupported attributes, and never loads a
@@ -67,7 +74,8 @@ controls driving. Benchmark seeds control the scheduling workload.
 ## Reproduction and limits
 
 `trace.xml` keeps the FCD root and data, removing SUMO's timestamped preamble.
-`provenance.json` records SHA-256 digests of the original files, resolved
+`provenance.json` records SHA-256 digests of the original files (with
+`vehicle_types_sha256` only when a vehicle type file was given), resolved
 executable and saved FCD, the parsed mobility fingerprint, settings, source,
 terms and suggested sites. Keep the same SUMO installation and dependencies
 for replay. Different builds can produce different trajectories. Record any

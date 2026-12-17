@@ -52,6 +52,7 @@ class _LocalXML:
         self.root = root
         self.output = output
         self.depth = 0
+        self.types: set[str] = set()
 
     def start(self, tag: str, attrs: dict[str, str]) -> None:
         allowed = _NET if self.root == "net" else _ROUTES
@@ -59,8 +60,15 @@ class _LocalXML:
             if tag != self.root:
                 raise ValueError(f"expected <{self.root}> XML")
             attrs.pop(_SCHEMA, None)
+        elif self.root == "additional" and (tag != "vType" or self.depth != 1):
+            raise ValueError(f"vehicle type files accept only top-level <vType>, not {tag!r}")
         elif tag not in allowed or self.depth >= 8:
             raise ValueError(f"unsupported SUMO element {tag!r}")
+        if self.root != "net" and tag in ("vType", "vTypeDistribution"):
+            identity = attrs.get("id", "")
+            if self.root == "additional" and (not identity.strip() or identity in self.types):
+                raise ValueError(f"missing or duplicate vehicle type id {identity!r}")
+            self.types.add(identity)
         self.depth += 1
         self.output.write(f"<{tag}")
         for key, value in attrs.items():
@@ -88,12 +96,14 @@ class _LocalXML:
         pass
 
 
-def _stage_xml(path: Path, destination: Path, root: str) -> str:
+def _stage_xml(path: Path, destination: Path, root: str, types: set[str] | None = None) -> str:
+    """Rewrite supported XML; when given, types collects vType/vTypeDistribution ids."""
     if not path.is_file() or path.stat().st_size > _MAX_XML:
         raise ValueError("expected a local XML file of at most 128 MiB")
     digest = hashlib.sha256()
     with path.open("rb") as source, destination.open("w", encoding="utf-8") as output:
-        parser = ElementTree.DefusedXMLParser(target=_LocalXML(root, output), forbid_dtd=True)
+        target = _LocalXML(root, output)
+        parser = ElementTree.DefusedXMLParser(target=target, forbid_dtd=True)
         try:
             while chunk := source.read(65536):
                 if source.tell() > _MAX_XML or output.tell() > 2 * _MAX_XML:
@@ -103,6 +113,8 @@ def _stage_xml(path: Path, destination: Path, root: str) -> str:
             parser.close()
         except (ElementTree.ParseError, LookupError) as exc:
             raise ValueError(f"invalid {root} XML") from exc
+    if types is not None:
+        types.update(target.types)
     return digest.hexdigest()
 
 
@@ -133,7 +145,7 @@ def site_rsus(trace: MobilityTrace, count: int = 4) -> tuple[Rsu, ...]:
     return tuple(sites)
 
 
-def _simulate(binary: Path, work: Path, duration: int, seed: int) -> Path:
+def _simulate(binary: Path, work: Path, duration: int, seed: int, vtypes: bool = False) -> Path:
     raw = work / "raw.xml"
     argv = [
         str(binary),
@@ -141,6 +153,7 @@ def _simulate(binary: Path, work: Path, duration: int, seed: int) -> Path:
         "net.xml",
         "--route-files",
         "routes.xml",
+        *(["--additional-files", "vtypes.xml"] if vtypes else []),
         "--seed",
         str(seed),
         "--begin",
@@ -214,8 +227,13 @@ def prepare_sumo(
     duration: int = 60,
     seed: int = 1,
     auto_rsus: int = 4,
+    vehicle_types: Path | None = None,
 ) -> tuple[Rsu, ...]:
-    """Write trace.xml and provenance.json together in a fresh directory."""
+    """Write trace.xml and provenance.json together in a fresh directory.
+
+    vehicle_types optionally names a local standalone <additional> holding only vType
+    definitions. It is validated, staged before demand and hashed into provenance.
+    """
     _validate_options(output, source, terms, duration, seed, auto_rsus)
     found = shutil.which("sumo")
     if not found:
@@ -225,9 +243,18 @@ def prepare_sumo(
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         work = Path(temp)
         net_sha = _stage_xml(net, work / "net.xml", "net")
-        routes_sha = _stage_xml(routes, work / "routes.xml", "routes")
+        extra: dict[str, str] = {}
+        defined: set[str] = set()
+        if vehicle_types is not None:
+            extra["vehicle_types_sha256"] = _stage_xml(
+                vehicle_types, work / "vtypes.xml", "additional", defined
+            )
+        demand: set[str] = set()
+        routes_sha = _stage_xml(routes, work / "routes.xml", "routes", demand)
+        if defined & demand:
+            raise ValueError("vehicle type ids are also defined in routes")
         binary_sha = _sha(binary)
-        raw = _simulate(binary, work, duration, seed)
+        raw = _simulate(binary, work, duration, seed, vehicle_types is not None)
         result = work / "result"
         result.mkdir()
         trace_path = result / "trace.xml"
@@ -254,6 +281,7 @@ def prepare_sumo(
             "limitations": LIMITATIONS,
             "net_sha256": net_sha,
             "routes_sha256": routes_sha,
+            **extra,
             "sumo_sha256": binary_sha,
             "seed": seed,
             "duration_s": duration,
@@ -283,6 +311,9 @@ def configure_cli(app: typer.Typer) -> None:
         duration: int = 60,
         seed: int = 1,
         auto_rsus: int = 4,
+        vehicle_types: Annotated[
+            Path | None, typer.Option(help="Local <additional> file with only <vType> entries.")
+        ] = None,
     ) -> None:
         """Run local SUMO and print suggested bench run arguments."""
         import shlex
@@ -297,6 +328,7 @@ def configure_cli(app: typer.Typer) -> None:
                 duration=duration,
                 seed=seed,
                 auto_rsus=auto_rsus,
+                vehicle_types=vehicle_types,
             )
         except (OSError, ValueError) as exc:
             typer.echo(f"Error: {exc}", err=True)

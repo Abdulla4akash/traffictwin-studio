@@ -51,11 +51,18 @@ a fresh destination for retries.
 
 Inspect the XML before use. For the Acosta subset select
 `acosta_buslanes.net.xml` as the SUMO network and `acosta.rou.xml` as demand.
-Load `acosta_vtypes.add.xml` as an additional file before demand. For a tool
-that only takes network and route files, first check whether demand references
-external vehicle types. If it does, use a separate working copy and place
-the referenced type definitions inside the routes root before the vehicles.
-Keep the originals unchanged and record any edits and the SUMO version.
+Load `acosta_vtypes.add.xml` as an additional file before demand. With
+`traffictwin bench prepare-sumo`, pass it as `--vehicle-types`. That option
+accepts only an `<additional>` root of childless `<vType>` elements with unique
+ids and the attributes listed in [bring_mobility.md](bring_mobility.md). Any
+other content is rejected before SUMO runs and the file's SHA-256 is recorded.
+For a tool that only takes network and route files, or a type file outside
+those rules, first check whether demand references external vehicle types. If
+it does, use a separate working copy and place the referenced type definitions
+inside the routes root before the vehicles. Keep the originals unchanged and
+record any edits and the SUMO version. This option has only been exercised on
+small synthetic fixtures. It does not show that any listed city file passes
+these checks or runs.
 
 Check for unresolved references and version-specific warnings before relying
 on any subset. Use the linked upstream tree for context. Fetching verifies

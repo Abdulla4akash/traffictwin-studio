@@ -182,3 +182,71 @@ def test_installed_sumo_square(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         assert (tmp_path / "first" / artifact).read_bytes() == (
             tmp_path / "second" / artifact
         ).read_bytes()
+
+
+VTYPES = '<additional><vType id="bus" accel="1" length="12"/><vType id="car"/></additional>'
+
+
+def test_vehicle_types_staged_and_hashed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    types = tmp_path / "types.add.xml"
+    types.write_text(VTYPES)
+    _fake(
+        tmp_path,
+        monkeypatch,
+        f"""
+if Path('vtypes.xml').exists():
+    assert sys.argv[5:7] == ['--additional-files','vtypes.xml']
+    assert Path('vtypes.xml').read_text().count('<vType') == 2
+else:
+    assert sys.argv[5] == '--seed' and '--additional-files' not in sys.argv
+assert sys.argv[1:5] == ['--net-file','net.xml','--route-files','routes.xml']
+Path('raw.xml').write_text({FCD!r})
+""",
+    )
+    app = typer.Typer()
+    app.command("run")(run)
+    inputs.configure_cli(app)
+    args = ["prepare-sumo", "--net", str(NET), "--routes", str(ROUTES), "--source", "s"]
+    args += ["--terms", "t", "--duration", "2", "--vehicle-types", str(types)]
+    result = CliRunner().invoke(app, [*args, "--output", str(tmp_path / "out")])
+    assert result.exit_code == 0, result.output
+    record = json.loads((tmp_path / "out" / "provenance.json").read_text())
+    assert record["vehicle_types_sha256"] == hashlib.sha256(VTYPES.encode()).hexdigest()
+    assert record["schema"] == "traffictwin.sumo_inputs.v1"
+    _prepare(tmp_path / "plain")
+    assert "vehicle_types_sha256" not in (tmp_path / "plain" / "provenance.json").read_text()
+
+
+@pytest.mark.parametrize(
+    "xml",
+    [
+        "<routes><vType id='a'/></routes>",
+        "<additional><vType id='a'/><vType id='a'/></additional>",
+        "<additional><vType/></additional>",
+        "<additional><vType id='a'><vType id='b'/></vType></additional>",
+        "<additional><vType id='a'><param key='k' value='v'/></vType></additional>",
+        "<additional><vTypeDistribution id='d'/></additional>",
+        "<additional><route id='r' edges='e'/></additional>",
+        "<additional><busStop id='b' lane='l'/></additional>",
+        "<additional><include href='x'/></additional>",
+        "<additional><vType id='a' file='x'/></additional>",
+        "<additional><vType id='a' color='&#36;{HOME}'/></additional>",
+        "<!DOCTYPE additional SYSTEM 'file:///secret'><additional/>",
+        "<additional><vType id='a'>",
+        "<additional><vType id='synthetic_car'/></additional>",
+    ],
+)
+def test_vehicle_types_reject(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, xml: str) -> None:
+    marker = tmp_path / "ran"
+    _fake(tmp_path, monkeypatch, f"Path({str(marker)!r}).touch()")
+    path = tmp_path / "types.xml"
+    path.write_text(xml)
+    with pytest.raises(ValueError):
+        inputs.prepare_sumo(
+            NET, ROUTES, tmp_path / "out", source="s", terms="t", vehicle_types=path
+        )
+    with pytest.raises(ValueError, match="local XML"):
+        inputs.prepare_sumo(
+            NET, ROUTES, tmp_path / "out", source="s", terms="t", vehicle_types=tmp_path
+        )
+    assert not marker.exists() and not (tmp_path / "out").exists()
