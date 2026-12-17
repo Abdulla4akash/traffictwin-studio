@@ -182,6 +182,82 @@ def test_bad_upload_fails_gracefully() -> None:
     assert any("not a Benchmarks page export" in e.value for e in app.error)
 
 
+def _controls(app: AppTest) -> dict[tuple[str, str], object]:
+    return {
+        (kind, str(widget.key)): widget.value
+        for kind in ("selectbox", "toggle", "number_input", "text_input")
+        for widget in app.get(kind)
+    }
+
+
+def _resealed(exported: bytes, **scenario: object) -> bytes:
+    """Edit the export's scenario and update its configuration hash to match."""
+
+    from traffictwin.ui.benchmark_studio import BenchmarkConfig
+
+    payload = json.loads(exported)
+    payload["config"]["scenario"].update(scenario)
+    payload["config_sha256"] = BenchmarkConfig.model_validate(payload["config"]).fingerprint()
+    return json.dumps(payload).encode()
+
+
+def test_unrunnable_export_settings_leave_the_form_unchanged() -> None:
+    """An export the page could not run is refused before any control is replaced."""
+
+    from traffictwin.ui.benchmark_studio import execute_benchmark, load_export, parse_config
+    from traffictwin.ui.pages.benchmarks import EXPLICIT_KEY
+
+    outcome = execute_benchmark(
+        parse_config(
+            {
+                "scenario": {"preset": "grid-rush", "vehicles": 20, "duration_s": 15},
+                "policy_sets": [{"name": "base"}, {"name": "p2", "placement": "power-of-two"}],
+                "seed_count": 2,
+                "repetitions": 1000,
+            }
+        )
+    )
+    exported = outcome.export_json().encode()  # type: ignore[union-attr]
+    cases = (
+        (_resealed(exported, units=9, max_units=2), "must not exceed the maximum units"),
+        (_resealed(exported, vehicles=300, duration_s=300), "page limit"),
+    )
+    for data, reason in cases:
+        load_export(data)  # The file itself is intact; only its workload is refused.
+        app = _app()
+        app.number_input(key="bench_first_seed").set_value(77).run()
+        app.text_input(key="bench_ps_name_0").set_value("mine").run()
+        app.toggle(key="bench_customise").set_value(True).run()
+        app.number_input(key="bench_vehicles__grid-small").set_value(33).run()
+        before = _controls(app)
+        app.file_uploader(key="bench_verify_upload").set_value(
+            ("benchmark.json", data, "application/json")
+        ).run()
+        app.button(key="bench_load").click().run()
+        assert not app.exception
+        assert _controls(app) == before
+        assert EXPLICIT_KEY not in app.session_state
+        assert not app.success
+        errors = [e.value for e in app.error]
+        assert any(
+            reason in e and "cannot be loaded" in e and "were not changed" in e for e in errors
+        )
+        assert not app.button(key="bench_run").disabled
+
+    # A runnable export still loads, without claiming that its results were checked.
+    app.file_uploader(key="bench_verify_upload").set_value(
+        ("benchmark.json", exported, "application/json")
+    ).run()
+    app.button(key="bench_load").click().run()
+    assert not app.exception and not app.error
+    message = " ".join(s.value for s in app.success)
+    assert "Settings loaded" in message and "have not been verified" in message
+    assert "repeat" not in message and "match" not in message
+    assert app.selectbox(key="bench_preset").value == "grid-rush"
+    assert app.number_input(key="bench_first_seed").value == 1
+    assert not app.button(key="bench_run").disabled
+
+
 def _changed(app: AppTest) -> bool:
     return any("changed since this benchmark ran" in w.value for w in app.warning)
 
