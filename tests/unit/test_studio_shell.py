@@ -182,6 +182,9 @@ def test_replay_plot_follows_the_theme_and_sticky_header_clears_targets() -> Non
     assert re.search(r"#plane svg \{[^}]*height:198px", CSS)
     assert 'class="plane-key"' in HTML
     sticky = CSS.split("position:sticky", 1)[0].rsplit("@media", 1)[1]
-    space = float(re.search(r"--head-space:([\d.]+)rem", sticky)[1])
-    bar = float(re.search(r"min-height:([\d.]+)rem", _rule(".bar"))[1])
+    space_match = re.search(r"--head-space:([\d.]+)rem", sticky)
+    bar_match = re.search(r"min-height:([\d.]+)rem", _rule(".bar"))
+    assert space_match is not None and bar_match is not None
+    space = float(space_match[1])
+    bar = float(bar_match[1])
     assert space >= bar + 1
