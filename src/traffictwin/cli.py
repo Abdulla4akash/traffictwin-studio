@@ -47,6 +47,7 @@ from traffictwin.doctor import (
 from traffictwin.domain.experiment import Experiment
 from traffictwin.domain.measurement import measurement_impairment_contract
 from traffictwin.domain.scenario import ScenarioSeed
+from traffictwin.env.cli import app as env_cli_app
 from traffictwin.evaluation.participants import (
     analyse_participant_results,
     load_mock_participant_dataset,
@@ -710,6 +711,7 @@ app.add_typer(release_app, name="release", rich_help_panel="Manage the workspace
 app.add_typer(integration_app, name="integration", rich_help_panel="Prepare data")
 app.add_typer(participant_app, name="participant-evaluation", rich_help_panel="Analyse runs")
 app.add_typer(manifest_app, name="manifest", rich_help_panel="Prepare data")
+app.add_typer(env_cli_app, name="bench", rich_help_panel="Analyse runs")
 app.add_typer(
     baseline_registry_cli_app,
     name="baseline",

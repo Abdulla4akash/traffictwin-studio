@@ -40,6 +40,10 @@ vec = [
     "numpy>=1.26",
     "sumolib==1.27.0",
 ]
+rl = [
+    "gymnasium>=1.0,<2",
+    "numpy>=1.26",
+]
 vec-runner = [
     "jax==0.4.30",
     "jaxlib==0.4.30",
@@ -47,6 +51,7 @@ vec-runner = [
 ]
 dev = [
     "build>=1",
+    "gymnasium>=1.0,<2",
     "numpy>=1.26",
     "playwright>=1.48",
     "pytest>=8",

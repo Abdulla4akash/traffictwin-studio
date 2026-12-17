@@ -4,7 +4,7 @@
 
 Use `traffictwin start` to open the app. For options and required arguments, append `-h` to any entry. For example, try `traffictwin report compare -h`.
 
-[archive](#archive) · [baseline](#baseline) · [bundle](#bundle) · [capsule](#capsule) · [demo](#demo) · [diagnose](#diagnose) · [evidence](#evidence) · [evidence-admission](#evidence-admission) · [experiment](#experiment) · [integration](#integration) · [manifest](#manifest) · [metric-contract](#metric-contract) · [metrics](#metrics) · [participant-evaluation](#participant-evaluation) · [provenance](#provenance) · [registry](#registry) · [release](#release) · [replay](#replay) · [report](#report) · [synthetic](#synthetic) · [workspace](#workspace)
+[archive](#archive) · [baseline](#baseline) · [bench](#bench) · [bundle](#bundle) · [capsule](#capsule) · [demo](#demo) · [diagnose](#diagnose) · [evidence](#evidence) · [evidence-admission](#evidence-admission) · [experiment](#experiment) · [integration](#integration) · [manifest](#manifest) · [metric-contract](#metric-contract) · [metrics](#metrics) · [participant-evaluation](#participant-evaluation) · [provenance](#provenance) · [registry](#registry) · [release](#release) · [replay](#replay) · [report](#report) · [synthetic](#synthetic) · [workspace](#workspace)
 
 ## Top-level commands
 
@@ -32,6 +32,7 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | [`traffictwin integration`](#integration) | Evidence-gated external data tools. |
 | [`traffictwin participant-evaluation`](#participant-evaluation) | Analyse explicitly labelled synthetic mock participant results. |
 | [`traffictwin manifest`](#manifest) | Deterministic, confirmation-gated CSV manifest inference. |
+| [`traffictwin bench`](#bench) | Compare scheduling policies on the open simulation core (simulated, exploratory). |
 | [`traffictwin baseline`](#baseline) | Manage baseline candidates, approvals, and promotion workflow. |
 | [`traffictwin evidence-admission`](#evidence-admission) | Evidence admission inbox — human review queue for preregistration attachment |
 | [`traffictwin metric-contract`](#metric-contract) | Validate, merge, and fingerprint closed metric contracts |
@@ -59,6 +60,14 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | `traffictwin baseline restore` | Restore a previously superseded candidate as a new promotion. |
 | `traffictwin baseline show` | Show registry summary. |
 | `traffictwin baseline export` | Export registry as JSON or CSV. |
+
+## bench
+
+| Command | Purpose |
+| --- | --- |
+| `traffictwin bench scenarios` | List the built-in scenarios. |
+| `traffictwin bench policies` | List the baseline policies for each of the three slots. |
+| `traffictwin bench run` | Run policy sets on matched seeds and write a paired comparison. |
 
 ## bundle
 
