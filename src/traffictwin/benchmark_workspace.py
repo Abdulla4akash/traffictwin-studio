@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
 from traffictwin.env.bench import NAME_PATTERN
 from traffictwin.env.bundle import DECISIONS_FILE, DECISIONS_MARKER, TaskDecision, decision_header
-from traffictwin.env.model import EVIDENCE_LABEL, MODEL_VERSION
+from traffictwin.env.model import EVIDENCE_LABEL, EXTENDED_LIMITATIONS, LIMITATIONS, MODEL_VERSION
 from traffictwin.ingestion.bundle import BundleValidationResult
 from traffictwin.ingestion.hashes import sha256_file
 from traffictwin.ingestion.loader import open_bundle
@@ -188,6 +188,15 @@ def is_environment_run(manifest: BundleManifest) -> bool:
         and manifest.run.execution_mode.value == "synthetic"
         and (manifest.provenance.notes or "").startswith(f"{EVIDENCE_LABEL}.")
     )
+
+
+def recorded_limitations(manifest: BundleManifest) -> str:
+    """Recognise the recorded model without rendering arbitrary manifest text as Markdown."""
+    notes = manifest.provenance.notes or ""
+    for limitations in (LIMITATIONS, EXTENDED_LIMITATIONS):
+        if notes.startswith(f"{EVIDENCE_LABEL}. {limitations} Scenario fingerprint="):
+            return limitations
+    return "The recorded model limitations are unrecognised. Check the original run."
 
 
 def _check_header(header: bytes, manifest: BundleManifest, root: Path) -> None:

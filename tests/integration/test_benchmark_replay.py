@@ -12,7 +12,7 @@ from streamlit.testing.v1 import AppTest
 from typer.testing import CliRunner
 
 from traffictwin import env
-from traffictwin.benchmark_workspace import discover_runs, read_decisions
+from traffictwin.benchmark_workspace import discover_runs, read_decisions, recorded_limitations
 from traffictwin.cli import app
 from traffictwin.env.bundle import DECISIONS_FILE, DECISIONS_MARKER, write_run_bundle
 from traffictwin.ingestion.bundle import validate_bundle
@@ -103,7 +103,7 @@ def test_start_replays_exact_controller_input(
     assert not ui.exception and not ui.error, (ui.exception, ui.error)
     assert any("observation age 4,000" in t.value for t in ui.text)
     assert any("V2I via a" in t.value and "target · b" in t.value for t in ui.text)
-    assert any(env.EVIDENCE_LABEL in t.value for t in ui.caption)
+    assert any(f"{env.EVIDENCE_LABEL} · {env.LIMITATIONS}" == t.value for t in ui.caption)
     assert any(
         list(frame.value["rsu_id"]) == ["a", "b"]
         for frame in ui.dataframe
@@ -117,6 +117,17 @@ def test_start_replays_exact_controller_input(
     assert any("local execution" in t.value for t in ui.text)
     assert not any("observation age" in t.value for t in ui.text)
     assert fingerprint_workspace(output) == before
+
+
+def test_replay_does_not_render_unknown_provenance(output: Path) -> None:
+    manifest = discover_runs(output)[0].check()
+    notes = manifest.provenance.notes
+    assert notes and env.LIMITATIONS in notes
+    altered = manifest.provenance.model_copy(
+        update={"notes": notes.replace(env.LIMITATIONS, "![untrusted](https://example.invalid/)")}
+    )
+    caption = recorded_limitations(manifest.model_copy(update={"provenance": altered}))
+    assert "unrecognised" in caption and "untrusted" not in caption
 
 
 def test_tampered_or_missing_observations(output: Path) -> None:

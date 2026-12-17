@@ -10,9 +10,14 @@ from typing import cast
 import plotly.graph_objects as go
 import streamlit as st
 
-from traffictwin.benchmark_workspace import discover_runs, is_environment_run, read_decisions
+from traffictwin.benchmark_workspace import (
+    discover_runs,
+    is_environment_run,
+    read_decisions,
+    recorded_limitations,
+)
 from traffictwin.canonical.tables import CanonicalTables
-from traffictwin.env.model import EVIDENCE_LABEL, LIMITATIONS
+from traffictwin.env.model import EVIDENCE_LABEL
 from traffictwin.task_timeline import TaskTimeline
 from traffictwin.ui.charts import (
     active_incident_labels,
@@ -107,7 +112,7 @@ def render(config: UiConfig | None = None, *, benchmark_root: Path | None = None
     environment_run = manifest is not None and is_environment_run(manifest)
     decisions = None
     if manifest and environment_run:
-        st.caption(f"{EVIDENCE_LABEL} · {LIMITATIONS}")
+        st.caption(f"{EVIDENCE_LABEL} · {recorded_limitations(manifest)}")
         st.text(f"Vehicle / placement / scaling · {manifest.run.algorithm}")
         try:
             decisions = read_decisions(analysis.validation)

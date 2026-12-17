@@ -6,15 +6,19 @@ import json
 from pathlib import Path
 
 import pytest
+from streamlit.testing.v1 import AppTest
 from typer.testing import CliRunner
 
 import traffictwin.env as env
 from traffictwin.benchmark_workspace import discover_runs, read_decisions
 from traffictwin.entrypoint import core_app
 from traffictwin.ingestion.bundle import validate_bundle
+from traffictwin.ui.workbench import benchmark_replay
 
 
-def test_recording_to_ranked_bundles_with_peers_and_channel_drops(tmp_path: Path) -> None:
+def test_recording_to_ranked_bundles_with_peers_and_channel_drops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     fcd = tmp_path / "trace.xml"
     positions = '<vehicle id="a" x="0" y="0"/><vehicle id="b" x="1" y="0"/>'
     fcd.write_text(
@@ -105,6 +109,12 @@ def test_recording_to_ranked_bundles_with_peers_and_channel_drops(tmp_path: Path
                 assert row.observation_age_us == 40_000
                 saw_state = True
     assert saw_peer and saw_drop and saw_state
+
+    monkeypatch.setenv("TRAFFICTWIN_BENCHMARK_ROOT", str(output))
+    ui = AppTest.from_file(benchmark_replay.__file__).run(timeout=20)
+    assert not ui.exception and not ui.error, (ui.exception, ui.error)
+    assert any(report["limitations"] in item.value for item in ui.caption)
+    assert not any(env.LIMITATIONS in item.value for item in ui.caption)
 
 
 @pytest.mark.parametrize(

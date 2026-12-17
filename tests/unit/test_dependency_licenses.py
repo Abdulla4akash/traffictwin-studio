@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from importlib import metadata
 from pathlib import Path
 
@@ -230,10 +231,13 @@ def test_real_environment_report_matches_repository_lock(tmp_path: Path) -> None
     report = json.loads(output.read_text(encoding="utf-8"))
     names = [p["name"] for p in report["packages"]]
     assert report["package_count"] == len(names) == len(set(names)) > 0
-    # The core dependencies are always installed; optional extras are not assumed.
-    assert {"traffictwin", "pydantic", "pyarrow", "typer", "pyyaml"} <= set(names)
+    # The locked development environment includes the core and Studio.
+    assert {"traffictwin", "defusedxml", "pydantic", "pyarrow", "typer", "pyyaml"} <= set(names)
     assert report["lock"]["status"] == "used"
     assert report["unknown_count"] == sum(p["evidence"] == "unknown" for p in report["packages"])
     assert sum(report["evidence_counts"].values()) == report["package_count"]
-    assert by_name(report)["traffictwin"]["license_expression"] == "Apache-2.0"
+    # Compare installed metadata with the full distribution, including bundled assets.
+    with (Path(__file__).resolve().parents[2] / "pyproject.toml").open("rb") as stream:
+        declared = tomllib.load(stream)["project"]["license"]
+    assert by_name(report)["traffictwin"]["license_expression"] == declared
     assert str(Path.home()) not in output.read_text(encoding="utf-8")
