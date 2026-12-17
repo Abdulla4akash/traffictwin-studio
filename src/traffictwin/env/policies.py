@@ -14,6 +14,7 @@ from traffictwin.env.simulator import (
     Scaling,
     VehiclePolicy,
     VehicleView,
+    ceil_div,
 )
 
 
@@ -225,11 +226,61 @@ class ReactiveUnits:
         return changes or None
 
 
+class ProactiveUnits:
+    """Project rising load through the scaling delay and one control interval."""
+
+    name = "proactive"
+
+    def __init__(self) -> None:
+        self._horizon_us = 0
+        self._floor: dict[str, int] = {}
+        self._wanted: dict[str, int] = {}
+        self._previous: dict[str, tuple[int, int]] = {}
+        self._spare: set[str] = set()
+
+    def reset(self, scenario: Scenario, seed: int) -> None:
+        self._horizon_us = (scenario.scaling_delay_s + scenario.control_interval_s) * MICROSECONDS
+        self._floor = {rsu.rsu_id: rsu.units for rsu in scenario.rsus}
+        self._wanted = dict(self._floor)
+        self._previous.clear()
+        self._spare.clear()
+
+    def units(self, time_us: int, state: tuple[RsuState, ...]) -> Mapping[str, int] | None:
+        changes: dict[str, int] = {}
+        for item in state:
+            key = item.rsu_id
+            load = item.busy + item.queued
+            last_time, last_load = self._previous.get(key, (time_us, load))
+            self._previous[key] = (time_us, load)
+            if item.units != self._wanted[key]:
+                # Keep sampling while the simulator applies the outstanding request.
+                continue
+
+            forecast = load
+            elapsed = time_us - last_time
+            if elapsed > 0 and load > last_load:
+                # Round fractional demand up to a whole compute unit.
+                forecast += ceil_div((load - last_load) * self._horizon_us, elapsed)
+
+            if forecast < item.units and item.units > self._floor[key]:
+                if key not in self._spare:
+                    self._spare.add(key)
+                    continue
+                changes[key] = item.units - 1
+            elif forecast > item.units and item.units < item.max_units:
+                changes[key] = item.units + 1
+            self._spare.discard(key)
+
+        self._wanted.update(changes)
+        return changes or None
+
+
 VEHICLE_POLICIES: Mapping[str, Callable[[], VehiclePolicy]] = {
     AlwaysLocal.name: AlwaysLocal,
     AlwaysOffload.name: AlwaysOffload,
     LocalIfFeasible.name: LocalIfFeasible,
     RandomOffload.name: RandomOffload,
+    PeerIfAvailable.name: PeerIfAvailable,
 }
 PLACEMENTS: Mapping[str, Callable[[], Placement]] = {
     Ingress.name: Ingress,
@@ -241,4 +292,5 @@ SCALINGS: Mapping[str, Callable[[], Scaling]] = {
     FixedUnits.name: FixedUnits,
     MaxUnits.name: MaxUnits,
     ReactiveUnits.name: ReactiveUnits,
+    ProactiveUnits.name: ProactiveUnits,
 }

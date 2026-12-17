@@ -58,19 +58,25 @@ def test_page_opens_with_cli_defaults_and_scope_statement() -> None:
 
 def test_policy_choices_are_only_packaged_baselines() -> None:
     app = _app()
-    assert set(app.selectbox(key="bench_ps_vehicle_0").options) == {
+    assert app.selectbox(key="bench_ps_vehicle_0").options == [
         "always-local",
         "always-offload",
         "local-if-feasible",
         "random-offload",
-    }
+        "peer-if-available",
+    ]
     assert set(app.selectbox(key="bench_ps_placement_0").options) == {
         "ingress",
         "least-loaded",
         "power-of-two",
         "random",
     }
-    assert set(app.selectbox(key="bench_ps_scaling_0").options) == {"fixed", "max", "reactive"}
+    assert app.selectbox(key="bench_ps_scaling_0").options == [
+        "fixed",
+        "max",
+        "reactive",
+        "proactive",
+    ]
 
 
 def test_run_shows_results_counts_charts_and_identity() -> None:
