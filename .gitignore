@@ -13,6 +13,8 @@ htmlcov/
 .venv/
 venv/
 env/
+# The simulation core is a package named env, not a virtual environment.
+!/src/traffictwin/env/
 
 # Build artifacts
 build/

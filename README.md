@@ -14,6 +14,16 @@ TrafficTwin Studio is a local research workbench for traffic and vehicular edge 
 
 The [live demo](https://abdulla4akash.github.io/traffictwin-studio/) uses six synthetic scenarios and five reports. To use it offline, extract the [demo ZIP](examples/TrafficTwin-demo.zip?raw=true) and open `TrafficTwin-demo/index.html`.
 
+## Test a scheduling policy
+
+Write a policy in a few lines of Python and compare it with the baselines on identical workloads. The [open simulation core](docs/open_core.md) runs with no simulator installed and reports a paired interval over matched seeds.
+
+```bash
+uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin bench run --output my-first-benchmark
+```
+
+Its output is simulated and exploratory. Start from [a first policy](examples/my_first_policy.py), or train one with the [Gymnasium environment](docs/open_core.md#train-with-reinforcement-learning).
+
 ## Start locally
 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git installed, run this command from the folder where you want to keep your work.
@@ -57,6 +67,7 @@ These deterministic examples demonstrate the software. Several inputs change tog
 | Check whether a plan handles closer arrivals | [Compare seven arrival paces](docs/queue_planner.md#test-arrival-pace) |
 | Follow individual vehicles through an incident | [Replay example](examples/README.md#replay-a-congestion-incident) |
 | Test offloading and roadside capacity | [Compare matched tasks under a budget](docs/queue_planner.md#plan-under-a-budget) |
+| Compare my own scheduling policy with baselines | [Open simulation core](docs/open_core.md) |
 | Select vehicles on a SUMO lane map | [Replay network and floating car data](docs/queue_planner.md#replay-sumo-trajectories) |
 | Create a new synthetic run | [Scenario Builder](examples/README.md#create-your-own-run) |
 | Change demand, incidents or infrastructure | [What-If Studio](docs/user_guide.md#what-if-studio) |

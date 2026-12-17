@@ -29,6 +29,7 @@ The constraints the project declares, exactly as written in `pyproject.toml`. Pi
 | `runtime` | `streamlit>=1.58,<2` |
 | `runtime` | `typer>=0.12` |
 | `dev` | `build>=1` |
+| `dev` | `gymnasium>=1.0,<2` |
 | `dev` | `numpy>=1.26` |
 | `dev` | `playwright>=1.48` |
 | `dev` | `pytest>=8` |
@@ -38,6 +39,8 @@ The constraints the project declares, exactly as written in `pyproject.toml`. Pi
 | `dev` | `mypy>=1.10` |
 | `dev` | `types-defusedxml==0.7.0.20260504` |
 | `dev` | `types-PyYAML>=6` |
+| `rl` | `gymnasium>=1.0,<2` |
+| `rl` | `numpy>=1.26` |
 | `tos` | `numpy>=1.26` |
 | `vec` | `numpy>=1.26` |
 | `vec` | `sumolib==1.27.0` |
@@ -63,12 +66,15 @@ The exact versions `uv.lock` resolves, which is what an execution actually runs 
 | `certifi` | `2026.6.17` |
 | `charset-normalizer` | `3.4.9` |
 | `click` | `8.4.2` |
+| `cloudpickle` | `3.1.3` |
 | `colorama` | `0.4.6` |
 | `coverage` | `7.15.2` |
 | `defusedxml` | `0.7.1` |
+| `farama-notifications` | `0.0.6` |
 | `gitdb` | `4.0.12` |
 | `gitpython` | `3.1.52` |
 | `greenlet` | `3.5.3` |
+| `gymnasium` | `1.4.0` |
 | `h11` | `0.16.0` |
 | `httpcore` | `1.0.9` |
 | `httptools` | `0.8.0` |
@@ -143,4 +149,4 @@ The exact versions `uv.lock` resolves, which is what an execution actually runs 
 | `watchdog` | `6.0.0` |
 | `websockets` | `16.1.1` |
 
-Total locked packages: 91.
+Total locked packages: 94.
