@@ -163,7 +163,7 @@ def test_experiment_manager_reports_search_and_about(tmp_path: Path) -> None:
 
     about = about_info_for_ui()
     assert about.package_version
-    assert about.licence == "Licence not yet specified."
+    assert about.licence == "Apache-2.0"
     assert about.generator_version == "1.0"
 
 

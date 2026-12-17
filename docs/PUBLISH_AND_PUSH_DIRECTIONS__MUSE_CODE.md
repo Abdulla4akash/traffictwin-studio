@@ -140,7 +140,7 @@ jq .public_hosting_authorized docs/reference/generated/vec_end_to_end_research_a
 
 To make VEC-11/VEC-12 public (e.g., Zenodo DOI for thesis), you need **all** of:
 
-1. TrafficTwin project licence decision (currently blocked per implementation-status.md)
+1. TrafficTwin project licence decision (decided 17 December 2026: Apache-2.0 for the project's own work only)
 2. Written conversion of Randy Putra’s 2026-07-21 owner permission into a formal data/software licence that explicitly allows public redistribution (currently “owner permission ≠ formal licence”)
 3. Confirmation that `third_party_sumo_asset` rights are cleared (SUMO is EPL-2.0, but Manchester network is not)
 4. Updated `TosPublicationManifest` with `public_hosting_authorized: true` and new pack rebuild (builder will refuse strengthened claims otherwise)

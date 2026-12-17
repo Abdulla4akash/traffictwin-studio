@@ -1302,8 +1302,8 @@ def archive_create_command(
         str,
         typer.Option("--licence-statement"),
     ] = (
-        "TrafficTwin repository licence is not specified; this crate grants no additional "
-        "reuse rights."
+        "The TrafficTwin software is licensed under Apache-2.0; this crate grants no "
+        "additional reuse rights over the evidence it contains."
     ),
     raw_evidence_licence: Annotated[
         str | None,

@@ -38,4 +38,4 @@ Private TOS supervisor packs can be generated locally. Public atlas staging is a
 that refuses to run without `--confirm-publication-permission`. Supplying that flag is an explicit
 human attestation; TrafficTwin cannot infer permission.
 
-The repository licence is not yet specified. Do not describe either target as production-ready.
+The software is licensed under [Apache-2.0](../LICENSE). Do not describe either target as production-ready.

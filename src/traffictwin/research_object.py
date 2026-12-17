@@ -143,8 +143,8 @@ class ResearchObjectRequest(ResearchObjectModel):
     permission_basis: str | None = Field(default=None, min_length=1, max_length=2_000)
     licence_statement: str = Field(
         default=(
-            "TrafficTwin repository licence is not specified; this crate grants no additional "
-            "reuse rights."
+            "The TrafficTwin software is licensed under Apache-2.0; this crate grants no "
+            "additional reuse rights over the evidence it contains."
         ),
         min_length=1,
         max_length=2_000,
@@ -1044,7 +1044,7 @@ def _resolve_policy(
             raise ResearchObjectError("public imported raw evidence requires raw_evidence_licence")
     if raw_licence is None:
         raw_licence = (
-            "TrafficTwin-labelled synthetic evidence; repository licence remains unspecified."
+            "TrafficTwin-labelled synthetic evidence; no separate data licence is asserted."
             if synthetic
             else "No raw-evidence licence asserted."
         )
@@ -1284,7 +1284,7 @@ def _research_object_warnings(
     if policy.synthetic:
         warnings.add("Synthetic evidence is not real-world or calibrated simulation evidence.")
     if "not specified" in policy.licence_statement.lower():
-        warnings.add("TrafficTwin repository licence remains unspecified.")
+        warnings.add("The supplied licence statement leaves a licence unspecified.")
     if policy.permission_status is PermissionStatus.UNKNOWN:
         warnings.add("Raw-evidence permission remains unknown.")
     return sorted(warnings)

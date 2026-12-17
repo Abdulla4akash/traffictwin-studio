@@ -19,7 +19,8 @@ def render() -> None:
 
     render_page_header(st.session_state.get("_active_ui_page", UiPage.ABOUT))
     st.info(
-        "TrafficTwin is a standalone research prototype. Licence is not yet specified. "
+        "TrafficTwin is a standalone research prototype, free to use under Apache-2.0. "
+        "Please cite it in research. "
         "Audited Randy/VEC import and conditional foreground evaluation are available through "
         "the dedicated workbench; general SUMO launch and live Manchester data are unavailable."
     )

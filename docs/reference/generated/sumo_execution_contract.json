@@ -55,7 +55,7 @@
           "size_bytes": 538
         }
       ],
-      "licence_statement": "TrafficTwin repository licence is unspecified; generated results are not redistributable beyond the repository boundary.",
+      "licence_statement": "The scenario inputs are original TrafficTwin work licensed under Apache-2.0. Results generated from them may be redistributed with attribution.",
       "manchester_traffic": false,
       "preset": "synthetic_square_smoke",
       "provenance": "Original TrafficTwin-authored synthetic scenario: one edge tracing a 100 m square perimeter with six deterministic vehicles. Not derived from Eclipse SUMO scenario files.",

@@ -65,8 +65,8 @@ traffictwin integration tos stage-public-atlas TOS_DATA_PATH \
   --confirm-publication-permission
 ```
 
-Do not use that flag until written permission has actually been obtained. The repository licence is
-also not yet specified.
+Do not use that flag until written permission has actually been obtained. The software's Apache-2.0
+licence does not cover source data.
 
 ## Security Boundary
 

@@ -15,7 +15,7 @@ class ReleaseMetadata(BaseModel):
     package_name: str = "traffictwin"
     version: str
     release_label: str = "v0.7.0 research prototype"
-    licence_status: str = "Licence not yet specified."
+    licence_status: str = "Apache-2.0"
     production_status: str = "Research prototype; not production-ready."
 
 

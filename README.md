@@ -70,4 +70,4 @@ These deterministic examples demonstrate the software. Several inputs change tog
 
 Studio builds on [TrafficTwin](https://github.com/Abdulla4akash/traffictwin). It keeps the `traffictwin` Python package, command and workspace format. The software is a **v0.7.0 research prototype**. The local analysis tools and synthetic examples work independently of the optional simulator and data integrations. See [architecture](docs/architecture_current_release.md), [limitations](docs/limitations_and_future_work.md), [contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md).
 
-Use [CITATION.cff](CITATION.cff) to cite the software. The project licence is currently unspecified. Third-party examples retain their [source and licence notices](src/traffictwin/resources/examples/sumo/README.md).
+TrafficTwin Studio is free to use under the [Apache License 2.0](LICENSE). If you use it in research, please cite it with [CITATION.cff](CITATION.cff). Some bundled data and documents keep their own terms. See the [third-party notices](THIRD_PARTY_NOTICES.md).

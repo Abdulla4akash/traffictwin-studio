@@ -13,7 +13,7 @@ any operational or scientific claim.
 
 - Package version: `0.7.0`
 - Release label: `v0.7.0 research prototype`
-- Licence: not yet specified
+- Licence: Apache-2.0 (see `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md`)
 - Production status: research prototype, not production-ready
 
 ## Pre-Release Checks

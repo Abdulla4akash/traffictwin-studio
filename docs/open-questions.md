@@ -604,7 +604,8 @@ The complete source evidence is in
   VEC-04 now resolves the six matched task/action/target streams and VEC-05 resolves all audited
   tripinfo joins. VEC-09 admits the compatible source metrics but leaves R1/R2/R7 blocked and R6
   conditional; a predeclared temporal threshold study remains open before any real rule finding.
-- A project licence still needs explicit selection before public release.
+- The project licence is Apache-2.0 (owner decision, 17 December 2026). It does not cover
+  third-party or producer-derived material; see `THIRD_PARTY_NOTICES.md`.
 - A synthetic demonstration can be hosted publicly without TOS data, but publishing source code or
   Randy-derived results still requires the relevant licence and permission decisions.
 - Randy's response plus `VEC-01` resolve producer/checkpoint/writer presence and the narrow

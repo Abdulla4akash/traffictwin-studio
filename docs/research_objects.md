@@ -150,8 +150,8 @@ also generated at
 - Checksums prove byte identity, not truth, quality, originality, authorship, or causal validity.
 - Provenance records lineage and does not establish causality.
 - A complete crate does not prove that publication permission or a licence statement is correct.
-- The root repository licence is still unspecified; the default statement grants no additional
-  rights.
+- The software is licensed under Apache-2.0. That licence does not cover exported evidence; the
+  default statement grants no additional rights.
 - v1 accepts only the complete ordinary generic bundle pipeline. SUMO and TOS remain explicitly
   unsupported for OPS-04 until their source-specific artifacts can satisfy the complete typed
   metrics/evidence/diagnostics/provenance/report contract without false equivalence.
