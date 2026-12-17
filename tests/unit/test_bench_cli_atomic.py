@@ -184,6 +184,27 @@ def test_success_publishes_the_same_report_and_leaves_no_staging(tmp_path: Path)
         assert output.stat().st_mode & 0o777 == output.parent.stat().st_mode & 0o777
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_a_report_with_a_non_finite_number_is_not_published(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad: float
+) -> None:
+    real = run_benchmark
+
+    def broken(*args: object, **kwargs: object) -> dict[str, object]:
+        report = real(*args, **kwargs)  # type: ignore[arg-type]
+        report.pop("result_card", None)
+        report["broken"] = {"mean_latency_ms": bad}
+        return report
+
+    monkeypatch.setattr(bench_cli, "run_benchmark", broken)
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    done = _bench("-o", str(kept / "made/out"), "--policy", "a=always-offload")
+    assert done.exit_code == 1
+    assert done.output.startswith("Error: Out of range float values"), done.output
+    assert _tree(tmp_path) == ["kept"]
+
+
 @pytest.mark.skipif(not POSIX, reason="POSIX permission mask")
 def test_private_claim_stays_private_on_publish(tmp_path: Path) -> None:
     old = os.umask(0o077)

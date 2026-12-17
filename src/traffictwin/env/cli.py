@@ -430,7 +430,7 @@ def _write(
                 encoding="utf-8",
             )
         (staging / "benchmark.json").write_text(
-            json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
         )
         text = benchmark_markdown(report)
         (staging / "benchmark.md").write_text(text, encoding="utf-8")
