@@ -7,17 +7,20 @@ itself does not import it.
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import BaseModel, ConfigDict, NonNegativeInt
 
 from traffictwin.config.seed_io import write_seed
 from traffictwin.domain.scenario import ScenarioSeed
 from traffictwin.domain.spatial import DEFAULT_TASK_RSU_TARGET_CONTRACT
 from traffictwin.env.bench import NAME_PATTERN
 from traffictwin.env.model import EVIDENCE_LABEL, LIMITATIONS, MICROSECONDS, MODEL_VERSION
-from traffictwin.env.simulator import RunResult
+from traffictwin.env.simulator import RsuState, RunResult
 from traffictwin.ingestion.hashes import sha256_file
 from traffictwin.synthetic.bundles import (
     DETERMINISTIC_CREATED_AT,
@@ -103,6 +106,78 @@ def _seed(result: RunResult, seed_id: str, algorithm: str) -> ScenarioSeed:
     )
 
 
+DECISIONS_FILE = "decisions.jsonl"
+DECISIONS_MARKER = " decisions.jsonl SHA256="
+
+
+class TaskDecision(BaseModel):
+    """Controller input and lifecycle facts, with times in simulation microseconds."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    task_id: str
+    decision: str
+    ingress: str | None
+    target: str | None
+    uploaded_us: NonNegativeInt | None
+    placement_us: NonNegativeInt | None
+    observation_age_us: NonNegativeInt | None
+    state: tuple[RsuState, ...] | None
+    admitted_us: NonNegativeInt | None
+    started_us: NonNegativeInt | None
+    finished_us: NonNegativeInt | None
+    completion_us: NonNegativeInt | None
+    drop_reason: str | None
+
+
+def decision_header(
+    run_id: str, algorithm: str, tasks_hash: str, infra_hash: str, seed_hash: str
+) -> dict[str, str]:
+    return {
+        "schema": "traffictwin.env.decisions.v1",
+        "run_id": run_id,
+        "algorithm": algorithm,
+        "tasks_sha256": tasks_hash,
+        "infra_sha256": infra_hash,
+        "seed_sha256": seed_hash,
+    }
+
+
+def _write_decisions(result: RunResult, destination: Path, header: dict[str, str]) -> str:
+    """Bind the observations to this run and the exact task table, in source order."""
+    digest = hashlib.sha256()
+    with (destination / DECISIONS_FILE).open("wb") as stream:
+
+        def emit(line: str) -> None:
+            data = (line + "\n").encode()
+            stream.write(data)
+            digest.update(data)
+
+        emit(json.dumps(header, sort_keys=True))
+        for item in result.outcomes:
+            request = getattr(item, "placement_request", None)
+            if request is not None and (
+                request.task != item.task or request.ingress != item.ingress
+            ):
+                raise ValueError("Placement observation belongs to another request")
+            row = TaskDecision(
+                task_id=item.task.task_id,
+                decision=item.decision,
+                ingress=item.ingress,
+                target=item.target,
+                uploaded_us=item.uploaded_us,
+                placement_us=request.time_us if request is not None else None,
+                observation_age_us=getattr(item, "observation_age_us", None),
+                state=request.state if request is not None else None,
+                admitted_us=item.admitted_us,
+                started_us=item.started_us,
+                finished_us=item.finished_us,
+                completion_us=item.completion_us,
+                drop_reason=item.drop_reason,
+            )
+            emit(row.model_dump_json())
+    return digest.hexdigest()
+
+
 def write_run_bundle(result: RunResult, output_dir: str | Path, *, label: str) -> Path:
     """Write ``result`` to a new directory as a validated-format run bundle."""
 
@@ -135,6 +210,14 @@ def write_run_bundle(result: RunResult, output_dir: str | Path, *, label: str) -
             "checksum_sha256": sha256_file(path),
             "required": False,
         }
+    header = decision_header(
+        f"run-{stem}",
+        algorithm,
+        files["tasks"]["checksum_sha256"],
+        files["infra_state"]["checksum_sha256"],
+        sha256_file(destination / "seed.yaml"),
+    )
+    decisions_hash = _write_decisions(result, destination, header)
     manifest = {
         "schema_version": "1.0",
         "bundle": {
@@ -159,7 +242,8 @@ def write_run_bundle(result: RunResult, output_dir: str | Path, *, label: str) -
         "provenance": {
             "producer": "TrafficTwin open simulation core",
             "notes": f"{EVIDENCE_LABEL}. {LIMITATIONS} Scenario fingerprint="
-            f"{scenario.fingerprint()}; policy set={label}.",
+            f"{scenario.fingerprint()}; policy set={label}."
+            f"{DECISIONS_MARKER}{decisions_hash}",
         },
     }
     (destination / "manifest.yaml").write_text(

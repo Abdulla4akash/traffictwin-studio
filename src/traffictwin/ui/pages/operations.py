@@ -10,7 +10,9 @@ from typing import cast
 import plotly.graph_objects as go
 import streamlit as st
 
+from traffictwin.benchmark_workspace import discover_runs, is_environment_run, read_decisions
 from traffictwin.canonical.tables import CanonicalTables
+from traffictwin.env.model import EVIDENCE_LABEL, LIMITATIONS
 from traffictwin.task_timeline import TaskTimeline
 from traffictwin.ui.charts import (
     active_incident_labels,
@@ -37,6 +39,8 @@ from traffictwin.ui.pages.helpers import (
 )
 from traffictwin.ui.replay_timeline import ReplayTimeline
 from traffictwin.ui.services import ReplayBundleChoice, list_replay_bundles_for_ui
+from traffictwin.ui.services.bundles import validate_bundle_for_ui
+from traffictwin.ui.services.models import BundleAnalysis
 from traffictwin.ui.state import (
     ReplayClockState,
     ReplayFilters,
@@ -55,25 +59,66 @@ FILTER_WIDGET_KEYS = (
 )
 
 
-def render(config: UiConfig | None = None) -> None:
+def _benchmark_analysis(root: Path) -> BundleAnalysis | None:
+    st.title("Benchmark replay")
+    try:
+        runs = discover_runs(root)
+        choices = {run.label: run for run in runs}
+        selected = choices[st.selectbox("Benchmark run", list(choices))]
+        manifest = selected.check()
+        _activate_replay_bundle(str(selected.path))
+        analysis = validate_bundle_for_ui(selected.path)
+        bundle = analysis.validation
+        if (
+            not analysis.analysis_ready
+            or bundle.manifest != manifest
+            or len(bundle.canonical.tasks) != selected.tasks
+            or not bundle.seed
+            or bundle.seed.name != selected.scenario
+            or bundle.seed.policy.algorithm != manifest.run.algorithm
+            or bundle.seed.evaluation.random_seed != selected.seed
+        ):
+            raise ValueError("Invalid benchmark run")
+    except (OSError, ValueError, RecursionError, OverflowError):
+        st.error("Cannot verify this benchmark run. Check the report and original bundle files.")
+        return None
+    return analysis
+
+
+def render(config: UiConfig | None = None, *, benchmark_root: Path | None = None) -> None:
     """Render a transport bar over recorded samples with optional scoped filters."""
 
-    current_path = selected_bundle_path()
-    replay_root = _replay_root(config, current_path)
-    choices = list_replay_bundles_for_ui(replay_root, current_path=current_path)
-    title, source = st.columns([1, 1], vertical_alignment="center")
-    title.title("Traffic replay")
-    if choices:
-        with source:
-            selected_path = _render_replay_bundle_selector(choices, current_path)
-            _activate_replay_bundle(selected_path)
-    analysis = load_selected_analysis()
+    if benchmark_root is not None:
+        analysis = _benchmark_analysis(benchmark_root)
+    else:
+        current_path = selected_bundle_path()
+        replay_root = _replay_root(config, current_path)
+        choices = list_replay_bundles_for_ui(replay_root, current_path=current_path)
+        title, source = st.columns([1, 1], vertical_alignment="center")
+        title.title("Traffic replay")
+        if choices:
+            with source:
+                selected_path = _render_replay_bundle_selector(choices, current_path)
+                _activate_replay_bundle(selected_path)
+        analysis = load_selected_analysis()
     if analysis is None:
         return
     manifest = analysis.validation.manifest
+    environment_run = manifest is not None and is_environment_run(manifest)
+    decisions = None
+    if manifest and environment_run:
+        st.caption(f"{EVIDENCE_LABEL} · {LIMITATIONS}")
+        st.text(f"Vehicle / placement / scaling · {manifest.run.algorithm}")
+        try:
+            decisions = read_decisions(analysis.validation)
+        except (OSError, ValueError, KeyError, RecursionError, OverflowError):
+            st.error("Controller records failed integrity checks. Reopen the original bundle.")
+            return
+        if decisions is None:
+            st.caption("Controller observations are unavailable for this bundle.")
     mode = (
         DataMode.SYNTHETIC
-        if manifest and manifest.environment.name == "synthetic"
+        if manifest and (environment_run or manifest.environment.name == "synthetic")
         else DataMode.IMPORTED
     )
     tables = analysis.validation.canonical
@@ -124,7 +169,14 @@ def render(config: UiConfig | None = None) -> None:
         if scope == "Vehicle samples":
             timeline = positions
     stored = st.session_state.get("replay_clock", {})
-    clock = timeline.restore(ReplayClockState.model_validate(stored))
+    saved = ReplayClockState.model_validate(stored)
+    clock = timeline.restore(saved)
+    if (
+        benchmark_root is not None
+        and history.arrivals
+        and saved.min_timestamp_s == saved.max_timestamp_s
+    ):
+        clock = clock.scrub(history.arrivals[0])
     st.session_state["replay_clock"] = clock.model_dump(mode="json")
     # Navigation or an expensive filter change must not advance the cursor.
     st.session_state["_replay_tick"] = monotonic()
@@ -134,11 +186,17 @@ def render(config: UiConfig | None = None) -> None:
         # the bundle catalogue and the full-run charts remain outside the timer.
         with st.container(key="tt_player", gap="small"):
             _render_player(tables, timeline, filters, scheduled=clock.playing)
-            render_task_timeline(history, filters)
+            render_task_timeline(
+                history, filters, decisions=decisions, environment_run=environment_run
+            )
 
     st.fragment(player, run_every=0.6 if clock.playing else None)()
     _render_series(tables, filters)
-    render_source_caption(analysis)
+    if environment_run:
+        st.caption(f"Simulated run · {history.run_id}")
+        st.code(f"Bundle SHA-256: {history.fingerprint}", language=None)
+    else:
+        render_source_caption(analysis)
 
 
 def _seek(key: str) -> None:

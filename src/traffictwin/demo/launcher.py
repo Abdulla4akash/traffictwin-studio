@@ -53,28 +53,7 @@ def launch_workspace(
     if not status.valid_workspace or not status.registry_path.is_file():
         reason = ", ".join(status.messages) or "invalid demo"
         raise ValueError(f"Cannot open {workspace} ({reason}). Choose a new directory.")
-    app_path = ENTRYPOINT
-    # The demo runs locally. Suppress automatic discovery of internal modules in
-    # ui/pages while the explicit router loads, including outside a source checkout.
-    command = [
-        sys.executable,
-        "-m",
-        "streamlit",
-        "run",
-        str(app_path),
-        "--server.address",
-        "127.0.0.1",
-        "--browser.gatherUsageStats",
-        "false",
-        "--client.showSidebarNavigation",
-        "false",
-        "--client.toolbarMode",
-        "minimal",
-    ]
-    if headless:
-        command.extend(["--server.headless", "true"])
-    if port is not None:
-        command.extend(["--server.port", str(port)])
+    command = _command(ENTRYPOINT, port, headless)
     plan = LaunchPlan(
         command=command,
         workspace=workspace,
@@ -109,3 +88,40 @@ def run_launch_plan(plan: LaunchPlan) -> None:
             f"Streamlit exited with status {result.returncode}. "
             "If the port is in use, try --port 8502."
         )
+
+
+def _command(app_path: Path, port: int | None, headless: bool) -> list[str]:
+    # The demo runs locally. Suppress automatic discovery of internal modules in
+    # ui/pages while the explicit router loads, including outside a source checkout.
+    command = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(app_path),
+        "--server.address",
+        "127.0.0.1",
+        "--browser.gatherUsageStats",
+        "false",
+        "--client.showSidebarNavigation",
+        "false",
+        "--client.toolbarMode",
+        "minimal",
+    ]
+    if headless:
+        command.extend(["--server.headless", "true"])
+    if port is not None:
+        command.extend(["--server.port", str(port)])
+    return command
+
+
+def benchmark_plan(root: Path, *, port: int, headless: bool) -> LaunchPlan:
+    """Open only the packaged replay entry point without creating a demo registry."""
+    command = _command(ENTRYPOINT.with_name("benchmark_replay.py"), port, headless)
+    command.insert(1, "-P")  # Do not prepend the working directory to Python's import path.
+    return LaunchPlan(
+        command,
+        root,
+        root / "registry.sqlite",
+        {"TRAFFICTWIN_BENCHMARK_ROOT": str(root.absolute())},
+    )
