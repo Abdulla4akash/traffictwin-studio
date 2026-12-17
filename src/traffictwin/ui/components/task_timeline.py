@@ -72,7 +72,7 @@ def _controller_record(row: TaskDecision) -> None:
         st.text(f"Vehicle decision · V2V to peer {row.target}")
     elif row.drop_reason == "channel_busy":
         st.text(f"Vehicle decision · V2I via {row.ingress}")
-        st.caption("The upload queue was full. This request never reached placement.")
+        st.caption("The wait exceeded the channel limit. The request never reached placement.")
     else:
         st.text(f"Vehicle decision · V2I via {row.ingress}   |   Placement target · {row.target}")
         if row.ingress != row.target:

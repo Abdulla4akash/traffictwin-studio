@@ -148,7 +148,28 @@ def test_other_missing_modules_are_not_hidden(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(entrypoint, "_load_full_cli", broken)
     with pytest.raises(ModuleNotFoundError, match="pydantic"):
+        entrypoint.main(["start", "--help"])
+    monkeypatch.setattr(entrypoint, "core_app", broken)
+    with pytest.raises(ModuleNotFoundError, match="pydantic"):
         entrypoint.main(["bench", "scenarios"])
+
+
+@pytest.mark.parametrize(
+    ("args", "marker"), [(["bench", "scenarios"], "grid-small"), (["city", "list"], "dlr")]
+)
+def test_core_commands_bypass_studio_imports(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+    marker: str,
+) -> None:
+    def refuse() -> None:
+        raise AssertionError("The full application was imported")
+
+    monkeypatch.setattr(entrypoint, "_load_full_cli", refuse)
+    with pytest.raises(SystemExit) as stopped:
+        entrypoint.main(args)
+    assert stopped.value.code == 0 and marker in capsys.readouterr().out
 
 
 def test_installed_but_broken_studio_package_is_not_treated_as_core() -> None:

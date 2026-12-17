@@ -199,6 +199,11 @@ def main(args: Sequence[str] | None = None) -> None:
     """Run the full command line, or the core command line when Studio is not installed."""
 
     argv = list(sys.argv[1:] if args is None else args)
+    # Even a full installation must be able to run the simulator without
+    # paying the import cost of the Studio, projection and reporting stacks.
+    if argv and argv[0] in CORE_COMMANDS:
+        core_app()(args=argv, prog_name=PROG_NAME)
+        return
     try:
         full = _load_full_cli()
     except ModuleNotFoundError as error:
