@@ -1,0 +1,404 @@
+// No-browser interaction probe for the offline explorer (release/demo.js).
+//
+// Usage: node studio_interactions.mjs <demo.html> <demo.js> <payload.json>
+//
+// A deliberately small DOM stand-in runs the real script against a real
+// payload. It covers only what demo.js uses. Each check prints one line; any
+// failed assertion exits non-zero.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import vm from "node:vm";
+
+const [template, script, payloadPath] = process.argv.slice(2);
+const html = readFileSync(template, "utf8");
+const code = readFileSync(script, "utf8");
+const basePayload = readFileSync(payloadPath, "utf8");
+
+class Node {
+  constructor(tag, doc) {
+    this.tagName = tag.toUpperCase();
+    this.localName = tag;
+    this.children = [];
+    this.attributes = new Map();
+    this.listeners = new Map();
+    this.style = {};
+    this.dataset = {};
+    this.hidden = false;
+    this.className = "";
+    this.title = "";
+    this.ownText = "";
+    this.parent = null;
+    this.doc = doc;
+    const classes = new Set();
+    this.classList = {
+      toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
+      contains: name => classes.has(name),
+    };
+  }
+  get textContent() {
+    return this.ownText + this.children.map(c => c.textContent).join("");
+  }
+  set textContent(value) {
+    this.children = [];
+    this.ownText = String(value);
+  }
+  get lastChild() { return this.children.at(-1); }
+  append(...nodes) {
+    for (const n of nodes) {
+      const child = typeof n === "string" ? Object.assign(new Node("#text", this.doc), {ownText: n}) : n;
+      child.parent = this;
+      this.children.push(child);
+    }
+  }
+  replaceChildren(...nodes) {
+    this.children = [];
+    this.ownText = "";
+    this.append(...nodes);
+  }
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  getAttribute(name) { return this.attributes.has(name) ? this.attributes.get(name) : null; }
+  removeAttribute(name) { this.attributes.delete(name); }
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+  dispatch(type, props = {}) {
+    const event = {type, target: this, preventDefault() {}, ...props};
+    for (const fn of this.listeners.get(type) ?? []) fn(event);
+    return event;
+  }
+  all(tag) {
+    const found = [];
+    for (const c of this.children) {
+      if (c.localName === tag) found.push(c);
+      found.push(...c.all(tag));
+    }
+    return found;
+  }
+  querySelectorAll(tag) { return this.all(tag); }
+  focus() { this.doc.activeElement = this; }
+  scrollIntoView() {}
+  setPointerCapture(id) { this.captured = id; }
+  getBoundingClientRect() {
+    return {left: 0, top: 0, x: 0, y: 0, width: this.clientWidth, height: 208};
+  }
+}
+
+class Select extends Node {
+  get options() { return this.children.filter(c => c.localName === "option"); }
+  get selectedIndex() { return this.options.findIndex(o => o.selected); }
+  set selectedIndex(i) { this.options.forEach((o, n) => { o.selected = n === i; }); }
+  get value() { return this.options.find(o => o.selected)?.value ?? ""; }
+  set value(v) { this.selectedIndex = this.options.findIndex(o => o.value === String(v)); }
+  get selectedOptions() { return this.options.filter(o => o.selected); }
+  add(option) { this.append(option); this.ensure(); }
+  append(...nodes) { super.append(...nodes); this.ensure(); }
+  replaceChildren(...nodes) { super.replaceChildren(...nodes); this.ensure(); }
+  ensure() { if (this.selectedIndex < 0 && this.options.length) this.options[0].selected = true; }
+}
+
+// Range inputs clamp and round like browsers do, including after max changes.
+class Range extends Node {
+  constructor(tag, doc, attrs) {
+    super(tag, doc);
+    this.min = attrs.min ?? "0";
+    this.max = attrs.max ?? "100";
+    this.raw = attrs.value ?? "0";
+  }
+  get value() {
+    const n = Math.round(Number(this.raw));
+    return String(Math.min(Math.max(Number.isFinite(n) ? n : 0, Number(this.min)), Number(this.max)));
+  }
+  set value(v) { this.raw = String(v); }
+}
+
+function makeDocument() {
+  const doc = {activeElement: null, hidden: false, listeners: new Map()};
+  const ids = new Map();
+  for (const match of html.matchAll(/<(\w+)([^>]*?)\sid="([^"]+)"([^>]*)>/g)) {
+    const [, tag, before, id, after] = match;
+    const attrs = Object.fromEntries([...(before + after).matchAll(/(\w+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
+    let node;
+    if (tag === "select") node = new Select(tag, doc);
+    else if (tag === "input" && attrs.type === "range") node = new Range(tag, doc, attrs);
+    else node = new Node(tag, doc);
+    node.id = id;
+    node.hidden = /\shidden(\s|$)/.test(before + after + " ");
+    node.clientWidth = 640;
+    if (tag === "input") node.value = "";
+    if (tag === "dialog") {
+      node.open = false;
+      node.showModal = () => { node.open = true; };
+      node.close = () => { node.open = false; };
+    }
+    if (tag === "input" && attrs.type !== "range") node.select = () => {};
+    ids.set(id, node);
+  }
+  ids.get("payload").textContent = currentPayload;
+  Object.assign(doc, {
+    getElementById: id => ids.get(id) ?? null,
+    createElement: tag => (tag === "select" ? new Select(tag, doc) : new Node(tag, doc)),
+    createElementNS: (_ns, tag) => new Node(tag, doc),
+    addEventListener(type, fn) {
+      if (!doc.listeners.has(type)) doc.listeners.set(type, []);
+      doc.listeners.get(type).push(fn);
+    },
+  });
+  return {doc, ids};
+}
+
+let currentPayload = basePayload;
+function boot(payloadText = basePayload, hash = "") {
+  currentPayload = payloadText;
+  const {doc, ids} = makeDocument();
+  const winListeners = new Map();
+  const timers = new Map();
+  let timerId = 0;
+  const location = {hash};
+  class Option extends Node {
+    constructor(text = "", value) {
+      super("option", doc);
+      this.ownText = String(text);
+      this.value = value === undefined ? String(text) : String(value);
+      this.selected = false;
+      this.disabled = false;
+    }
+  }
+  const window = {
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+    getSelection: () => ({selectAllChildren() {}}),
+  };
+  const context = vm.createContext({
+    document: doc, window, location, Option, console, innerHeight: 800,
+    navigator: {clipboard: {writeText: async () => {}}},
+    setInterval: fn => { timers.set(++timerId, fn); return timerId; },
+    clearInterval: id => timers.delete(id),
+  });
+  vm.runInContext(code + `
+;globalThis.probe = {
+  get times() { return times; },
+  get plot() { return plot; },
+  get current() { return current; },
+  get signal() { return signal; },
+};`, context);
+  const fire = (type) => (winListeners.get(type) ?? []).forEach(fn => fn({type}));
+  const tick = () => [...timers.values()].forEach(fn => fn());
+  return {ids, probe: context.probe, location, fire, tick, timers};
+}
+
+const checks = [];
+const check = (name, fn) => checks.push([name, fn]);
+const text = node => node.textContent;
+const svgOf = ids => ids.get("chart").children[0];
+
+check("initial chart shows discrete recorded samples with an exact readout", () => {
+  const {ids, probe} = boot();
+  assert.equal(probe.current.scenario_id, "stressed_demand");
+  assert.deepEqual([...probe.times], [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300]);
+  assert.equal(ids.get("sample").max, 10);
+  const chart = svgOf(ids);
+  assert.equal(chart.localName, "svg");
+  assert.equal(chart.all("circle").length, 11, "one variation marker per recorded sample");
+  assert.equal(chart.all("rect").filter(r => r.getAttribute("fill") === "var(--panel)").length, 11);
+  const paths = chart.all("path");
+  assert.equal(paths.length, 2);
+  for (const p of paths) assert.equal((p.getAttribute("d").match(/M/g) ?? []).length, 1);
+  const out = ids.get("reading").children.map(text);
+  assert.deepEqual(out, ["0 s · sample 1 of 11", "Baseline 45.6%",
+    "Stressed demand 64.6% (+19 pp vs baseline)"]);
+  assert.match(ids.get("sample").getAttribute("aria-valuetext"), /^0 seconds, sample 1 of 11\. Baseline 45\.6%\./);
+  assert.match(text(ids.get("axis")), /recorded samples: Baseline 11, Stressed demand 11$/);
+  const yLabels = chart.children.filter(c => c.localName === "text").map(text);
+  assert.deepEqual(yLabels, ["0", "25", "50", "75", "100", "%"]);
+});
+
+check("pointer press and drag snap to recorded samples and sync the replay clock", () => {
+  const {ids, probe} = boot();
+  const box = ids.get("chart");
+  const at = t => probe.plot.x(t);
+  box.dispatch("pointerdown", {pointerId: 1, pointerType: "touch", button: 0, clientX: at(150) + 9});
+  assert.equal(ids.get("sample").value, "5");
+  assert.equal(ids.get("frame").value, "5");
+  assert.equal(text(ids.get("at-time")), "150 s");
+  assert.equal(probe.plot.guide.getAttribute("x1"), String(at(150)));
+  const rows = ids.get("event-counts").children.map(r => r.children.map(text));
+  assert.deepEqual(rows[1], ["Stressed demand", "11", "3"]);
+  box.dispatch("pointermove", {pointerId: 1, pointerType: "touch", clientX: at(300) - 4});
+  assert.equal(ids.get("sample").value, "10");
+  box.dispatch("pointerup", {pointerId: 1, pointerType: "touch"});
+  box.dispatch("pointermove", {pointerId: 2, pointerType: "mouse", clientX: at(60)});
+  assert.equal(ids.get("sample").value, "10", "hover previews only");
+  assert.equal(probe.plot.hover.getAttribute("visibility"), "visible");
+  assert.equal(probe.plot.hover.getAttribute("x1"), String(at(60)));
+  box.dispatch("pointerleave", {});
+  assert.equal(probe.plot.hover.getAttribute("visibility"), "hidden");
+  box.dispatch("click", {clientX: at(90) + 1});
+  assert.equal(ids.get("sample").value, "3");
+  box.dispatch("pointerdown", {pointerId: 3, pointerType: "mouse", button: 2, clientX: at(0)});
+  assert.equal(ids.get("sample").value, "3", "secondary button does not select");
+});
+
+check("selected sample is emphasised and its axis label is shown", () => {
+  const {ids, probe} = boot();
+  ids.get("sample").value = 7;
+  ids.get("sample").dispatch("input");
+  const [first] = probe.plot.marks[1].values();
+  assert.equal(probe.plot.marks[1].get(210).getAttribute("r"), "5.5");
+  assert.equal(first.getAttribute("r"), "3.25");
+  const square = probe.plot.marks[0].get(210);
+  assert.equal(square.getAttribute("width"), "10");
+  const recorded = new Map(globalThisBaseline().traces["RSU load"]).get(210);
+  assert.ok(Math.abs(Number(square.getAttribute("y")) + 5 - probe.plot.y(recorded)) < 1e-9,
+    "enlarged square stays centred on the recorded value");
+  const label = probe.plot.tickLabels[7];
+  assert.equal(label.getAttribute("visibility"), "visible");
+  assert.match(label.getAttribute("style"), /font-weight:650/);
+  assert.equal(text(ids.get("reading").children[0]), "210 s · sample 8 of 11");
+  assert.equal(text(ids.get("at-time")), "210 s");
+  ids.get("sample").value = 99;
+  ids.get("sample").dispatch("input");
+  assert.equal(text(ids.get("reading").children[0]), "300 s · sample 11 of 11");
+});
+
+check("signal buttons switch measurement and keep the chosen time", () => {
+  const {ids, probe} = boot();
+  ids.get("sample").value = 5;
+  ids.get("sample").dispatch("input");
+  const speed = ids.get("signals").all("button").find(b => text(b) === "Traffic speed");
+  speed.dispatch("click");
+  assert.equal(probe.signal, "Traffic speed");
+  assert.equal(speed.getAttribute("aria-pressed"), "true");
+  assert.equal(text(ids.get("reading").children[0]), "150 s · sample 6 of 11");
+  assert.match(text(ids.get("reading").children[2]), / m\/s \([+−][\d.]+ m\/s vs baseline\)$/);
+});
+
+check("a run without samples hides the chart and names what is missing", () => {
+  const {ids, probe} = boot();
+  ids.get("scenario").value = "partial_evidence";
+  ids.get("scenario").dispatch("change");
+  assert.equal(probe.current.scenario_id, "partial_evidence");
+  assert.equal(ids.get("trace-body").hidden, true);
+  assert.equal(ids.get("missing").hidden, false);
+  assert.match(text(ids.get("missing")), /The variation has no samples for this trace\. Missing readings are not shown as zero\./);
+  assert.equal(ids.get("chart").children.length, 0);
+  assert.equal(ids.get("player").hidden, true);
+  ids.get("chart").dispatch("click", {clientX: 100});
+  ids.get("scenario").value = "stressed_demand";
+  ids.get("scenario").dispatch("change");
+  assert.equal(ids.get("trace-body").hidden, false);
+});
+
+check("gaps and absent timestamps break lines and read as no recorded sample", () => {
+  const data = JSON.parse(basePayload);
+  const run = data.scenarios[1];
+  run.traces["RSU load"] = run.traces["RSU load"].map(([t, v]) => [t, t === 90 ? null : v]).filter(([t]) => t !== 210);
+  const {ids, probe} = boot(JSON.stringify(data));
+  assert.equal(probe.times.length, 11, "baseline still records every time");
+  const variation = svgOf(ids).all("path")[1].getAttribute("d");
+  assert.equal(variation.match(/M/g).length, 3);
+  assert.equal(probe.plot.marks[1].size, 9);
+  ids.get("sample").value = 3;
+  ids.get("sample").dispatch("input");
+  const out = ids.get("reading").children.map(text);
+  assert.equal(out[2], "Stressed demand No recorded sample");
+  assert.doesNotMatch(out.join(" "), /vs baseline|NaN|undefined/);
+  assert.match(ids.get("sample").getAttribute("aria-valuetext"), /Stressed demand No recorded sample\.$/);
+});
+
+check("vehicle replay draws recorded points only and follows a vehicle", () => {
+  const {ids, probe} = boot();
+  ids.get("frame").value = 5;
+  ids.get("frame").dispatch("input");
+  ids.get("vehicle").value = "veh-002";
+  ids.get("vehicle").dispatch("change");
+  const plane = ids.get("plane").children[0];
+  const frame = probe.current.frames[5];
+  const lines = plane.all("line");
+  assert.equal(lines.length, 8, "grid lines only; no trails between samples");
+  assert.equal(plane.all("path").length, 0);
+  const hollow = plane.all("circle").filter(c => c.getAttribute("fill") === "none" && c.getAttribute("r") === "2.5");
+  const seen = probe.current.frames.filter((f, n) => n !== 5 && f.vehicles.some(v => v.id === "veh-002")).length;
+  assert.equal(hollow.length, seen);
+  const solid = plane.all("circle").filter(c => c.getAttribute("fill") === "currentColor");
+  assert.equal(solid.length, frame.vehicles.length - 1);
+  assert.match(text(ids.get("vehicle-detail")), /^veh-002 at 150 s {2}· {2}x /);
+  assert.match(text(ids.get("vehicle-detail")), /recorded in \d+ of 11 frames$/);
+  assert.match(text(ids.get("incident-name")), /^Active incident · .* · frame 6 of 11$/);
+  assert.equal(ids.get("frame").getAttribute("aria-valuetext"), "150 seconds, frame 6 of 11, incident active");
+  assert.equal(ids.get("sample").value, "5", "chart follows the replay clock");
+  // Tap the nearest marker.
+  const other = frame.vehicles.find(v => v.id !== "veh-002");
+  const marker = solid.find(c => c.children[0].textContent.startsWith("Follow " + other.id));
+  plane.dispatch("click", {clientX: Number(marker.getAttribute("cx")) + 2, clientY: Number(marker.getAttribute("cy")) - 2});
+  assert.equal(ids.get("vehicle").value, other.id);
+});
+
+check("playback advances one recorded frame per tick and pauses on input", () => {
+  const {ids, tick, timers} = boot();
+  ids.get("play").dispatch("click");
+  assert.equal(text(ids.get("play")), "Pause");
+  tick();
+  assert.equal(ids.get("frame").value, "1");
+  assert.equal(text(ids.get("reading").children[0]), "30 s · sample 2 of 11");
+  ids.get("chart").dispatch("pointerdown", {pointerId: 1, pointerType: "mouse", button: 0, clientX: 600});
+  assert.equal(timers.size, 0);
+  assert.equal(ids.get("frame").value, "10");
+  assert.equal(text(ids.get("play")), "Restart", "last recorded frame offers a restart");
+  for (let i = 0; i < 3; i++) ids.get("previous").dispatch("click");
+  assert.equal(ids.get("frame").value, "7");
+});
+
+check("hash navigation restores a replay view and sharing reproduces it", () => {
+  const {ids, location, fire} = boot();
+  location.hash = "#replay/stressed_demand/load/150/veh-002";
+  fire("hashchange");
+  assert.equal(ids.get("sample").value, "5");
+  assert.equal(ids.get("vehicle").value, "veh-002");
+  ids.get("share-view").dispatch("click");
+  assert.equal(ids.get("share-url").value,
+    "https://abdulla4akash.github.io/traffictwin-studio/#compare/stressed_demand/load/150/veh-002");
+  assert.equal(ids.get("share").open, true);
+  location.hash = "#compare/stressed_demand/load/151/veh-002";
+  fire("hashchange");
+  assert.equal(ids.get("view-error").hidden, false);
+  location.hash = "#compare/partial_evidence/queue";
+  fire("hashchange");
+  assert.equal(ids.get("view-error").hidden, true);
+  assert.equal(ids.get("missing").hidden, false);
+});
+
+check("queue plan stage details spell out each modelled stage", () => {
+  const {ids, location, fire} = boot();
+  location.hash = "#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90";
+  fire("hashchange");
+  const bars = ids.get("plan-bars").children;
+  assert.equal(bars.length, 4);
+  assert.match(text(bars[0]), /^Reference · .* · Late · 849\.145 ms — Upload 60 \+ Wait 487\.478 \+ Compute 291\.667 \+ Return 10 ms$/);
+  assert.match(text(bars[2]), /^Alternative · .* · On time · .* — Upload 60 \+ Wait 66\.298 \+ Compute 145\.834 \+ Return 10 ms$/);
+  const segments = bars[1].all("i");
+  assert.deepEqual(segments.map(s => s.title), ["Upload · 60 ms", "Wait · 487.478 ms", "Compute · 291.667 ms", "Return · 10 ms"]);
+  assert.match(bars[1].all("b")[0].title, /^Deadline · [\d.]+ ms$/);
+  assert.equal(ids.get("plan-times").children.length, 2);
+});
+
+let baselineCache;
+function globalThisBaseline() {
+  baselineCache ??= JSON.parse(basePayload).scenarios[0];
+  return baselineCache;
+}
+
+let failed = 0;
+for (const [name, fn] of checks) {
+  try {
+    fn();
+    console.log("ok - " + name);
+  } catch (error) {
+    failed++;
+    console.log("not ok - " + name + "\n  " + String(error.stack ?? error).split("\n").slice(0, 6).join("\n  "));
+  }
+}
+console.log(`${checks.length - failed}/${checks.length} checks passed`);
+process.exit(failed ? 1 : 0);
