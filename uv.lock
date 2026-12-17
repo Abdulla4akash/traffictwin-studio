@@ -716,6 +716,41 @@ wheels = [
 ]
 
 [[package]]
+name = "libsumo"
+version = "1.27.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "sumo-data" },
+    { name = "traci" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f0/c8/622aaec1411cdfeba46b109473b5415576d775572fe4c3572bd85aae6e23/libsumo-1.27.1-cp311-cp311-macosx_14_0_arm64.whl", hash = "sha256:976035dc63c0c69cdbb627446cb8d11835a5e90e7662aa2372bdaafab3cf9252", size = 5943250, upload-time = "2026-06-25T09:48:54.425Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/3d/5270d15f78cf6b0778e38ce9186cae09b6e9c3a260ee965f5331442d6547/libsumo-1.27.1-cp311-cp311-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:188789f289ec48169ff883dcc4c767b03671b44ab6b5f2aa425b2468c922ec45", size = 26884603, upload-time = "2026-06-25T09:48:56.679Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/af/4d1c389982219d54e01379f7a417c2e6354a8db6a0e7633b776937f06fd7/libsumo-1.27.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:88e9915a1350ec0cfbc86eb91a7dd8c2fc2658a88644901783496fcc38f27c66", size = 36289293, upload-time = "2026-06-25T09:49:00.127Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/1d/ecd467bf599d93faca30f024266350e24cdeb1a9bb24ada8a348603f1cbb/libsumo-1.27.1-cp311-cp311-manylinux_2_28_aarch64.whl", hash = "sha256:16a585119bd55a28abe62bef2d1be158064ef82c73cc20006d1f34541d7dadca", size = 68010618, upload-time = "2026-06-25T09:49:04.11Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/6b/948951b9993bf883b4e21a1592de4356eebeea150a53f93efd944292c2dd/libsumo-1.27.1-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:ec514a220557fa0f5f3c92afedd68bcb0db9ed5c830a6d1a3bea60f310ae31bc", size = 85426319, upload-time = "2026-06-25T09:49:09.187Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/96/7ee8bd29425d51d2da3170b5b6d392222c7cf0d3c269accde258b6dbf0dd/libsumo-1.27.1-cp311-cp311-win_amd64.whl", hash = "sha256:93211b8406df49d4b473f6ddc0687538c8706d896a4392781673bf371f187503", size = 4634183, upload-time = "2026-06-25T09:49:12.705Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/13/36c0656d40a413d546f3d17b2009704b5ca2bb7401781192a933559c1ba1/libsumo-1.27.1-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:b392e1df876a31e8dc4d13c7242aa520e83f48a2073fcfda18708dff681fd6e2", size = 5964453, upload-time = "2026-06-25T09:49:14.196Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/b1/fe2da42d9f7edec32e128564510d1a9dcf392afdb13c4b476bd5f3529cf3/libsumo-1.27.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:f3fe02105577568319f883ac2e7ae6fe03a006692d2aa3d80c685226260250df", size = 26891270, upload-time = "2026-06-25T09:49:16.318Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/f6/70026c1c85f7dfb7759f9272570c0c2d6129fac00594867466f741322d0a/libsumo-1.27.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:f68e551cbd3a73dbfd76c9ace3156c04db5f7dce45af3909c3891cca7c3a36b9", size = 36295109, upload-time = "2026-06-25T09:49:19.567Z" },
+    { url = "https://files.pythonhosted.org/packages/32/34/c0afc726f3aba75df34dac292162791d6245d5316ab3fac7ab920a691c79/libsumo-1.27.1-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:00fb87579bbd89ccb5147c078a452f8acc5a3dfe090102ca6af4270aac3a7c0d", size = 68008898, upload-time = "2026-06-25T09:49:24.076Z" },
+    { url = "https://files.pythonhosted.org/packages/76/68/cdd54c9b628ccb8acc4a57d2c68a2bbe0e8ea6e899e2cb1877b5fb36f6e5/libsumo-1.27.1-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:b928b617e63cd76fa1eb2e17df4df3ae927dce5353863f25b86caa2d56718890", size = 85425242, upload-time = "2026-06-25T09:49:29.711Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/b4/2b5d6f8beb52b0d8191c5d26ed7e13410776c25525327b9efcf70bdd6e87/libsumo-1.27.1-cp312-cp312-win_amd64.whl", hash = "sha256:749835cb74caa2d1b0373f517ed6c91918cb64994dee0f8aa499b0126eafc409", size = 4636296, upload-time = "2026-06-25T09:49:32.574Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/8a/5895510d76bc7faafde1aed8f59b9d9472d9d50188d4281c153fa675a96d/libsumo-1.27.1-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:04aef20d413bcd27a3e024f01f676681d6224beabcb4a19a42cb53cef8494cd6", size = 5957328, upload-time = "2026-06-25T09:49:34.142Z" },
+    { url = "https://files.pythonhosted.org/packages/33/9c/2ef85ee347a809e8d78ec58517f3777606b71c875e0ddc2b9bc2a707586d/libsumo-1.27.1-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:02cfe36d60981fa6d15b2b23b0872f29cbb3213ea7964b3c3fa99ee0ce91bab2", size = 26890129, upload-time = "2026-06-25T09:49:36.311Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/1b/414c6402f43ce0b04f2404e93861f6d7bc43a788e97e2448d7469574c71a/libsumo-1.27.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:c349554a66912b7361a9059dbc3b366659b36fe8e5ac3211b0cae2cd55811150", size = 36294740, upload-time = "2026-06-25T09:49:39.532Z" },
+    { url = "https://files.pythonhosted.org/packages/96/fc/aef38f52d6c75473e4e6a46c8f3d10050a4e977eb88798ddfdee6f586927/libsumo-1.27.1-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:bbe98fa47cfaf28b95d541f2491d74cd5e5ca8a70ebaa3bc703448c85acd0502", size = 68008869, upload-time = "2026-06-30T14:35:29.204Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/64/a31eed94e43a73a3cf15e18f33a7e2ed4a32063a105287aa373b1ae778a4/libsumo-1.27.1-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:e8eede1432e401957f33cb5ba31ab733e297f422eac7e4e5635114e607fc6a48", size = 85424026, upload-time = "2026-06-30T14:35:38.972Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/53/b79d12b0ac7ad2f1664df28c3fd6f8ce9a86095a8da6b69f149024be6381/libsumo-1.27.1-cp313-cp313-win_amd64.whl", hash = "sha256:2716fa2bfac554c812973fb34677b88ecac9d4b89ceff478f176baa88905f5b2", size = 4636557, upload-time = "2026-06-30T14:35:57.501Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/71/a45c159b085562263f565160c97ac199cee5d8bb7df94fdbc37029089bdb/libsumo-1.27.1-cp314-cp314-macosx_14_0_arm64.whl", hash = "sha256:9e95c581316036fb614b49fdddacd872da5ec9578f7c0ff590e26ba68079541a", size = 5958766, upload-time = "2026-06-30T14:34:25.698Z" },
+    { url = "https://files.pythonhosted.org/packages/05/fc/2a22e8de65ac3af58725fade1c61e2d0bfdb509557357f6bd6a1040faf03/libsumo-1.27.1-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:c021773aa19cdf60ea5161ea015ca7890856537232214a10404e89730bdbf1d4", size = 26890370, upload-time = "2026-06-30T14:34:28.669Z" },
+    { url = "https://files.pythonhosted.org/packages/02/ad/4d44c053091358ecacb6bb95d6d936a4ecc006b6b079fe81ebcead3b38a9/libsumo-1.27.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:78c4d8fa1e3cb3821b4dc6dceb150ea6bbfd5a5ffed19dc759a9a8a293944b46", size = 36295888, upload-time = "2026-06-30T14:34:32.785Z" },
+    { url = "https://files.pythonhosted.org/packages/62/5f/1818f65b2fca3238bcd8fe4bf3f769a9fb59b35d01a6326a673c9ac979e4/libsumo-1.27.1-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:eeaa92a60943388af8a7e4190dde880978a10bf9133aca3bd6a79d77b5ad7645", size = 68009928, upload-time = "2026-06-30T14:34:39.556Z" },
+    { url = "https://files.pythonhosted.org/packages/25/fe/d7c5e75fa9001f1d64e32831c437ce01a7aa7db3d37f6e5874a49683f0fa/libsumo-1.27.1-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:acceebd070d594cc2e38d37932817fc81a379dd513dc976453e33edda0c3bec8", size = 85426515, upload-time = "2026-06-30T14:34:48.296Z" },
+    { url = "https://files.pythonhosted.org/packages/62/f2/a1a4ff2489f5fa202126c7a0fcf3d04977c38cd8a29fc4f161e113ca8810/libsumo-1.27.1-cp314-cp314-win_amd64.whl", hash = "sha256:b5fe33f07cf22d67fe23792de270020dfdd475ceb8085de6121638ab7ef7cfdf", size = 4746311, upload-time = "2026-06-30T14:34:51.823Z" },
+]
+
+[[package]]
 name = "markdown-it-py"
 version = "4.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1949,12 +1984,23 @@ wheels = [
 ]
 
 [[package]]
-name = "sumolib"
-version = "1.27.0"
+name = "sumo-data"
+version = "1.29.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/00/a0/4e192bfef21161620ef4fe829ba1cc7a9f1ec636c1ab752ec524ac6bb510/sumolib-1.27.0.tar.gz", hash = "sha256:466d7cec607a7b99250b4a8601256ea441810ecb9a98bfa552c1de125a025d78", size = 142077, upload-time = "2026-05-21T16:07:08.361Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/41/8e/e2ab4d59866fd157487e26c4fe09c79c6935639ca0abdb021da14904efc5/sumolib-1.27.0-py2.py3-none-any.whl", hash = "sha256:4b11a38198fc30bbc619e92c9976b2d43e5e41b5a7c1629093ddf14c812e8e6f", size = 236127, upload-time = "2026-05-21T16:07:04.982Z" },
+    { url = "https://files.pythonhosted.org/packages/fb/49/116cd05569074d53b4686094a013aea6139d425ad391e15e7e8ea4b6dcc5/sumo_data-1.29.0-py3-none-macosx_15_0_arm64.whl", hash = "sha256:1ed958321f5555316c45fac7a0b76b157d2897c26bcce95660354a7544ef3587", size = 123941377, upload-time = "2026-12-03T15:07:01.235Z" },
+    { url = "https://files.pythonhosted.org/packages/31/1c/60f2a3b64c7f29753338981c02b3354c83114be9dfdc5bf4fc51ba956200/sumo_data-1.29.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:f1f42cf4be4dc59fed4781a787591d279b7ee5bf5f630e3c4df016f6ee5f7e03", size = 73299666, upload-time = "2026-12-03T15:07:06.753Z" },
+    { url = "https://files.pythonhosted.org/packages/16/bc/bb77af51b6d7df3db93d4b6d2546d02f439909e071a642aa9423a336812f/sumo_data-1.29.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:4f2de8bbf309331a5716f82dd08a00d46529726e33d230644f57129734daa7f8", size = 89685302, upload-time = "2026-12-03T15:07:12.285Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/6a/2ba4dce0b5bb435732d2125ff214a805fad23236022c466b835bea82ffbe/sumo_data-1.29.0-py3-none-win_amd64.whl", hash = "sha256:7f5eb4885bf6ec219c8a7a3585dc0288f717117024cc359ad4e63c3925e35956", size = 42975372, upload-time = "2026-12-03T15:07:16.228Z" },
+]
+
+[[package]]
+name = "sumolib"
+version = "1.27.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/92/9e/fc02e2202b93ecfa3559afa972a5ac50c644a50c51412bdb52f9f76e279e/sumolib-1.27.1.tar.gz", hash = "sha256:0ceaeeb5c9913d8e38e998263e33702c1ed43829d9f961bb3a591d94fbe87018", size = 142135, upload-time = "2026-06-25T09:50:50.978Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/67/1f/216675079166eec8ae21b22db31e35d524799d26df1eadcc8746053586ba/sumolib-1.27.1-py2.py3-none-any.whl", hash = "sha256:2cc63e75de8db9219ab1a742a4f8870d1d2199881dcc006a0afbcdbb1e463796", size = 236203, upload-time = "2026-06-25T09:50:49.816Z" },
 ]
 
 [[package]]
@@ -2030,13 +2076,24 @@ wheels = [
 ]
 
 [[package]]
+name = "traci"
+version = "1.27.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "sumolib" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/24/63/3b0b1405396f12d977fbe50fe77196a6f8896143ecd75f85283bfdac42af/traci-1.27.1.tar.gz", hash = "sha256:9f5ccc66e02db316c078a3b010fea1c40510f0cb8434a2155bfe6248e9058787", size = 103403, upload-time = "2026-06-25T09:50:59.876Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/61/26/59f5b3ebdf57efbc45a89d47e95fdbe0d7349cb52e13be1d37722e97413e/traci-1.27.1-py2.py3-none-any.whl", hash = "sha256:b4f4fb1cd145461c318aa62df16cfd48494a46631a8c3b62348b901def670c9e", size = 138897, upload-time = "2026-06-25T09:50:58.734Z" },
+]
+
+[[package]]
 name = "traffictwin"
 version = "0.7.0"
 source = { editable = "." }
 default-groups = ["studio"]
 dependencies = [
     { name = "defusedxml" },
-    { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "typer" },
@@ -2053,6 +2110,7 @@ dev = [
     { name = "pettingzoo" },
     { name = "playwright" },
     { name = "plotly" },
+    { name = "pyarrow" },
     { name = "pydeck" },
     { name = "pypdf" },
     { name = "pyproj" },
@@ -2075,11 +2133,16 @@ rl = [
 studio = [
     { name = "httpx" },
     { name = "plotly" },
+    { name = "pyarrow" },
     { name = "pydeck" },
     { name = "pypdf" },
     { name = "pyproj" },
     { name = "reportlab" },
     { name = "streamlit" },
+]
+sumo = [
+    { name = "libsumo" },
+    { name = "traci" },
 ]
 
 [package.dev-dependencies]
@@ -2093,12 +2156,13 @@ requires-dist = [
     { name = "defusedxml", specifier = "==0.7.1" },
     { name = "gymnasium", marker = "extra == 'rl'", specifier = ">=1.0,<2" },
     { name = "httpx", marker = "extra == 'studio'", specifier = ">=0.28.1,<1" },
+    { name = "libsumo", marker = "extra == 'sumo'", specifier = "==1.27.1" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "numpy", marker = "extra == 'rl'", specifier = ">=1.26" },
     { name = "pettingzoo", marker = "extra == 'rl'", specifier = ">=1.24,<2" },
     { name = "playwright", marker = "extra == 'dev'", specifier = ">=1.48" },
     { name = "plotly", marker = "extra == 'studio'", specifier = ">=5" },
-    { name = "pyarrow", specifier = ">=18" },
+    { name = "pyarrow", marker = "extra == 'studio'", specifier = ">=18" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pydeck", marker = "extra == 'studio'", specifier = ">=0.9.1,<1" },
     { name = "pypdf", marker = "extra == 'studio'", specifier = ">=5" },
@@ -2110,13 +2174,14 @@ requires-dist = [
     { name = "reportlab", marker = "extra == 'studio'", specifier = ">=4" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.5" },
     { name = "streamlit", marker = "extra == 'studio'", specifier = ">=1.58,<2" },
-    { name = "sumolib", marker = "extra == 'dev'", specifier = "==1.27.0" },
+    { name = "sumolib", marker = "extra == 'dev'", specifier = "==1.27.1" },
+    { name = "traci", marker = "extra == 'sumo'", specifier = "==1.27.1" },
     { name = "traffictwin", extras = ["studio", "rl"], marker = "extra == 'dev'" },
     { name = "typer", specifier = ">=0.12" },
     { name = "types-defusedxml", marker = "extra == 'dev'", specifier = "==0.7.0.20260504" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6" },
 ]
-provides-extras = ["studio", "rl", "dev"]
+provides-extras = ["studio", "sumo", "rl", "dev"]
 
 [package.metadata.requires-dev]
 studio = [{ name = "traffictwin", extras = ["studio"] }]

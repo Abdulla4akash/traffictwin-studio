@@ -27,7 +27,7 @@ from traffictwin import __version__
 
 # Top-level modules provided only by the `studio` extra in pyproject.toml.
 STUDIO_MODULES = frozenset(
-    {"httpx", "plotly", "pydeck", "pyproj", "pypdf", "reportlab", "streamlit"}
+    {"httpx", "plotly", "pyarrow", "pydeck", "pyproj", "pypdf", "reportlab", "streamlit"}
 )
 CORE_COMMANDS = ("bench", "city")
 PROG_NAME = "traffictwin"

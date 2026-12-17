@@ -16,7 +16,6 @@ authors = [{ name = "Abdulla Al Mamun Akash" }]
 # need the `studio` extra. A source checkout gets Studio by default (see `tool.uv`).
 dependencies = [
     "defusedxml==0.7.1",
-    "pyarrow>=18",
     "pydantic>=2",
     "PyYAML>=6",
     "typer>=0.12",
@@ -30,6 +29,7 @@ Changelog = "https://github.com/Abdulla4akash/traffictwin-studio/blob/main/CHANG
 
 [project.optional-dependencies]
 studio = [
+    "pyarrow>=18",
     "httpx>=0.28.1,<1",
     "plotly>=5",
     "pydeck>=0.9.1,<1",
@@ -37,6 +37,10 @@ studio = [
     "pypdf>=5",
     "reportlab>=4",
     "streamlit>=1.58,<2",
+]
+sumo = [
+    "libsumo==1.27.1",
+    "traci==1.27.1",
 ]
 rl = [
     "gymnasium>=1.0,<2",
@@ -51,7 +55,7 @@ dev = [
     "pytest-cov>=5",
     "pytest-xdist>=3.6,<4",
     "ruff>=0.5",
-    "sumolib==1.27.0",
+    "sumolib==1.27.1",
     "mypy>=1.10",
     "types-defusedxml==0.7.0.20260504",
     "types-PyYAML>=6",

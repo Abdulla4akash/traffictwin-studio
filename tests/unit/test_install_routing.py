@@ -30,9 +30,7 @@ def test_the_base_install_is_the_core_and_studio_is_an_extra() -> None:
     extras = project["optional-dependencies"]
     assert _names(extras["studio"]) == STUDIO_MODULES
     assert not _names(project["dependencies"]) & (STUDIO_MODULES | {"numpy", "gymnasium"})
-    assert {"pydantic", "pyyaml", "typer", "defusedxml", "pyarrow"} <= _names(
-        project["dependencies"]
-    )
+    assert {"pydantic", "pyyaml", "typer", "defusedxml"} == _names(project["dependencies"])
     assert "pettingzoo>=1.24,<2" in extras["rl"]
     assert {"gymnasium", "numpy", "pettingzoo"} <= _names(extras["rl"])
     assert "traffictwin[studio,rl]" in extras["dev"]

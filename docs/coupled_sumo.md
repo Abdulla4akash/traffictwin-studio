@@ -9,7 +9,8 @@ is sufficient.
 ## Try the synthetic square
 
 Use an installed TrafficTwin package (editable is fine) in a POSIX virtual
-environment with the optional `libsumo` wheel. The smoke check used Python 3.12,
+environment with the optional `sumo` extra (from a checkout, run
+`uv sync --locked --extra sumo`). The smoke check used Python 3.12,
 libsumo and TraCI 1.27.1, and sumo-data and sumolib 1.29.0. Coupling uses the
 wheel's SUMO engine. Offline preparation separately needs `sumo` on PATH.
 

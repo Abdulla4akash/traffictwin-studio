@@ -68,6 +68,8 @@ def main() -> None:
     assert run("--version").stdout.strip() == f"TrafficTwin {traffictwin.__version__}"
     help_text = run("--help").stdout
     assert "bench" in help_text and "[studio]" in help_text, help_text
+    assert "dlr" in run("city", "list").stdout
+    assert "prepare-sumo" in run("bench", "--help").stdout
     refused = run("start", expect=1).stderr
     assert "[studio]" in refused and "Traceback" not in refused, refused
 

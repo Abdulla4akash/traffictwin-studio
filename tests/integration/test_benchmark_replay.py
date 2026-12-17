@@ -64,13 +64,8 @@ def output(tmp_path: Path) -> Path:
     def keep(policy: env.PolicySet, seed: int, result: env.RunResult) -> None:
         for outcome in result.outcomes:
             if outcome.ingress:
-                # Supply the actual intercepted input on pre-observation simulator versions.
-                if not hasattr(outcome, "placement_request"):
-                    vars(outcome).update(
-                        placement_request=seen[outcome.task.task_id],
-                        observation_age_us=scenario.state_age_ms * 1000,
-                    )
-                assert getattr(outcome, "placement_request", None) == seen[outcome.task.task_id]
+                assert outcome.placement_request == seen[outcome.task.task_id]
+                assert outcome.observation_age_us == scenario.state_age_ms * 1000
         path = write_run_bundle(
             result, root / "runs" / policy.name / f"seed-{seed}", label=policy.name
         )
