@@ -128,6 +128,8 @@ def _render_v07_home(config: UiConfig) -> None:
     with st.expander("Workspace status and recent runs", icon=":material/folder_open:"):
         if workspace_ready:
             _render_home_actions(workspace_ready)
+        if effective_workspace is not None:
+            st.html(workspace_location(effective_workspace))
         st.caption(
             "What-If Studio · SYNTHETIC / DETERMINISTIC / LOCAL. "
             "This is a simulation, not Manchester observation and not a live traffic forecast."
@@ -207,18 +209,27 @@ def _render_v07_home(config: UiConfig) -> None:
 
 
 def workspace_context(workspace: Path, run_count: int, comparison_count: int) -> str:
-    """One escaped line naming the active workspace and its synthetic scope."""
+    """One escaped line: the workspace folder name and its counts, never the full path.
+
+    The absolute path stays in Workspace status, so a screenshot of the first
+    screen does not reveal the server or home directory layout.
+    """
 
     runs = f"{run_count} registered run" + ("" if run_count == 1 else "s")
     comparisons = f"{comparison_count} comparison" + ("" if comparison_count == 1 else "s")
     parts = (
-        f"Workspace <code>{escape(str(workspace))}</code>",
+        f"Workspace <strong>{escape(workspace.name or str(workspace))}</strong>",
         escape(runs),
         escape(comparisons),
-        "Synthetic example workspace",
     )
     separator = '<span class="tt-sep" aria-hidden="true">·</span>'
     return f'<p class="tt-context">{separator.join(parts)}</p>'
+
+
+def workspace_location(workspace: Path) -> str:
+    """The full escaped folder path, shown only inside the Workspace status disclosure."""
+
+    return f'<p class="tt-context">Folder <code>{escape(str(workspace))}</code></p>'
 
 
 def _render_research_links() -> None:
