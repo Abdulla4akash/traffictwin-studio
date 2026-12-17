@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import streamlit as st
 
 from traffictwin.metrics.results import MetricStatus, MetricValue
@@ -117,45 +119,24 @@ def render() -> None:
 
     st.subheader("Task completion by class")
     class_metric = metrics.get("task.completion.rate_by_class")
-    if class_metric is not None and class_metric.status is MetricStatus.AVAILABLE:
-        values = class_metric.value
-        if isinstance(values, dict):
-            st.plotly_chart(
-                bar_figure(
-                    list(values),
-                    [float(value or 0) for value in values.values()],
-                    title="Completion rate by task class",
-                    y_title="Completion rate",
-                ),
-                width="stretch",
-            )
-    else:
-        st.info("Task-class completion is unavailable.")
+    values = _available_value(class_metric)
+    _render_rates(
+        values if isinstance(values, dict) else {},
+        title="Completion rate by task class",
+        y_title="Completion rate",
+        unavailable="Task-class completion is unavailable.",
+    )
 
     st.subheader("Decision shares")
-    share_keys = [
-        "task.decision_share.local",
-        "task.decision_share.v2i",
-        "task.decision_share.v2v",
-        "task.decision_share.unknown",
-    ]
-    available_shares = [
-        (key.rsplit(".", 1)[-1], float(metrics[key].value))
-        for key in share_keys
-        if metrics[key].status is MetricStatus.AVAILABLE and metrics[key].value is not None
-    ]
-    if available_shares:
-        st.plotly_chart(
-            bar_figure(
-                [label for label, _ in available_shares],
-                [value for _, value in available_shares],
-                title="Decision shares",
-                y_title="Share",
-            ),
-            width="stretch",
-        )
-    else:
-        st.info("Decision share metrics are unavailable.")
+    _render_rates(
+        {
+            mode: _available_value(metrics.get(f"task.decision_share.{mode}"))
+            for mode in ("local", "v2i", "v2v", "unknown")
+        },
+        title="Decision shares",
+        y_title="Share",
+        unavailable="Decision share metrics are unavailable.",
+    )
 
     st.subheader("Task arrivals and completions")
     task_rows = task_event_series(analysis.validation.canonical)
@@ -193,6 +174,46 @@ def render() -> None:
     st.subheader("Context and provenance")
     with st.expander("Advanced: run identity and provenance"):
         render_run_provenance(analysis.validation, analysis.metrics)
+
+
+def _available_value(metric: MetricValue | None) -> object:
+    return metric.value if metric is not None and metric.status is MetricStatus.AVAILABLE else None
+
+
+def _rate_label(rate: float) -> str:
+    """Reserve zero and full completion labels for exact endpoints."""
+    if 0 < rate < 0.0001:
+        return "<0.01%"
+    if 0.9999 < rate < 1:
+        return ">99.99%"
+    return f"{rate:.2%}"
+
+
+def _render_rates(
+    values: Mapping[str, object], *, title: str, y_title: str, unavailable: str
+) -> None:
+    rates: dict[str, float] = {}
+    missing = []
+    for label, value in values.items():
+        if isinstance(value, (float, int)) and not isinstance(value, bool) and 0 <= value <= 1:
+            rates[label] = value
+        else:
+            missing.append(label)
+    if rates:
+        figure = bar_figure(
+            list(rates), list(rates.values()), title=title, y_title=f"{y_title} (%)"
+        )
+        figure.update_yaxes(tickformat=".0%", range=[0, 1])
+        figure.update_traces(
+            text=[_rate_label(rate) for rate in rates.values()],
+            textposition="auto",
+            hovertemplate="%{x} — %{text}<extra></extra>",
+        )
+        st.plotly_chart(figure, width="stretch")
+    else:
+        st.info(unavailable)
+    if missing:
+        st.caption(f"{y_title} unavailable for {', '.join(missing)}.")
 
 
 def _energy_contract_fingerprints(metrics: dict[str, MetricValue]) -> set[str]:
