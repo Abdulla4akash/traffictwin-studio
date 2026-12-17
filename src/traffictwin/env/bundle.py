@@ -9,6 +9,8 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +22,7 @@ from traffictwin.domain.energy import DEFAULT_TASK_ENERGY_CONTRACT
 from traffictwin.domain.scenario import ScenarioSeed
 from traffictwin.domain.spatial import DEFAULT_TASK_RSU_TARGET_CONTRACT
 from traffictwin.env.bench import NAME_PATTERN
-from traffictwin.env.model import EVIDENCE_LABEL, MICROSECONDS, MODEL_VERSION
+from traffictwin.env.model import EVIDENCE_LABEL, MICROSECONDS, MODEL_VERSION, Outage
 from traffictwin.env.simulator import RsuState, RunResult
 from traffictwin.ingestion.hashes import sha256_file
 from traffictwin.synthetic.bundles import (
@@ -115,6 +117,39 @@ def _seed(result: RunResult, seed_id: str, algorithm: str) -> ScenarioSeed:
 
 DECISIONS_FILE = "decisions.jsonl"
 DECISIONS_MARKER = " decisions.jsonl SHA256="
+OUTAGE_NOTE = "Outage windows [start_us, end_us)="
+_WINDOW = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.-]{0,63}):([0-9]{1,19})-([0-9]{1,19})")
+
+
+def outage_note(outages: Sequence[Outage]) -> str:
+    """Return the manifest note for scheduled outages, or ``""`` when there are none.
+
+    The note sits before ``Scenario fingerprint=`` and never contains the decisions marker.
+    """
+
+    if not outages:
+        return ""
+    ordered = sorted(outages, key=lambda item: (item.rsu_id, item.start_us, item.end_us))
+    windows = ",".join(f"{item.rsu_id}:{item.start_us}-{item.end_us}" for item in ordered)
+    return f"{OUTAGE_NOTE}{windows}. "
+
+
+def parse_outage_windows(text: str) -> tuple[Outage, ...]:
+    """Read the windows written by :func:`outage_note`, accepting only its canonical form."""
+
+    windows = []
+    for part in text.split(","):
+        match = _WINDOW.fullmatch(part)
+        if match is None:
+            raise ValueError("Invalid outage window note")
+        rsu_id, start, end = match.groups()
+        windows.append(Outage(rsu_id=rsu_id, start_us=int(start), end_us=int(end)))
+    for earlier, later in zip(windows, windows[1:], strict=False):
+        if earlier.rsu_id == later.rsu_id and later.start_us < earlier.end_us:
+            raise ValueError("Overlapping outage windows")
+    if outage_note(windows) != f"{OUTAGE_NOTE}{text}. ":
+        raise ValueError("Outage windows are not in canonical form")
+    return tuple(windows)
 
 
 class TaskDecision(BaseModel):
@@ -258,7 +293,8 @@ def write_run_bundle(result: RunResult, output_dir: str | Path, *, label: str) -
         "task_rsu_target_contract": DEFAULT_TASK_RSU_TARGET_CONTRACT.model_dump(mode="json"),
         "provenance": {
             "producer": "TrafficTwin open simulation core",
-            "notes": f"{EVIDENCE_LABEL}. {scenario.limitations} Scenario fingerprint="
+            "notes": f"{EVIDENCE_LABEL}. {scenario.limitations} "
+            f"{outage_note(scenario.outages)}Scenario fingerprint="
             f"{scenario.fingerprint()}; policy set={label}."
             f"{DECISIONS_MARKER}{decisions_hash}",
         },

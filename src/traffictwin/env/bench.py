@@ -14,15 +14,16 @@ import itertools
 import math
 import random
 import re
+from bisect import bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
 from traffictwin.env.analysis import MINIMUM_PAIRS, AnalysisOptions, _result_card
-from traffictwin.env.model import EVIDENCE_LABEL, MODEL_VERSION, Scenario
+from traffictwin.env.model import EVIDENCE_LABEL, MODEL_VERSION, Outage, Scenario
 from traffictwin.env.policies import PLACEMENTS, SCALINGS, VEHICLE_POLICIES
-from traffictwin.env.simulator import RunResult, percentile, simulate
+from traffictwin.env.simulator import RunResult, TaskOutcome, percentile, simulate
 
 NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 EXACT_SIGN_FLIP_MAX_PAIRS = 16
@@ -32,6 +33,70 @@ METRICS = ("on_time_rate", *LOWER_IS_BETTER)
 
 
 PolicySpec = str | Callable[..., Any]
+
+OUTAGE_SEMANTICS: dict[str, str] = {
+    "kind": "scheduled admission blackout, not a permanent RSU failure",
+    "interval": "half-open [start_us, end_us) in simulation microseconds",
+    "admission": "a task that reaches its execution unit inside that unit's window is rejected "
+    "once with drop_reason rsu_unavailable and is not redirected",
+    "drain": "queued and running work continues; compute units stay active and counted",
+    "continues": "coverage, upload, placement and forwarding",
+}
+OUTAGE_DENOMINATORS: dict[str, str] = {
+    "outage_window": "offered tasks created inside the union of all outage windows at any unit, "
+    "by creation time, not by the time a task reaches a unit",
+    "recovery": "offered tasks created at or after recovery_start_us, when the last window ends",
+    "on_time": "tasks among those offered that completed within their deadline",
+    "on_time_rate": "on_time / offered; null when offered is 0",
+}
+
+
+def outage_union(outages: Sequence[Outage]) -> list[tuple[int, int]]:
+    """Merge the windows of every unit into sorted, disjoint half-open intervals."""
+
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted((item.start_us, item.end_us) for item in outages):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def _share(outcomes: Sequence[TaskOutcome]) -> dict[str, int | float | None]:
+    on_time = sum(item.on_time for item in outcomes)
+    offered = len(outcomes)
+    return {
+        "offered": offered,
+        "on_time": on_time,
+        "on_time_rate": on_time / offered if offered else None,
+    }
+
+
+def outage_counts(result: RunResult, union: Sequence[tuple[int, int]]) -> dict[str, Any]:
+    """Count rsu_unavailable drops and the outage-window and recovery denominators of one run.
+
+    ``union`` must come from :func:`outage_union` and be non-empty. Each task is
+    located with a binary search, so the work is O(tasks x log windows).
+    """
+
+    starts = [start for start, _ in union]
+    recovery_us = union[-1][1]
+    inside: list[TaskOutcome] = []
+    after: list[TaskOutcome] = []
+    for outcome in result.outcomes:
+        created = outcome.task.arrival_us
+        index = bisect_right(starts, created) - 1
+        if index >= 0 and created < union[index][1]:
+            inside.append(outcome)
+        if created >= recovery_us:
+            after.append(outcome)
+    return {
+        "seed": result.seed,
+        "rsu_unavailable_drops": sum(o.drop_reason == "rsu_unavailable" for o in result.outcomes),
+        "outage_window": _share(inside),
+        "recovery": _share(after),
+    }
 
 
 def _label(spec: PolicySpec) -> str:
@@ -260,11 +325,16 @@ def run_benchmark(
     options = AnalysisOptions(rank_metric, equivalence_margin, power_effect, target_power)
     options.validate(METRICS, len(names), len(seeds))
     runs: dict[str, list[Mapping[str, float | None]]] = {}
+    union = outage_union(scenario.outages)
+    outage_rows: dict[str, list[dict[str, Any]]] = {}
     for item in policy_sets:
         runs[item.name] = []
+        outage_rows[item.name] = []
         for seed in seeds:
             result = run_policy_set(scenario, item, seed)
             runs[item.name].append(dict(result.summary))
+            if union:
+                outage_rows[item.name].append(outage_counts(result, union))
             if on_run is not None:
                 on_run(item, seed, result)
     tasks = [runs[names[0]][index]["tasks"] for index in range(len(seeds))]
@@ -331,6 +401,17 @@ def run_benchmark(
         },
         "policy_sets": rows,
     }
+    if union:
+        # Only scenarios with outages gain these fields, so other reports keep their bytes.
+        for row in rows:
+            row["outage_per_seed"] = outage_rows[row["name"]]
+        report["outages"] = {
+            **OUTAGE_SEMANTICS,
+            "windows": [item.model_dump(mode="json") for item in scenario.outages],
+            "union_us": [list(span) for span in union],
+            "recovery_start_us": union[-1][1],
+            "denominators": OUTAGE_DENOMINATORS,
+        }
     # The result card covers every field of the report except the card itself.
     if include_mobility_digest:
         report["scenario"]["mobility_sha256"] = scenario.mobility.fingerprint()
@@ -343,6 +424,48 @@ def run_benchmark(
 
 def _number(value: float | None, digits: int = 3) -> str:
     return "n/a" if value is None or math.isnan(value) else f"{value:.{digits}f}"
+
+
+def _ratio(share: Mapping[str, Any]) -> tuple[str, str]:
+    return f"{share['on_time']} / {share['offered']}", _number(share["on_time_rate"])
+
+
+def _outage_markdown(report: Mapping[str, Any], outages: Mapping[str, Any]) -> list[str]:
+    windows = ", ".join(
+        f"`{item['rsu_id']}` [{item['start_us']}, {item['end_us']})" for item in outages["windows"]
+    )
+    union = ", ".join(f"[{start}, {end})" for start, end in outages["union_us"])
+    denominators = outages["denominators"]
+    lines = [
+        "## Scheduled outages",
+        "",
+        f"Each window is a {outages['kind']}, {outages['interval']}. During a window "
+        f"{outages['admission']}. {outages['drain'].capitalize()}. "
+        f"{outages['continues'].capitalize()} continue.",
+        "",
+        f"- Windows: {windows}",
+        f"- Union of all windows: {union}",
+        f"- Recovery starts at {outages['recovery_start_us']} us",
+        "",
+        "| Policy set | Seed | rsu_unavailable drops | Outage window on time / offered | Rate "
+        "| Recovery on time / offered | Rate |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in report["policy_sets"]:
+        for counts in row["outage_per_seed"]:
+            window, window_rate = _ratio(counts["outage_window"])
+            recovery, recovery_rate = _ratio(counts["recovery"])
+            lines.append(
+                f"| `{row['name']}` | {counts['seed']} | {counts['rsu_unavailable_drops']} "
+                f"| {window} | {window_rate} | {recovery} | {recovery_rate} |"
+            )
+    lines += [
+        "",
+        f"Outage window denominator: {denominators['outage_window']}. Recovery denominator: "
+        f"{denominators['recovery']}. A rate is n/a when no task was offered.",
+        "",
+    ]
+    return lines
 
 
 def benchmark_markdown(report: Mapping[str, Any]) -> str:
@@ -397,6 +520,8 @@ def benchmark_markdown(report: Mapping[str, Any]) -> str:
         "of random policies, not the street layout or the vehicle paths.",
         "",
     ]
+    if outages := report.get("outages"):
+        lines.extend(_outage_markdown(report, outages))
     if card := report.get("result_card"):
         lines.extend(
             [

@@ -8,6 +8,8 @@ import itertools
 import json
 import math
 import re
+from bisect import bisect_right
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, NoReturn
@@ -17,8 +19,22 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
 from traffictwin.benchmark_json import DuplicateKeyError, unique_object
 from traffictwin.env.bench import NAME_PATTERN
-from traffictwin.env.bundle import DECISIONS_FILE, DECISIONS_MARKER, TaskDecision, decision_header
-from traffictwin.env.model import EVIDENCE_LABEL, EXTENDED_LIMITATIONS, LIMITATIONS, MODEL_VERSION
+from traffictwin.env.bundle import (
+    DECISIONS_FILE,
+    DECISIONS_MARKER,
+    OUTAGE_NOTE,
+    TaskDecision,
+    decision_header,
+    parse_outage_windows,
+)
+from traffictwin.env.model import (
+    EVIDENCE_LABEL,
+    EXTENDED_LIMITATIONS,
+    LIMITATIONS,
+    MODEL_VERSION,
+    OUTAGE_LIMITATION,
+    Outage,
+)
 from traffictwin.ingestion.bundle import BundleValidationResult
 from traffictwin.ingestion.hashes import sha256_file
 from traffictwin.ingestion.loader import open_bundle
@@ -45,12 +61,18 @@ class _Policy(BaseModel):
     per_seed: list[_Summary]
 
 
+class _Outages(BaseModel):
+    windows: list[Outage] = Field(min_length=1)
+
+
 class _Report(BaseModel):
     # Only the run index is consumed. In particular no policy is instantiated.
     model_config = ConfigDict(allow_inf_nan=False)
     schema_id: Literal["traffictwin.env.benchmark.v1"] = Field(alias="schema")
     model_version: str
     evidence: str
+    limitations: str | None = None
+    outages: _Outages | None = None
     scenario: _Scenario
     seeds: list[NonNegativeInt] = Field(min_length=1)
     tasks_per_seed: list[float]
@@ -112,6 +134,7 @@ class BenchmarkRun:
     fingerprint: str
     tasks: int
     algorithm: str | None
+    outages: tuple[Outage, ...] = ()
 
     @property
     def label(self) -> str:
@@ -153,6 +176,7 @@ class BenchmarkRun:
             )
             and set(manifest.files) == {"tasks", "infra_state"}
             and bool(marker) == (DECISIONS_FILE in names)
+            and recorded_outages(manifest) == self.outages
         ):
             raise ValueError(f"Report and bundle disagree for {self.label}")
         for kind, declaration in manifest.files.items():
@@ -212,6 +236,18 @@ def discover_runs(root: Path) -> list[BenchmarkRun]:
         or len({p.name.lower() for p in report.policy_sets}) != len(report.policy_sets)
     ):
         raise ValueError("Invalid benchmark identity or run index")
+    outages = tuple(report.outages.windows) if report.outages else ()
+    if (
+        outages
+        and (
+            list(outages) != sorted(outages, key=lambda o: (o.rsu_id, o.start_us, o.end_us))
+            or any(
+                a.rsu_id == b.rsu_id and b.start_us < a.end_us
+                for a, b in zip(outages, outages[1:], strict=False)
+            )
+        )
+    ) or (report.limitations or "").endswith(OUTAGE_LIMITATION) != bool(outages):
+        raise ValueError("Invalid benchmark outage windows")
     runs = []
     for policy in report.policy_sets:
         if not NAME_PATTERN.fullmatch(policy.name) or len(policy.per_seed) != len(report.seeds):
@@ -233,6 +269,7 @@ def discover_runs(root: Path) -> list[BenchmarkRun]:
                     scenario.fingerprint,
                     int(count),
                     algorithm,
+                    outages,
                 )
             )
     return runs
@@ -247,13 +284,42 @@ def is_environment_run(manifest: BundleManifest) -> bool:
     )
 
 
+def _recorded_model(notes: str) -> tuple[str, tuple[Outage, ...]] | None:
+    """Return the recognised limitations and exact outage windows, or None if unrecognised."""
+    for base in (LIMITATIONS, EXTENDED_LIMITATIONS):
+        if notes.startswith(f"{EVIDENCE_LABEL}. {base} Scenario fingerprint="):
+            return base, ()
+        head = f"{EVIDENCE_LABEL}. {base} {OUTAGE_LIMITATION} {OUTAGE_NOTE}"
+        if notes.startswith(head):
+            text, separator, _ = notes[len(head) :].partition(". Scenario fingerprint=")
+            if not separator:
+                raise ValueError("Invalid outage window note")
+            return f"{base} {OUTAGE_LIMITATION}", parse_outage_windows(text)
+    return None
+
+
+def recorded_outages(manifest: BundleManifest) -> tuple[Outage, ...]:
+    """Return the exact scheduled outage windows recorded in the manifest, if any."""
+    model = _recorded_model(manifest.provenance.notes or "")
+    return model[1] if model else ()
+
+
 def recorded_limitations(manifest: BundleManifest) -> str:
-    """Recognise the recorded model without rendering arbitrary manifest text as Markdown."""
-    notes = manifest.provenance.notes or ""
-    for limitations in (LIMITATIONS, EXTENDED_LIMITATIONS):
-        if notes.startswith(f"{EVIDENCE_LABEL}. {limitations} Scenario fingerprint="):
-            return limitations
-    return "The recorded model limitations are unrecognised. Check the original run."
+    """Recognise the recorded model without rendering arbitrary manifest text as Markdown.
+
+    Outage windows are rendered from their validated values, never from the notes.
+    """
+    try:
+        model = _recorded_model(manifest.provenance.notes or "")
+    except ValueError:
+        model = None
+    if model is None:
+        return "The recorded model limitations are unrecognised. Check the original run."
+    limitations, outages = model
+    if not outages:
+        return limitations
+    windows = ", ".join(f"`{o.rsu_id}` [{o.start_us}, {o.end_us})" for o in outages)
+    return f"{limitations} Outage windows in simulation microseconds: {windows}."
 
 
 def _check_header(header: bytes, manifest: BundleManifest, root: Path) -> None:
@@ -320,6 +386,46 @@ def _check_lifecycle(row: TaskDecision, arrival_us: int) -> None:
             raise ValueError("Invalid controller observation")
 
 
+_Windows = tuple[list[int], list[Outage]]
+
+
+def _windows_by_unit(outages: Sequence[Outage]) -> dict[str, _Windows]:
+    """Group canonically ordered windows by unit, with their start times for bisection."""
+    by_unit: dict[str, _Windows] = {}
+    for outage in outages:
+        starts, windows = by_unit.setdefault(outage.rsu_id, ([], []))
+        starts.append(outage.start_us)
+        windows.append(outage)
+    return by_unit
+
+
+def _covering(unit: _Windows, time_us: int) -> Outage | None:
+    """Return the window covering ``time_us`` or else the next one after it."""
+    starts, windows = unit
+    index = bisect_right(starts, time_us) - 1
+    if index >= 0 and time_us < windows[index].end_us:
+        return windows[index]
+    return windows[index + 1] if index + 1 < len(windows) else None
+
+
+def _check_outage(row: TaskDecision, by_unit: Mapping[str, _Windows]) -> None:
+    """A task reaches its target at admission, or at placement when it is not forwarded."""
+    windows = by_unit.get(row.target or "", ([], []))
+    if row.admitted_us is not None:
+        found = _covering(windows, row.admitted_us)
+        if found is not None and found.covers(row.admitted_us):
+            raise ValueError("Task admitted during a recorded outage window")
+    if row.drop_reason != "rsu_unavailable":
+        return
+    placed = row.placement_us
+    if row.decision != "v2i" or row.state is None or placed is None:
+        raise ValueError("Outage rejection without placement")
+    found = _covering(windows, placed)
+    # A forwarded task reaches its target after placement, so a later window may apply.
+    if found is None or (row.target == row.ingress and not found.covers(placed)):
+        raise ValueError("Outage rejection outside the recorded windows")
+
+
 def _read_records(
     bundle: BundleValidationResult, manifest: BundleManifest, root: Path
 ) -> dict[str, TaskDecision] | None:
@@ -333,6 +439,9 @@ def _read_records(
     digest = hashlib.sha256()
     records = {}
     rsus = {row.rsu_id for row in bundle.canonical.infrastructure}
+    windows = _windows_by_unit(recorded_outages(manifest))
+    if not set(windows) <= rsus:
+        raise ValueError("An outage window names an unknown roadside unit")
     with path.open("rb") as stream:
         header = stream.readline()
         digest.update(header)
@@ -398,6 +507,7 @@ def _read_records(
             ):
                 raise ValueError("Decision record does not match the task or infrastructure")
             _check_lifecycle(row, round(task.arrival_time_s * 1_000_000))
+            _check_outage(row, windows)
             records[row.task_id] = row
     if digest.hexdigest() != expected:
         raise ValueError("Decision checksum mismatch")
