@@ -229,6 +229,46 @@ Path('raw.xml').write_text({FCD!r})
     assert "vehicle_types_sha256" not in (tmp_path / "plain" / "provenance.json").read_text()
 
 
+def test_suggested_benchmark_names_the_prepared_trace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Different synthetic traces with and without a type file, so a mix-up cannot pass.
+    typed = FCD.replace('x="9"', 'x="7"')
+    types = tmp_path / "types.add.xml"
+    types.write_text(VTYPES)
+    _fake(
+        tmp_path,
+        monkeypatch,
+        f"Path('raw.xml').write_text({typed!r} if Path('vtypes.xml').exists() else {FCD!r})",
+    )
+    app = typer.Typer()
+    app.command("run")(run)
+    inputs.configure_cli(app)
+    runner = CliRunner()
+    digests: dict[str, str] = {}
+    for name, extra in (("plain", []), ("typed", ["--vehicle-types", str(types)])):
+        prepared = tmp_path / name
+        args = ["prepare-sumo", "--net", str(NET), "--routes", str(ROUTES), "--source", "s"]
+        args += ["--terms", "t", "--duration", "2", "--output", str(prepared), *extra]
+        result = runner.invoke(app, args)
+        assert result.exit_code == 0, result.output
+        record = json.loads((prepared / "provenance.json").read_text())
+        assert ("vehicle_types_sha256" in record) == bool(extra)
+        digests[name] = record["mobility_sha256"]
+        suggested = shlex.split(result.output.splitlines()[-1])
+        assert suggested[:3] == ["traffictwin", "bench", "run"]
+        assert suggested[-2:] == ["--output", "benchmark"]
+        for bundles in ("--bundles", "--no-bundles"):
+            report_dir = tmp_path / f"{name}{bundles}"
+            command = [*suggested[2:-1], str(report_dir), "--seeds", "1", "--rate", "5", bundles]
+            bench = runner.invoke(app, command)
+            assert bench.exit_code == 0, bench.output
+            scenario = json.loads((report_dir / "benchmark.json").read_text())["scenario"]
+            assert scenario["mobility_sha256"] == record["mobility_sha256"]
+            assert (report_dir / "runs").is_dir() == (bundles == "--bundles")
+    assert digests["plain"] != digests["typed"]
+
+
 def test_vehicle_types_routes_root_normalised(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

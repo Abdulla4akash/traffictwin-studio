@@ -166,6 +166,26 @@ def test_bench_runs_a_valid_fcd_file(tmp_path: Path) -> None:
     assert (tmp_path / "out/benchmark.json").is_file()
 
 
+@pytest.mark.parametrize("bundles", ["--bundles", "--no-bundles"])
+def test_fcd_report_adds_only_the_parsed_mobility_digest(tmp_path: Path, bundles: str) -> None:
+    output = tmp_path / "out"
+    done = _bench("-o", str(output), bundles, "--fcd", str(FIXTURE), "--rsu", "150,150")
+    assert done.exit_code == 0, done.output
+    report = json.loads((output / "benchmark.json").read_text(encoding="utf-8"))
+    assert report["scenario"].pop("mobility_sha256") == env.load_fcd(FIXTURE).fingerprint()
+    # Everything else, including the scenario fingerprint, is what the engine reports.
+    scenario = bench_cli._fcd_scenario(FIXTURE, ["150,150"], None, 0.5)
+    sets = [PolicySet.parse(item) for item in bench_cli.DEFAULT_POLICY_SETS]
+    assert report == run_benchmark(scenario, sets, [1])
+    assert "mobility_sha256" not in (output / "benchmark.md").read_text(encoding="utf-8")
+
+
+def test_built_in_report_has_no_mobility_digest(tmp_path: Path) -> None:
+    done = _bench("-o", str(tmp_path / "out"), "--no-bundles", "--policy", "a=always-offload")
+    assert done.exit_code == 0, done.output
+    assert "mobility_sha256" not in (tmp_path / "out/benchmark.json").read_text(encoding="utf-8")
+
+
 # --- Publishing and clean-up ---------------------------------------------------------------------
 
 
