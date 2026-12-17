@@ -15,7 +15,7 @@ The package supports Python 3.11+. The checked local environment for this docume
 The complete dependency graph is committed in `uv.lock`:
 
 ```bash
-uv sync --extra dev --extra tos
+uv sync --locked --extra dev
 uv lock --check
 ```
 
@@ -288,8 +288,7 @@ The checked benchmark compares every batch validation projection with an indepen
 uv run python scripts/benchmark_batch_ingestion.py 'tests/fixtures/bundles/*' --repeat 5
 ```
 
-See [batch ingestion benchmark](evaluation/batch_ingestion_benchmark.md). The result is local
-implementation evidence, not a large-dataset or simulator throughput claim.
+The result is local implementation evidence, not a large-dataset or simulator throughput claim.
 
 ## Synthetic Fixture Provenance
 
@@ -408,9 +407,8 @@ uv run python scripts/benchmark_streaming_ingestion.py \
 ```
 
 The script checks canonical digests, validation, evidence, and counts against ordinary ingestion
-for every chunk size and reports runtime plus Python `tracemalloc` peak. See the
-[recorded streaming benchmark](evaluation/streaming_ingestion_benchmark.md); it is not full RSS or
-a city-scale performance claim.
+for every chunk size and reports runtime plus Python `tracemalloc` peak. The peak excludes full
+RSS, and the run makes no city-scale performance claim.
 
 The public static demonstration is reproduced from the same workspace:
 
@@ -474,28 +472,21 @@ or UI workflows.
 
 ## External Integration Limitations
 
-Phase 6A inspected Randy's separately supplied TOS Data result package and established reproducible
-contracts for evaluation summaries, JSON reconciliation, NPZ key/shape validation, bounded
-historical replay, and per-arrival samples. The package remains external to this repository.
-
-Install the optional reader and validate a local checkout with:
+The external-source contract registers one adapter, for completed Eclipse SUMO result packages.
+The commands below print the adapter catalogue with its fingerprint and inspect the committed
+public SUMO fixture without changing it.
 
 ```bash
-python -m pip install -e ".[dev,tos]"
-traffictwin integration tos validate ../external/tos-data --format json > tos-validation.json
-traffictwin integration tos import ../external/tos-data \
-  --registry data/registry/traffictwin-tos.sqlite
+traffictwin integration external contract
+traffictwin integration external inspect tests/fixtures/sumo/square_public --format json
 ```
 
-Reproducibility is tied to the source package Git commit, deterministic package fingerprint,
-source row, engine version, actor reference, fleet seed, TrafficTwin source-metric version, and a
-separate `vec_env` semantics commit. Source inspection now confirms trace units, task/action
-semantics, RSU active-task/backlog meanings, and the evaluator CLI. Exact producer commits,
-checkpoints, the instrumented writer, local runtime verification, persistent identity, physical
-completion, and source-package raw SUMO/trip outputs remain unavailable. Full Randy/VEC canonical
-conversion and direct execution therefore cannot yet be reproduced. The independent public SUMO
-1.27 tripinfo/summary adapter is reproducible through its committed fixture, but does not resolve
-those source-package gaps.
+The earlier external evaluator commands, the TOS result-package reader and its optional extra
+were retired from the package. TrafficTwin no longer imports, converts or reproduces that
+material. The original research tree remains at the preservation tag
+`archive/with-producer-material-2026-12-17`. The [current architecture](architecture_current_release.md)
+describes that boundary. The public SUMO 1.27 tripinfo/summary adapter is reproducible through its
+committed fixture.
 
 Related documents:
 
@@ -503,4 +494,4 @@ Related documents:
 - [Run bundle specification](run_bundle_spec.md)
 - [EvidencePack specification](evidence_pack_spec.md)
 - [Provenance model](provenance_model.md)
-- [Integration decision](integration/phase6_decision.md)
+- [General external-source contract](integration/external_source_contract.md)

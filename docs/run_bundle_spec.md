@@ -194,7 +194,6 @@ Missing optional files do not automatically reject a bundle. Instead, evidence a
 
 - [Data contract](data_contract.md)
 - [Validation codes](validation_codes.md)
-- [Generic schema mapping](integration/randy_schema_mapping.md)
 - [SUMO output adapter](integration/sumo_output_adapter.md)
 - [Manifest inference wizard](integration/manifest_inference_wizard.md)
 - [Declared tabular inputs](integration/tabular_formats.md)

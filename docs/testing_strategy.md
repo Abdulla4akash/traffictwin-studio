@@ -29,7 +29,7 @@ byte determinism, fixed ZIP representation, path redaction, CFF/RO-Crate structu
 tamper failure, capability truth, and atomic create/verify behavior.
 
 OPS-05 adds protocol, unit, golden, integration, and CLI coverage for the closed adapter catalogue,
-distinct SUMO/TOS semantics and conversion profiles, complete capability truth, exact marker
+the SUMO semantics and conversion profile, complete capability truth, exact marker
 selection, deterministic path-free inspections, source non-mutation, unknown rights, rejected
 packages, explicit mismatch, no match, ambiguity, and symbolic-link refusal.
 
@@ -135,7 +135,7 @@ They check:
   compatible bundle.
 - operational-fairness CLI output, capability/source-boundary behavior, and Fairness Evidence
   Streamlit rendering over a generated evidence-complete bundle.
-- spatial/per-RSU CLI output, capability/SUMO/TOS boundary behavior, and Spatial & RSU Evidence
+- spatial/per-RSU CLI output, capability/SUMO boundary behavior, and Spatial & RSU Evidence
   Streamlit rendering over a generated contracted bundle.
 - machine-readable custom-metric API CLI output and About-page disclosure of the explicit local,
   no-upload, non-sandbox trust boundary.
@@ -346,26 +346,17 @@ Standalone tests cover:
 - Typer CLI smoke tests for demo, report, and provenance commands;
 - HTML escaping and no absolute path leakage in reports.
 
-## TOS Integration Tests
+## Retired External Evaluator Tests
 
-The optional read-only TOS integration is tested with a tiny package generated at test time. This
-preserves the supplied schema and representative contracts without copying Randy's raw files into
-TrafficTwin. Tests cover:
+The external evaluator commands and the TOS result-package reader were retired, together with
+their tests and optional extra. The original tests remain at the preservation tag
+`archive/with-producer-material-2026-12-17`. Current regressions keep the retirement in place.
 
-- evaluation CSV and JSON-summary reconciliation;
-- supported engine/version gating;
-- NPZ member path, symlink, pickle, decompressed-size, key, and shape safety;
-- source-summary metric and partial EvidencePack construction;
-- deterministic R0-R8 behavior over incomplete evidence, including explicit R7/R8 insufficiency;
-- bounded replay and per-arrival inspection;
-- confirmed-unit labels, time/slot action joins, and RSU concurrency-pressure calculation;
-- versioned source-contract serialization and launch-blocker reporting;
-- aggregate provenance to the source summary row;
-- registry persistence, conflict checks, and idempotent imports;
-- Typer and Streamlit service/AppTest workflows.
-
-An optional local smoke pass validates the separately checked-out package and confirms its Git
-worktree remains unchanged. Raw TOS files are not test fixtures and are not committed.
+- `tests/unit/test_cli_producer_retirement.py` checks that the `integration vec` and
+  `integration tos` command groups fail as unknown commands and that no command or help text
+  names the retired material.
+- `tests/unit/test_external_source_contract.py` checks that the adapter catalogue holds no TOS
+  adapter and that a request for the retired adapter ID is refused.
 
 ## SUMO Output Adapter Tests
 

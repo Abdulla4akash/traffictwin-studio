@@ -6,9 +6,8 @@ TrafficTwin is a modular what-if experimentation and decision-support prototype 
 and vehicular edge-computing research. The repository implements the protected vertical slice,
 synthetic fixtures, imported CSV/gzip/Parquet bundles, confirmation-gated generic CSV mapping, and bounded public
 SUMO 1.27 tripinfo/summary ingestion. Full Randy/VEC conversion, other SUMO outputs, live data, and
-launch remain evidence-gated. A closed OPS-05 interface now exposes distinct SUMO and TOS
-discovery, validation, semantics, capabilities, provenance, conversion, and blockers without
-claiming source equivalence.
+launch remain evidence-gated. A closed OPS-05 interface now exposes SUMO discovery, validation,
+semantics, capabilities, provenance, conversion, and blockers without claiming source equivalence.
 
 ## Problem Addressed
 
@@ -96,8 +95,7 @@ Implemented:
 - Import-only SUMO 1.27 tripinfo/summary validation, canonical trip metrics, registry import, and
   source-specific summary inspection.
 - Runtime-checkable read-only external-source discovery and inspection with exact fail-closed
-  markers, deterministic portable reports, a SUMO partial-canonical profile, and a TOS
-  aggregate-summary profile.
+  markers, deterministic portable reports, and a SUMO partial-canonical profile.
 
 Synthetic-only:
 
@@ -212,6 +210,6 @@ Related documents:
 - [Provenance Explorer](provenance_explorer.md)
 - [Provenance graph exports](provenance_graph_exports.md)
 - [Experiment research tools](experiment_research_tools.md)
-- [Randy/SUMO artifact inventory](integration/randy_artifact_inventory.md)
+- [General external-source contract](integration/external_source_contract.md)
 - [SUMO output adapter](integration/sumo_output_adapter.md)
 - [Limitations and future work](limitations_and_future_work.md)

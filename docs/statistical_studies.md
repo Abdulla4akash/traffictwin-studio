@@ -23,7 +23,7 @@ an equivalence conclusion.
 Use a paired study when:
 
 - a registered `Experiment` declares baseline and variation seeds plus common random seeds;
-- the external producer has completed those planned replicates;
+- every planned replicate has finished running;
 - each result has been imported and stored as a completed `MetricCollection`;
 - the baseline and variation collections describe the same algorithm, checkpoint, metric contract,
   environment contract, and random-seed experimental unit; and
@@ -248,7 +248,7 @@ machine-readable method contract is
   [paired common-seed power analysis](power_analysis.md).
 - No post-hoc subgroup search, multiplicity correction for undeclared families, causal attribution,
   external calibration, Bayesian inference, or model-based adjustment.
-- Current SUMO and TOS adapters do not meet the registered common-seed study boundary, so the
+- The current SUMO adapter does not meet the registered common-seed study boundary, so the
   capability remains unavailable there.
 - Synthetic known-distribution evidence validates implementation behavior only, not a real policy,
   Manchester transport conditions, Randy/VEC, or any deployment claim.
