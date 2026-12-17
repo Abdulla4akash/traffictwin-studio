@@ -1157,3 +1157,58 @@ canonicalisation, traffic-count relabelling, and all launch behavior. See the
 ## First-party simulation
 
 Use `traffictwin.env.run_benchmark` to compare policy sets on common seeds. The [worked example](open_core.md) shows how to define a policy, inspect the report and export individual run bundles.
+
+The package `traffictwin.env` needs only the base install. Its output is labelled `SIMULATED_EXPLORATORY`.
+
+```python
+from traffictwin.env import (
+    PolicySet,
+    Scenario,
+    Simulation,
+    benchmark_markdown,
+    load_fcd,
+    run_benchmark,
+    run_policy_set,
+    scenario_from_mobility,
+    simulate,
+)
+```
+
+- `run_benchmark(scenario, policy_sets, seeds, *, confidence=0.95, repetitions=10000, resampling_seed=20260720, rank_metric=None, equivalence_margin=None, power_effect=None, target_power=0.8, on_run=None) -> dict` runs every policy set on every seed and returns the `traffictwin.env.benchmark.v1` report. With `rank_metric` the report gains a `result_card` with the ranking and any equivalence or power results. `on_run(policy_set, seed, result)` receives each `RunResult` as it finishes.
+- `benchmark_markdown(report) -> str` renders the report that `traffictwin bench run` writes.
+- `run_policy_set(scenario, policy_set, seed) -> RunResult` runs one cell with freshly built policies.
+- `simulate(scenario, *, seed, vehicle_policy, placement, scaling=None, link_model=None) -> RunResult` runs policy objects directly.
+- `Simulation(scenario, *, seed, vehicle_policy, scaling=None, link_model=None)` exposes the step API. Call `advance()` for the next `PlacementRequest` or `None`, answer with `place(rsu_id)`, and finish with `result(policies)`. `take_finished()` and `state()` support learning loops.
+- `PolicySet(name, vehicle="always-offload", placement="ingress", scaling="fixed")` accepts a baseline name, `module:Class`, `module:function`, a class, a zero-argument factory or a stateless function in each slot. `PolicySet.parse("name=vehicle/placement/scaling")` reads the command-line form.
+- `RunResult` holds `scenario`, `seed`, `policies`, `outcomes`, `infra`, `unit_seconds` and `summary`. Each `TaskOutcome` keeps the decision, ingress, target or `peer_id`, upload, admission, start, finish and completion times, `drop_reason`, the exact `placement_request` with `observation_age_us`, and the optional energy fields.
+
+Model types are `Scenario`, `Rsu`, `Workload`, `TaskClass`, `ExplicitTask`, `MobilityTrace`, `Link`, `RateSample`, `PeerLink` and `Energy`. Policy protocols are `VehiclePolicy`, `Placement`, `Scaling` and `LinkModel`, with the views `VehicleView`, `PeerOption`, `PlacementRequest` and `RsuState`. The registries `VEHICLE_POLICIES`, `PLACEMENTS`, `SCALINGS` and `SCENARIOS` hold the built-in names. [Link and compute model](link_and_compute_model.md) defines every model field and [simulated RSU scaling baselines](scaling_baselines.md) defines `reactive` and `proactive`.
+
+Further modules, imported explicitly
+
+| Import | Purpose | Needs |
+| --- | --- | --- |
+| `traffictwin.env.bundle.write_run_bundle(result, output_dir, *, label) -> Path` | Write one run bundle with `decisions.jsonl` | Base install |
+| `traffictwin.env.options.configure_scenario(scenario, path) -> Scenario` | Apply a `--model-config` JSON file through the strict `ModelOptions` model | Base install |
+| `traffictwin.env.sumo_inputs.prepare_sumo(net, routes, output, *, source, terms, duration=60, seed=1, auto_rsus=4)` and `site_rsus(trace, count=4)` | [Prepare a trace with local SUMO](bring_mobility.md) and suggest sites | A trusted `sumo` on `PATH` |
+| `traffictwin.env.coupled_sumo.coupled_sumo(net, routes, output, *, source, terms, duration=60, seed=1, auto_rsus=4)` | [Step SUMO from Python](coupled_sumo.md) as a context manager | `sumo` extra |
+| `traffictwin.env.gymnasium_env.PlacementEnv` | [Gymnasium placement environment](open_core.md#train-with-reinforcement-learning) | `rl` extra |
+| `traffictwin.env.pettingzoo_env.VehicleEnv` | [PettingZoo vehicle environment](learning.md) | `rl` extra |
+| `traffictwin.env.vectorized.VectorizedSimulation` | [NumPy coverage filter](vectorized.md) with the same step API as `Simulation` | `rl` extra |
+
+`traffictwin.benchmark_workspace.discover_runs(root)` lists the runs of a completed benchmark directory for `traffictwin start`. `BenchmarkRun.check(verify_hashes=True)` then checks each run's layout, manifest and digests, including `decisions.jsonl`. Neither step imports policy code.
+
+### Queue planner model
+
+`traffictwin.synthetic.queue_lab.run_queue(offers, start, cfg, plan, case, *, boosts=None)` evaluates a fixed list of `Offer` records in input order with integer microsecond clocks. Each roadside unit is one first-in, first-out server with a bounded waiting room. `QueueSettings` holds the rates, waiting spaces and pace, `Plan` the speed change and local option, and each returned `Execution` keeps every stage time and the deadline outcome. Offers before `start` warm the queues and stay in the result. Case `0` uses the nominal workloads. The [queue planner](queue_planner.md) is built on this function, and a core test requires exact agreement with the simulator for fixed targets.
+
+```python
+from traffictwin.synthetic.queue_lab import Offer, Plan, QueueSettings, run_queue
+
+offers = (
+    Offer("t1", "veh-1", "rsu-1", 0.0, 500.0, 2_000_000, 50_000),
+    Offer("t2", "veh-2", "rsu-1", 0.001, 500.0, 2_000_000, 50_000),
+)
+for item in run_queue(offers, 0, QueueSettings(pace=1), Plan(), 0):
+    print(item.task, item.status, item.available_us, item.on_time)
+```

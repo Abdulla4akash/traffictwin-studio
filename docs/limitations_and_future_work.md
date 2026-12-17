@@ -7,7 +7,10 @@
 | [Starter and full demo](standalone_demo.md) | Generated run bundles and precomputed examples | These illustrate software behaviour. They do not measure traffic in a city. |
 | [SUMO imports](integration/sumo_output_adapter.md) | Completed `tripinfo.xml` and `summary.xml` files | Opening results does not start a simulator. The adapter does not map FCD trajectories. |
 | [Controlled SUMO execution](integration/sumo_controlled_execution.md) | One bundled synthetic preset with a compatible local SUMO installation and a successful preflight | You cannot supply arbitrary simulator commands or networks. |
-| [Benchmarks](full_product_guide.md#uc16-compare-scheduling-policies) | Policy comparisons on matched seeds in the [open simulation core](open_core.md) | Simulated outcomes depend on scenario assumptions. Individual tasks are not independent replicates. |
+| [Benchmarks](full_product_guide.md#uc16-compare-scheduling-policies) | Policy comparisons on matched seeds in the [open simulation core](open_core.md), with optional ranking, equivalence tests and seed planning | Simulated outcomes depend on scenario assumptions. Individual tasks are not independent replicates. Interference, fading, handover and task migration are absent from the [model](link_and_compute_model.md). |
+| [Local SUMO mobility](bring_mobility.md) and [SUMO stepping](coupled_sumo.md) | A trusted local SUMO run on your own network and routes, or one speed request per simulated second from Python | Benchmarks replay the saved positions, so scheduling never changes driving. The XML filter is no sandbox for native SUMO code. |
+| [Public city inputs](city_sources.md) | Four pinned public SUMO scenario subsets, checked by size and Git blob ID | Fetching proves file identity only. Upstream terms apply, and the subsets carry no local calibration. |
+| [Learning environments](learning.md) | Gymnasium placement and PettingZoo vehicle environments over the core | Observations and rewards come from the simulated scenario. The bandit example checks library integration only. |
 | [Manchester workspaces](v07_usage.md) | Accepted observations, static infrastructure and optional source-specific context | Bus positions describe buses. Signal locations provide no phases or queues. Strategic-road feeds cover only their network. |
 
 The [release record](quality/final_release_status_20260815.md) separates software readiness from scientific evidence. E3 has no research results. Missing measurements stay unavailable.
@@ -181,6 +184,11 @@ software-verification evidence.
 
 ## Engineering Limitations
 
+- TrafficTwin has no PyPI release. Install it from a checkout or a GitHub URL. Studio, the
+  learning environments and SUMO stepping are the optional `studio`, `rl` and `sumo` extras.
+- `traffictwin bench run` cannot clean up after SIGKILL or power loss. The empty output
+  directory and its hidden staging directory remain until you delete them, and a rerun with the
+  same name explains this. See [how the output directory is written](open_core.md#how-the-output-directory-is-written).
 - No row-level analytical store.
 - No persisted metric-to-row contribution table; complete ledgers are reconstructed on demand.
 - The general external-source interface has a closed reviewed v1 registry, not a dynamic adapter
@@ -271,3 +279,6 @@ Related documents:
 - [Accepted-row difference provenance](difference_provenance.md)
 - [RO-Crate research objects and citation](research_objects.md)
 - [General external-source contract](integration/external_source_contract.md)
+- [Open simulation core](open_core.md) and [open-core software verification](benchmark_validation.md)
+- [Simulated RSU scaling baselines](scaling_baselines.md)
+- [Optional NumPy coverage filter](vectorized.md)

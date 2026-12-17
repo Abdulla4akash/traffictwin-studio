@@ -1,10 +1,12 @@
 # Open-core software verification
 
 Run these checks from the repository root with the checkout installed and the
-locked development dependencies. Use CPython 3.12 on Linux for the reference
-job. Keep the interpreter and dependencies fixed when comparing bytes.
-Floating-point summation can differ across Python versions, including between
-3.11 and 3.12.
+locked development dependencies. Hosted CI runs the same replay check on Linux
+under Python 3.11 and 3.12 through
+[test_env_validation.py](../tests/unit/test_env_validation.py). Paired sums use
+correctly rounded summation (`math.fsum`), so both versions must reproduce the
+checked-in reference tables. Keep the interpreter and dependencies fixed when comparing
+digests between jobs.
 
 ```sh
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
@@ -29,13 +31,17 @@ policies. It runs the matrix twice in separate temporary directories and
 compares the following bytes without normalising paths or line endings.
 
 - The sorted, indented benchmark JSON and the Markdown rendered by the core.
+  The benchmark ranks both policies by on-time rate, so the JSON includes
+  the result card.
 - All files in ten run bundles per pass. Each must include a nonempty
-  `manifest.yaml`, `seed.yaml`, `tasks.csv` and `infra_state.csv`.
+  `manifest.yaml`, `seed.yaml`, `tasks.csv`, `infra_state.csv` and
+  `decisions.jsonl`.
 
+Each pass therefore compares 52 files, 50 bundle files plus the two reports.
 The temporary bundles are discarded. A successful `traffictwin.benchmark_checks.v1`
 report includes the benchmark with its scenario fingerprint, model version,
 seed-level summaries and resampling settings, the Python and package versions,
-comparison flags and SHA-256 digests. A mismatch fails the command and records
+comparison flags and one SHA-256 digest for each of the 52 files. A mismatch fails the command and records
 the error in the requested report. The byte comparison covers two runs within
 one process. The digests allow comparisons between jobs with the same environment.
 
@@ -69,7 +75,8 @@ service. They do not measure waiting time separately.
 | M/M/1/3 | 80 | Blocking probability with two waiting spaces and one server | 5% |
 
 The Studio planner regression replays 400 explicit offers across three
-single-server RSUs with fixed targets. It requires exact agreement on task
+single-server RSUs with fixed targets through the public
+`traffictwin.synthetic.queue_lab.run_queue` function. It requires exact agreement on task
 identity, upload time, admission, service start, compute finish, result
 availability and deadline outcome. A separate test validates a run bundle
 and compares selected Studio metrics with the simulator summary.
@@ -79,6 +86,16 @@ grids, demand, service capacity, waiting spaces and policies. Each generated
 offer must appear exactly once as local, admitted offload or rejected offload.
 They check completion and deadline accounting after draining the queues.
 Forwarding can precede rejection and is counted separately.
+
+Further unit tests pin the optional parts of the model and the command.
+
+| Test file | What it pins |
+| --- | --- |
+| [test_env_dynamics.py](../tests/unit/test_env_dynamics.py) | Hand-computed timelines for measured and custom links, shared upload channels, peer execution, energy and observation age |
+| [test_env_scaling.py](../tests/unit/test_env_scaling.py) | Reactive and proactive scaling, the scaling delay and the use of past samples only |
+| [test_env_analysis.py](../tests/unit/test_env_analysis.py) | Function policies, ranking, TOST, power planning and stable bootstrap endpoints |
+| [test_env_vectorized.py](../tests/unit/test_env_vectorized.py) | Exact equality of the NumPy coverage filter with the reference loop |
+| [test_bench_cli_atomic.py](../tests/unit/test_bench_cli_atomic.py) | Output claiming, staging, cleanup after errors and signals, and recovery advice after SIGKILL |
 
 These are synthetic regression checks. They provide no city calibration,
 radio validation, external simulator agreement, published-paper reproduction
