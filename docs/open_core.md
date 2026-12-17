@@ -217,8 +217,10 @@ The tests in [tests/unit/test_env_core.py](../tests/unit/test_env_core.py) compa
 | M/M/1 mean time in system | 1 / (μ − λ) | 5% |
 | M/D/1 mean time in system | Pollaczek–Khinchine formula | 3% |
 | M/M/2 mean time in system | Erlang C formula | 5% |
+| Mean queue wait for M/M/1, M/D/1 and M/M/2 | Expected time in system minus mean service time | 5% |
 | M/M/1/K loss probability | Closed form | 5% |
 | Studio queue model | Every upload, start, finish and return time of 400 tasks, given in arrival order, is identical | Exact |
+| Bundled demo workloads | Exact task times for baseline and stressed-demand V2I offers at two arrival paces | Exact |
 | Studio metric engine | Task counts, drop rate, mean and P95 latency of a written bundle agree | Exact to rounding |
 
 The Studio queue model is the public `traffictwin.synthetic.queue_lab.run_queue` function. [Open-core software verification](benchmark_validation.md) lists the commands and the replay check. The model is not calibrated to any city, radio deployment or hardware. Do not present its output as a measurement.

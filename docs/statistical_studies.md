@@ -20,14 +20,14 @@ an equivalence conclusion.
 
 ## When To Use It
 
-Use a paired study when:
+A paired study requires all five conditions below.
 
-- a registered `Experiment` declares baseline and variation seeds plus common random seeds;
-- every planned replicate has finished running;
-- each result has been imported and stored as a completed `MetricCollection`;
-- the baseline and variation collections describe the same algorithm, checkpoint, metric contract,
-  environment contract, and random-seed experimental unit; and
-- one metric and objective direction were chosen before inspecting the result.
+- A registered `Experiment` declares baseline and variation seeds plus common random seeds.
+- Every planned replicate has finished running.
+- Each result has been imported and stored as a completed `MetricCollection`.
+- The baseline and variation collections describe the same algorithm, checkpoint, metric contract,
+  environment contract and random-seed experimental unit.
+- One metric and objective direction were chosen before inspecting the result.
 
 Do not use it to compare unrelated runs, select a favourable subset after inspection, treat absent
 replicates as zero, compare mixed units/contracts, or claim that non-significance means equivalence.

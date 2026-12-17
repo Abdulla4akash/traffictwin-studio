@@ -1,18 +1,16 @@
 # Open-core software verification
 
 Run these checks from the repository root with the checkout installed and the
-locked development dependencies. Hosted CI runs the same replay check on Linux
-under Python 3.11 and 3.12 through
-[test_env_validation.py](../tests/unit/test_env_validation.py). Paired sums use
-correctly rounded summation (`math.fsum`), so both versions must reproduce the
-checked-in reference tables. Keep the interpreter and dependencies fixed when comparing
-digests between jobs.
+locked development dependencies. Full CSF runs compare the replay digests across
+Python 3.11 and 3.12 as well as between two passes on each interpreter.
+Both runtimes must reproduce the checked-in tables. Paired sums use
+`math.fsum` so the result does not depend on a change in Python's built-in `sum`.
 
 ```sh
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 .venv/bin/python scripts/benchmark_checks.py --check --report artifacts/benchmark.json
 .venv/bin/python -m pytest -q tests/unit/test_env_validation.py tests/unit/test_env_core.py \
-  -k 'validation or sojourn or mm1k or matches_the_studio_queue_model or run_bundle_is_valid' \
+  tests/unit/test_env_demo_parity.py \
   --junitxml=artifacts/core.xml
 ```
 
@@ -43,7 +41,7 @@ report includes the benchmark with its scenario fingerprint, model version,
 seed-level summaries and resampling settings, the Python and package versions,
 comparison flags and one SHA-256 digest for each of the 52 files. A mismatch fails the command and records
 the error in the requested report. The byte comparison covers two runs within
-one process. The digests allow comparisons between jobs with the same environment.
+one process. The CSF report also compares those digests across its two interpreter jobs.
 
 The [fixture table](../examples/bench_reference.md) uses 1,000 bootstrap
 resamples. The [first policy table](../examples/bench_reference_first_policy.md)
@@ -65,7 +63,8 @@ share queues and cannot serve as independent replicates.
 [Core tests](../tests/unit/test_env_core.py) use Poisson arrivals at one RSU,
 zero network delay, seed 7 and 1,500 simulated seconds. Each server has a mean
 service time of 10 ms. The first three cases check time in system, including
-service. They do not measure waiting time separately.
+service, and the mean wait from admission to service start. The waiting-time
+checks include zero waits and allow 5% relative error in each case.
 
 | Queue | Arrivals/s | Reference | Relative tolerance |
 | --- | ---: | --- | ---: |
@@ -78,7 +77,9 @@ The Studio planner regression replays 400 explicit offers across three
 single-server RSUs with fixed targets through the public
 `traffictwin.synthetic.queue_lab.run_queue` function. It requires exact agreement on task
 identity, upload time, admission, service start, compute finish, result
-availability and deadline outcome. A separate test validates a run bundle
+availability and deadline outcome. [Demo comparisons](../tests/unit/test_env_demo_parity.py)
+also cover all 18 baseline and 28 stressed-demand V2I offers at the default
+pace and at 1,000 times the arrival pace. A separate test validates a run bundle
 and compares selected Studio metrics with the simulator summary.
 
 [Randomized tests](../tests/unit/test_env_validation.py) vary small synthetic
