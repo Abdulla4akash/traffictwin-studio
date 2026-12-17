@@ -139,10 +139,13 @@ def run(
         staging.chmod(0o755)
         staging.rename(output)
     except (ValueError, OSError, ImportError, AttributeError, TypeError) as exc:
-        if staging is not None:
-            shutil.rmtree(staging, ignore_errors=True)
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
+    finally:
+        # After a successful rename the staging path no longer exists. After any
+        # failure, including an error raised inside a user's policy, remove it.
+        if staging is not None and staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
     typer.echo(text)
     typer.echo(f"{EVIDENCE_LABEL}: wrote {output / 'benchmark.md'} and benchmark.json")
     if bundles:

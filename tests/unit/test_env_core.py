@@ -38,6 +38,15 @@ ROOT = Path(__file__).resolve().parents[2]
 SMALL = env.SCENARIOS["grid-small"]()
 
 
+class ExplodingPlacement(Ingress):
+    """A user policy with a bug, for the clean-up test."""
+
+    name = "exploding"
+
+    def place(self, request: PlacementRequest) -> str:
+        raise RuntimeError("bug in a user policy")
+
+
 def _parked(duration_s: int) -> env.MobilityTrace:
     """One vehicle that stays at the origin for the whole run."""
 
@@ -496,6 +505,12 @@ def test_bench_command_writes_a_report_and_bundles(tmp_path: Path) -> None:
             app, ["bench", "run", "-o", str(tmp_path / "bad"), "--seeds", "1"] + bad
         )
         assert failed.exit_code == 1 and failed.output.startswith("Error:"), failed.output
+    crashed = runner.invoke(
+        app,
+        ["bench", "run", "-o", str(tmp_path / "bad"), "--seeds", "1"]
+        + ["--policy", f"boom=always-offload/{__name__}:ExplodingPlacement"],
+    )
+    assert crashed.exit_code == 1 and isinstance(crashed.exception, RuntimeError)
     assert sorted(item.name for item in tmp_path.iterdir()) == ["out"]
     assert not (tmp_path.parent / "escape").exists()
     listed = runner.invoke(app, ["bench", "scenarios"])
