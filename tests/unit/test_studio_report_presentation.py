@@ -115,7 +115,16 @@ def test_five_export_reports_render_valid_offline_deterministic_html(tmp_path: P
 
         assert '<a class="skip-link" href="#report-content">Skip to report content</a>' in html
         assert '<nav aria-label="Report sections">' in html
-        assert '<div class="table-wrap">' in html
+        expected_caption = (
+            "Run comparison"
+            if name in {"stressed-report.html", "comparison.html"}
+            else "Run highlights"
+        )
+        assert (
+            f'<div class="table-wrap" role="region" aria-label="{expected_caption} table"'
+            ' tabindex="0">' in html
+        )
+        assert f"<table><caption>{expected_caption}</caption>" in html
         assert '<li class="command-item"><code>traffictwin ' in html
         assert f'<time datetime="{FIXED_TIME.isoformat()}">' in html
 
@@ -265,6 +274,8 @@ def test_report_css_preserves_publication_tokens_accessibility_and_print_rules()
         "#526b91",
         "font-variant-numeric: tabular-nums",
         "overflow-wrap: anywhere",
+        "overflow-wrap: normal",
+        "word-break: normal",
         "border-bottom: 2px dashed var(--baseline)",
     ):
         assert token in css
@@ -274,9 +285,11 @@ def test_report_css_preserves_publication_tokens_accessibility_and_print_rules()
         "@media (prefers-color-scheme: dark)",
         "@media (prefers-contrast: more)",
         "@media (max-width: 780px)",
+        "@media (max-width: 480px)",
         "@media print",
         "@page",
         ":focus-visible",
+        ".table-wrap:focus-visible",
         ".skip-link",
         "break-after: avoid",
         "break-inside: avoid",

@@ -101,7 +101,7 @@ def _highlights(report: ResearchReport) -> str:
     caption = "Run comparison" if comparisons else "Run highlights"
     return (
         '<section class="highlights" aria-label="Results summary">\n'
-        '<div class="table-wrap">\n'
+        f'<div class="table-wrap" role="region" aria-label="{caption} table" tabindex="0">\n'
         f"<table><caption>{caption}</caption>\n"
         f'<thead><tr><th scope="col">Measurement</th>{columns}</tr></thead>\n'
         f"<tbody>{''.join(rows)}</tbody></table>\n"

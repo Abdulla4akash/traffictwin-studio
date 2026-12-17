@@ -233,8 +233,16 @@ main {
 
 .table-wrap {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
+  border-radius: 2px;
+}
+
+.table-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 table {
@@ -242,6 +250,8 @@ table {
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
   font-size: 0.93rem;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 caption {
@@ -280,6 +290,7 @@ thead th {
   border-bottom: 1px solid var(--rule);
   padding-top: 0.25rem;
   padding-bottom: 0.5rem;
+  white-space: nowrap;
 }
 
 thead th.col-baseline {
@@ -300,6 +311,7 @@ thead th.col-change {
 tbody th[scope="row"] {
   font-weight: 500;
   color: var(--ink);
+  white-space: nowrap;
 }
 
 tbody tr:last-child th,
@@ -665,6 +677,24 @@ code {
     padding-left: 0.9rem;
     padding-right: 0.9rem;
   }
+
+  .table-wrap {
+    padding-bottom: 0.15rem;
+  }
+
+  table {
+    font-size: 0.86rem;
+  }
+
+  thead th {
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+  }
+
+  th,
+  td {
+    padding: 0.45rem 0.5rem;
+  }
 }
 
 /* Crisp print and PDF styles */
@@ -751,6 +781,7 @@ code {
 
   .table-wrap {
     overflow: visible;
+    padding-bottom: 0;
   }
 
   thead {
