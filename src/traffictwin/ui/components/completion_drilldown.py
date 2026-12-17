@@ -206,7 +206,7 @@ def _render_filters(key: str, drilldown: TaskDrilldown) -> TaskQuery:
 
 def _render_selected(
     key: str, side: Side, analysis: BundleAnalysis, tasks: tuple[DrilldownTask, ...]
-) -> None:
+) -> tuple[Side, DrilldownTask] | None:
     choice_key = f"{key}_task_{side}"
     guard_key = f"{choice_key}_source"
     fingerprint = analysis.validation.fingerprint
@@ -227,17 +227,17 @@ def _render_selected(
         key=choice_key,
     )
     if row is None:
-        return
+        return None
     task = by_row[row]
     try:
         timeline = _timeline(str(analysis.source_path), fingerprint, analysis)
     except ValueError:
         st.warning("Replay cannot open this run, so its task record is unavailable.")
-        return
+        return None
     index = locate(timeline, task)
     if index is None:
         st.warning("This task no longer matches the run's recorded source.")
-        return
+        return None
     with st.container(border=True):
         st.html(card_html(trace_card(timeline.trace(index))))
     st.button(
@@ -252,15 +252,16 @@ def _render_selected(
     error = st.session_state.get(f"{key}_handoff_error")
     if error:
         st.warning(error)
+    return side, task
 
 
 def render_completion_drilldown(
     baseline: BundleAnalysis, variation: BundleAnalysis, *, key: str
-) -> None:
+) -> tuple[Side, DrilldownTask] | None:
     """Render a compact opener; index and list tasks only after the user opens it."""
 
     if not (baseline.analysis_ready or variation.analysis_ready):
-        return
+        return None
     focus = variation if variation.analysis_ready else baseline
     opened = st.toggle(
         summary_label(_cached(focus)),
@@ -268,13 +269,13 @@ def render_completion_drilldown(
         help="Lists the task records behind the completion measurement for either run.",
     )
     if not opened:
-        return
+        return None
     with st.container(border=True, key=f"{key}_panel"):
         analysis, side = _choose_run(key, baseline, variation)
         drilldown = _cached(analysis)
         if drilldown.unavailable:
             st.info(drilldown.unavailable)
-            return
+            return None
         total = len(drilldown.tasks)
         if drilldown.trustworthy:
             st.caption(
@@ -297,7 +298,7 @@ def render_completion_drilldown(
             )
         if not matches:
             st.info("No tasks match these filters. Clear them to see every task in this run.")
-            return
+            return None
         rows = task_rows(matches)
         st.dataframe(
             rows,
@@ -315,4 +316,4 @@ def render_completion_drilldown(
             st.caption(
                 f"Showing the first {LIST_LIMIT:,} matches. Search or narrow the time range."
             )
-        _render_selected(key, side, analysis, matches)
+        return _render_selected(key, side, analysis, matches)

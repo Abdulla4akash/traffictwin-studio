@@ -17,6 +17,7 @@ from traffictwin.integration.sumo_recording import (
 )
 from traffictwin.rendering.task_timeline import seconds
 from traffictwin.ui.components.queue_lab import render_burst
+from traffictwin.ui.components.sumo_interval import render_interval
 from traffictwin.ui.components.sumo_project import PROJECT, attach_outputs, render_project
 from traffictwin.ui.components.vehicle_selection import vehicle_hit
 
@@ -214,6 +215,7 @@ def _player(recording: Recording, *, scheduled: bool) -> None:
         st.caption("Pause on a vehicle to compare hypothetical computing requests.")
     else:
         render_project(recording, number, selected)
+        render_interval(recording, number - 1)
     if not playing and selected is not None:
         render_burst(recording, number - 1, selected)
 

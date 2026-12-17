@@ -15,10 +15,12 @@ from traffictwin.ui.services.paired_replay import (
     PairedReplay,
     PairedReplayUnavailable,
     PairedSide,
+    Side,
     build_paired_replay,
     pair_fingerprint,
     side_frame,
 )
+from traffictwin.ui.services.task_drilldown import DrilldownTask
 from traffictwin.ui.state import ReplayClockState
 
 ALL_VEHICLES = "All vehicles"
@@ -27,25 +29,46 @@ _SPEEDS = (0.5, 1.0, 2.0, 5.0)
 _PAIR_STATE = ("clock", "tick", "jump", "speed", "baseline_vehicle", "variation_vehicle")
 
 
-def render_paired_replay(baseline: BundleAnalysis, variation: BundleAnalysis, *, key: str) -> None:
-    """Render a compact "Replay both" toggle and, once enabled, the linked replay."""
+def render_paired_replay(
+    baseline: BundleAnalysis,
+    variation: BundleAnalysis,
+    *,
+    key: str,
+    selected: tuple[Side, DrilldownTask] | None = None,
+) -> float | None:
+    """Open a linked replay and return the current clock for an optional export."""
 
+    seek = selected is not None and st.button(
+        f"Replay both at {selected[1].arrival_s:.12g} s",
+        key=f"{key}_task_jump",
+        icon=":material/compare_arrows:",
+        help="Follow this vehicle only on the side where the task was recorded.",
+    )
+    if seek:
+        st.session_state[f"{key}_enabled"] = True
     if not st.toggle(
         "Replay both",
         key=f"{key}_enabled",
         help="Step both runs on one clock in recorded source seconds. Nothing is interpolated.",
     ):
-        return
+        return None
     _discard_stale_state(key, pair_fingerprint(baseline, variation))
     replay = build_paired_replay(baseline, variation)
     if isinstance(replay, PairedReplayUnavailable):
         render_unavailable_panel(
             replay.title, list(replay.missing_evidence), list(replay.reason_codes)
         )
-        return
+        return None
     clock_key = f"{key}_clock"
     stored = ReplayClockState.model_validate(st.session_state.get(clock_key, {}))
     clock = replay.timeline.restore(stored)
+    if seek and selected is not None:
+        side, task = selected
+        if clock.min_timestamp_s <= task.arrival_s <= clock.max_timestamp_s:
+            clock = clock.scrub(task.arrival_s).pause()
+            st.session_state[f"{key}_{side}_vehicle"] = task.vehicle_id
+        else:
+            st.info("Outside the paired time range. Open Replay for all task events.")
     st.session_state[clock_key] = clock.model_dump(mode="json")
     st.session_state[f"{key}_tick"] = monotonic()
 
@@ -54,6 +77,7 @@ def render_paired_replay(baseline: BundleAnalysis, variation: BundleAnalysis, *,
             _render_player(replay, key, scheduled=clock.playing)
 
     st.fragment(player, run_every=0.6 if clock.playing else None)()
+    return _load(key).current_timestamp_s
 
 
 def _discard_stale_state(key: str, fingerprint: str) -> None:

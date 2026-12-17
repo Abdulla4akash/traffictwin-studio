@@ -63,7 +63,10 @@ traffictwin = "traffictwin.cli:app"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"traffictwin.release" = ["demo.html", "demo.css", "demo.js"]
+"traffictwin.release" = [
+    "demo.html", "demo.css", "demo.js",
+    "pair_explorer.html", "pair_explorer.css", "pair_explorer.js",
+]
 "traffictwin.rendering" = ["task_timeline.css"]
 "traffictwin.reporting" = ["report.css"]
 "traffictwin.ui" = ["workspace.css"]
