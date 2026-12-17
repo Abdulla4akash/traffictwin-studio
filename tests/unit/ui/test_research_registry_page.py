@@ -15,12 +15,9 @@ from pydantic import ValidationError
 from streamlit.testing.v1 import AppTest
 
 from traffictwin.research_registry.adapters import (
-    E2B_STUDY,
-    E2C_STUDY,
-    E2D_STUDY,
-    build_admitted_e2_records,
-    build_default_e2_admission_policy,
-    build_e2_study_package,
+    build_demo_admission_policy,
+    build_demo_records,
+    build_demo_study_package,
 )
 from traffictwin.research_registry.ingestion import (
     AdmissionPolicy,
@@ -98,31 +95,14 @@ def test_page_renders_without_exception() -> None:
     assert not at.exception, f"page raised {at.exception}"
 
 
-def test_exact_admitted_e2_identities_via_raw_selection() -> None:
-    recs = {r.study: r for r in build_admitted_e2_records()}
+def test_exact_demo_identities_via_raw_selection() -> None:
     at = _run_page()
-    assert not at.exception
-    assert at.selectbox[0].value == "E2b:1.0"
-    body = _text_of(at)
-    e2b = recs[E2B_STUDY]
-    assert e2b.code_sha is not None and e2b.code_sha in body
-    assert e2b.manifest_hash is not None and e2b.manifest_hash in body
-    # E2c
-    at2 = _run_page()
-    _select_raw(at2, "E2c:1.0")
-    body2 = _text_of(at2)
-    e2c = recs[E2C_STUDY]
-    assert e2c.code_sha is not None and e2c.code_sha in body2
-    assert e2c.manifest_hash is not None and e2c.manifest_hash in body2
-    assert "-0.021222260935" in body2
-    # E2d
-    at3 = _run_page()
-    _select_raw(at3, "E2d:1.0")
-    body3 = _text_of(at3)
-    e2d = recs[E2D_STUDY]
-    assert e2d.code_sha is not None and e2d.code_sha in body3
-    assert e2d.manifest_hash is not None and e2d.manifest_hash in body3
-    assert "0.005271433656" in body3
+    for rec in build_demo_records():
+        _select_raw(at, f"{rec.study}:{rec.version}")
+        body = _text_of(at)
+        assert rec.code_sha and rec.code_sha in body
+        assert rec.manifest_hash and rec.manifest_hash in body
+        assert rec.title in body
 
 
 def test_study_list_and_selection_mutation() -> None:
@@ -133,12 +113,12 @@ def test_study_list_and_selection_mutation() -> None:
     assert len(at.dataframe) >= 1
     # mutation must change value and body
     at_before = _text_of(at)
-    assert "E2b" in at_before
-    _select_raw(at, "E2d:1.0")
-    assert at.selectbox[0].value == "E2d:1.0"
+    assert "DemoBase" in at_before
+    _select_raw(at, "DemoUnique:1.0")
+    assert at.selectbox[0].value == "DemoUnique:1.0"
     at_after = _text_of(at)
-    assert "E2d" in at_after
-    assert at_after != at_before or "E2d" in at_after
+    assert "DemoUnique" in at_after
+    assert at_after != at_before or "DemoUnique" in at_after
 
 
 def test_research_question_hypothesis_mechanism_derived() -> None:
@@ -146,13 +126,12 @@ def test_research_question_hypothesis_mechanism_derived() -> None:
         "Placement is deterministic infrastructure-side RSU management; not learned, "
         "not Kubernetes deployment."
     )
-    recs = {r.study: r for r in build_admitted_e2_records()}
+    recs = {r.study: r for r in build_demo_records()}
     at = _run_page()
     body = _text_of(at)
     assert "Research question" in body
-    e2b = recs[E2B_STUDY]
-    assert e2b.question[:20] in body
-    # Truthful: no fabricated caption, even though E2b/E2c legitimately contain placement.
+    base = recs["DemoBase"]
+    assert base.question[:20] in body
     assert fabricated not in body
     assert "Placement is deterministic" not in body
     # foreign without placement also must not show fabricated caption, but declared verbatim remains
@@ -193,7 +172,7 @@ def test_research_question_hypothesis_mechanism_derived() -> None:
     mock_svc = Mock(spec=RegistryService)
     mock_svc.snapshot.return_value = snap
     with patch(
-        "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+        "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
         return_value=mock_svc,
     ):
         at2 = AppTest.from_file(
@@ -219,11 +198,11 @@ def test_identities_draws_arms_metrics_per_draw_summary() -> None:
     assert "estimand" in body.lower()
     assert "primary" in body.lower()
     assert "Per-draw" in body
-    # E2b has no summary, check Unavailable; E2c has interval
+    # DemoBase has no summary, check Unavailable; DemoExtended has interval
     assert "Declared summary: Unavailable" in body or "Declared interval:" in body
     assert "Declared 95% interval" not in body
-    # also verify interval generic for E2c
-    _select_raw(at, "E2c:1.0")
+    # also verify interval generic for DemoExtended
+    _select_raw(at, "DemoExtended:1.0")
     body_c = _text_of(at)
     assert "Declared interval:" in body_c
     assert "Declared 95% interval" not in body_c
@@ -234,7 +213,8 @@ def test_evidence_admission_standing_visible() -> None:
     assert not at.exception
     body = _text_of(at)
     assert "Evidence" in body and "admission" in body.lower()
-    assert "RESEARCH-EVIDENCE FACT" in body
+    assert "RESEARCH-EVIDENCE FACT" not in body
+    assert "Synthetic demo" in body
     assert "ADMITTED" in body
 
 
@@ -248,8 +228,8 @@ def test_lineage_only_explicit_and_warning() -> None:
     assert "ROBUSTNESS_CHECK" in body
     assert "does not establish causality" in body.lower()
     assert "task-level telemetry" in body.lower()
-    # switching to E0 must not have fabricated E0 edges but still warning
-    _select_raw(at, "E0:1.0")
+    # switching to MissingData must not have fabricated MissingData edges but still warning
+    _select_raw(at, "MissingData:1.0")
     body_e0 = _text_of(at)
     assert "does not establish causality" in body_e0.lower()
 
@@ -258,23 +238,23 @@ def test_unavailable_study_truthfully_unavailable_not_adapter_fallback() -> None
     at = AppTest.from_file("src/traffictwin/ui/app_pages/research_registry.py", default_timeout=30)
     at.run()
     assert not at.exception
-    _select_raw(at, "E0:1.0")
+    _select_raw(at, "MissingData:1.0")
     assert not at.exception
     body = _text_of(at)
     assert "UNAVAILABLE" in body
     assert "truthfully UNAVAILABLE" in body
     assert "DESIGN_UNAVAILABLE" in body or "Experimental design unavailable" in body
     # verify via service snapshot directly, not adapter
-    snap = RegistryService.with_default_e2().snapshot()
-    e0 = snap.get_by_identity("E0", "1.0")
+    snap = RegistryService.with_demo().snapshot()
+    e0 = snap.get_by_identity("MissingData", "1.0")
     assert e0 is not None
     assert e0.evidence_standing == EvidenceStanding.UNAVAILABLE
     assert e0.admission_status == AdmissionStatus.NOT_ADMITTED
     assert e0.code_sha is None
-    # also E1
+    # also MissingManifest
     at2 = AppTest.from_file("src/traffictwin/ui/app_pages/research_registry.py", default_timeout=30)
     at2.run()
-    _select_raw(at2, "E1:1.0")
+    _select_raw(at2, "MissingManifest:1.0")
     body2 = _text_of(at2)
     assert "UNAVAILABLE" in body2
     assert "truthfully UNAVAILABLE" in body2
@@ -287,7 +267,7 @@ def test_limitations_non_claims_and_product_links_visible() -> None:
     assert "Limitations" in body
     assert "Non-claims" in body
     assert "Product links" in body
-    recs = build_admitted_e2_records()
+    recs = build_demo_records()
     assert recs[0].limitations is not None
     assert recs[0].limitations[0][:20] in body
 
@@ -312,7 +292,7 @@ def test_structural_import_trusted_evidence_product_admission_distinguished() ->
 
 
 def test_default_has_no_e3_and_future_e3_generic_contract() -> None:
-    snapshot = RegistryService.with_default_e2().snapshot()
+    snapshot = RegistryService.with_demo().snapshot()
     assert all(r.study != "E3" for r in snapshot.records)
     assert all(r.study != "E3" for r in snapshot.unavailable_records)
     assert all(
@@ -362,7 +342,7 @@ def test_default_has_no_e3_and_future_e3_generic_contract() -> None:
     mock_svc = Mock(spec=RegistryService)
     mock_svc.snapshot.return_value = snap
     with patch(
-        "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+        "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
         return_value=mock_svc,
     ):
         at = AppTest.from_file(
@@ -378,7 +358,7 @@ def test_default_has_no_e3_and_future_e3_generic_contract() -> None:
         assert "Declared interval:" in body
         assert "Declared 95% interval" not in body
         assert "Dynamic" not in body
-        assert "fleet_draw" not in body
+        assert "sample_batch" not in body
         # fabricated placement/RSU/Kubernetes caption must be absent even for future generic E3
         fabricated = (
             "Placement is deterministic infrastructure-side RSU management; not learned, "
@@ -407,7 +387,7 @@ def test_fabricated_caption_absent_for_substring_triggers() -> None:
         mock_svc = Mock(spec=RegistryService)
         mock_svc.snapshot.return_value = snap
         with patch(
-            "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+            "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
             return_value=mock_svc,
         ):
             at = AppTest.from_file(
@@ -549,8 +529,8 @@ def test_unknown_unadmitted_cannot_enter_snapshot() -> None:
             receipts=[],
         )
     # ingestion with wrong policy must fail
-    pkg = build_e2_study_package()
-    pol = build_default_e2_admission_policy(pkg)
+    pkg = build_demo_study_package()
+    pol = build_demo_admission_policy(pkg)
     with pytest.raises(ResearchIngestionError):
         ingest_package(pkg.to_json(), AdmissionPolicy(entries=[]))
     # also verify default service cannot admit arbitrary E3 package
@@ -636,7 +616,7 @@ def test_no_dynamic_resource_semantics_and_generic_caption() -> None:
     mock_svc = Mock(spec=RegistryService)
     mock_svc.snapshot.return_value = snap
     with patch(
-        "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+        "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
         return_value=mock_svc,
     ):
         at2 = AppTest.from_file(
@@ -646,13 +626,13 @@ def test_no_dynamic_resource_semantics_and_generic_caption() -> None:
         _select_raw(at2, "F10:1.0")
         body2 = _text_of(at2)
         assert "Replication unit is custom_draw" in body2
-        assert "fleet_draw" not in body2
+        assert "sample_batch" not in body2
         assert "Dynamic" not in body2
 
 
 def test_mutation_forged_record_fails_closed_and_fixed_code() -> None:
-    pkg = build_e2_study_package()
-    pol = build_default_e2_admission_policy(pkg)
+    pkg = build_demo_study_package()
+    pol = build_demo_admission_policy(pkg)
     obj = json.loads(pkg.to_json())
     obj["records"][0]["per_draw_values"][0]["value"] = 0.999
     bad = json.dumps(obj)
@@ -661,17 +641,17 @@ def test_mutation_forged_record_fails_closed_and_fixed_code() -> None:
     bad_pol = AdmissionPolicy(entries=[])
     with pytest.raises(ResearchIngestionError):
         ingest_package(pkg.to_json(), bad_pol)
-    recs = build_admitted_e2_records()
-    e2b = recs[0]
-    mutated = e2b.model_copy(update={"code_sha": "a" * 10})
+    recs = build_demo_records()
+    base = recs[0]
+    mutated = base.model_copy(update={"code_sha": "a" * 10})
     with pytest.raises(ValidationError):
-        type(e2b).model_validate(mutated.model_dump(mode="json"))
+        type(base).model_validate(mutated.model_dump(mode="json"))
     # UI error must show fixed code, not interpolated secret
     secret = "myTokenSecret999"  # noqa: S105
     exc = FileNotFoundError(  # noqa: S108
         f"/Users/bob/Library/secret {secret} payload={{'k':'{secret}'}}"  # noqa: S108
     )
-    with patch("traffictwin.ui.pages.research_registry.RegistryService.with_default_e2") as mock:
+    with patch("traffictwin.ui.pages.research_registry.RegistryService.with_demo") as mock:
         mock.side_effect = exc
         at = AppTest.from_file(
             "src/traffictwin/ui/app_pages/research_registry.py", default_timeout=30
@@ -692,7 +672,7 @@ def test_page_renders_error_state_fixed_reason_only() -> None:
     msg = (  # noqa: E501
         f"ValidationError: field password={payload_secret} /home/alice/.config/token={payload_secret} /tmp/file"  # noqa: E501, S108
     )
-    with patch("traffictwin.ui.pages.research_registry.RegistryService.with_default_e2") as mock:
+    with patch("traffictwin.ui.pages.research_registry.RegistryService.with_demo") as mock:
         mock.side_effect = RuntimeError(msg)
         at = AppTest.from_file(
             "src/traffictwin/ui/app_pages/research_registry.py", default_timeout=30
@@ -711,7 +691,7 @@ def test_page_renders_error_state_fixed_reason_only() -> None:
         assert "password" not in body.lower() or "password" not in body  # must not leak
 
 
-def test_foreign_record_no_e2_claims() -> None:
+def test_foreign_record_no_demo_claims() -> None:
     foreign = ResearchStudyRecord(
         study="FX",
         version="1.0",
@@ -749,7 +729,7 @@ def test_foreign_record_no_e2_claims() -> None:
     mock_svc = Mock(spec=RegistryService)
     mock_svc.snapshot.return_value = snap
     with patch(
-        "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+        "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
         return_value=mock_svc,
     ):
         at = AppTest.from_file(
@@ -759,15 +739,14 @@ def test_foreign_record_no_e2_claims() -> None:
         _select_raw(at, "FX:1.0")
         body = _text_of(at)
         assert "fx_metric" in body
-        assert "offered_task_deadline_attainment" not in body
-        assert "offered_attainment_dla_minus_ingress_dla" not in body
-        assert "fleet_draw" not in body
+        assert "sample_batch" not in body
 
 
 def test_page_does_not_hardcode_scientific_results() -> None:
     import pathlib
 
     src = pathlib.Path("src/traffictwin/ui/pages/research_registry.py").read_text()
-    forbidden = ["0.683619229", "0.715773211", "-0.021222260935", "0.005271433656"]
-    for val in forbidden:
-        assert val not in src, f"UI page must not hard-code scientific result {val}"
+    for rec in build_demo_records():
+        assert rec.title not in src
+        for row in rec.per_draw_values or []:
+            assert str(row.value) not in src

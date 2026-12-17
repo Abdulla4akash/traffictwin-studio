@@ -72,7 +72,7 @@ def test_valid_future_unavailable_without_evidence() -> None:
 
 def test_valid_completed_with_evidence_requires_hashes() -> None:
     rec = _minimal_valid(
-        study="E2",
+        study="Demo",
         version="1.0",
         status=StudyStatus.COMPLETED,
         evidence=EvidenceStanding.RESEARCH_EVIDENCE_FACT,
@@ -106,7 +106,7 @@ def test_valid_completed_with_evidence_requires_hashes() -> None:
         ),
         limitations=["one Manchester incident hour", "four matched draws"],
         non_claims=["no population inference", "no universal superiority"],
-        product_links=["docs/evidence/e2_summary.md", "reports/e2_report.html"],
+        product_links=["docs/evidence/demo_summary.md", "reports/demo_report.html"],
     )
     assert rec.code_sha == HEX40_A
     assert rec.arms == sorted(["off", "jsq", "dla"])
@@ -381,7 +381,7 @@ def test_e3_not_admitted_is_valid_future() -> None:
 
 def test_non_e3_admitted_is_valid_with_hashes() -> None:
     rec = _minimal_valid(
-        study="E2",
+        study="Demo",
         status=StudyStatus.COMPLETED,
         evidence=EvidenceStanding.AVAILABLE,
         admission=AdmissionStatus.ADMITTED,
@@ -568,11 +568,11 @@ def test_malformed_json_rejected() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Discriminating: ensure model does not hardcode E2-only
+# Discriminating: ensure model does not hardcode Demo-only
 # ---------------------------------------------------------------------------
 
 
-def test_generic_study_not_hardcoded_e2() -> None:
+def test_generic_study_not_hardcoded_demo() -> None:
     rec = _minimal_valid(
         study="X-99",
         version="2.1+build.1",

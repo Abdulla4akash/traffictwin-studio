@@ -25,7 +25,7 @@ explicitly supplied references. Authentic package admission is an
 ingestion/service concern (Lane 08 trusted adapter), not inferable from
 study letters in this generic model.
 
-Do not hardcode E2 or E3; this family is generic.
+Study identifiers are supplied by the package.
 
 Admission semantics (declared field, not trusted-package proof)
 -------------------------------------------------------------

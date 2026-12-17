@@ -216,20 +216,14 @@ def test_research_registry_renders_admitted_and_unavailable_truthfully() -> None
     from traffictwin.research_registry.models import AdmissionStatus
     from traffictwin.research_registry.service import RegistryService
 
-    _snap_j4 = RegistryService.with_default_e2().snapshot()
-    _admitted_e2 = [
-        r
-        for r in _snap_j4.records
-        if r.study.startswith("E2") and r.admission_status == AdmissionStatus.ADMITTED
-    ]
-    assert len(_admitted_e2) >= 3, "typed registry must have at least 3 admitted E2"
-    assert all(r.code_sha is not None and len(r.code_sha) == 40 for r in _admitted_e2)
-    _e3_admitted = [
-        r
-        for r in _snap_j4.records
-        if r.study == "E3" and r.admission_status == AdmissionStatus.ADMITTED
-    ]
-    assert len(_e3_admitted) == 0, "typed registry must have zero admitted E3 — no fabrication"
+    snap = RegistryService.with_demo().snapshot()
+    assert len(snap.records) == 3
+    assert all(r.admission_status == AdmissionStatus.ADMITTED for r in snap.records)
+    assert all(r.code_sha and len(r.code_sha) == 40 for r in snap.records)
+    assert all(r.study != "E3" for r in snap.records + snap.unavailable_records)
+    assert "synthetic demo" in lower
+    assert "unavailable" in lower
+    assert "research-evidence fact" not in lower
     # Page must show admitted and expose provenance identities via exact rendered marker
     assert "admitted" in lower
     assert "snapshot fingerprint" in lower
@@ -394,13 +388,13 @@ def test_cross_epic_journey_end_to_end_via_navigation_and_services() -> None:
     # 6. Registry
     from traffictwin.research_registry.service import RegistryService
 
-    snap = RegistryService.with_default_e2().snapshot()
-    assert len(snap.records) >= 3
+    snap = RegistryService.with_demo().snapshot()
+    assert len(snap.records) == 3
     # 7. Provenance/report identities — deterministic fingerprints present
     for rec in snap.records:
-        if rec.study.startswith("E2"):
-            assert rec.code_sha is not None and len(rec.code_sha) == 40
-            assert rec.manifest_hash is not None and len(rec.manifest_hash) == 64
+        assert rec.title.startswith("Synthetic demo")
+        assert rec.code_sha is not None and len(rec.code_sha) == 40
+        assert rec.manifest_hash is not None and len(rec.manifest_hash) == 64
     # No absolute path leakage across journey
     dump = json.dumps(
         {

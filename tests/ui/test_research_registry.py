@@ -15,12 +15,9 @@ from pydantic import ValidationError
 from streamlit.testing.v1 import AppTest
 
 from traffictwin.research_registry.adapters import (
-    E2B_STUDY,
-    E2C_STUDY,
-    E2D_STUDY,
-    build_admitted_e2_records,
-    build_default_e2_admission_policy,
-    build_e2_study_package,
+    build_demo_admission_policy,
+    build_demo_records,
+    build_demo_study_package,
 )
 from traffictwin.research_registry.ingestion import (
     AdmissionPolicy,
@@ -111,120 +108,48 @@ def test_research_registry_app_page_renders_read_only() -> None:
     assert len(at.selectbox) == 1
     assert "Select study" in str(at.selectbox[0].label)
     assert len(at.dataframe) >= 1
-    assert at.selectbox[0].value == "E2b:1.0"
+    assert at.selectbox[0].value == "DemoBase:1.0"
 
 
-def test_select_e2b_exact_identities_metrics_draws() -> None:
+def test_select_synthetic_studies_and_verify_values() -> None:
     at = _run_app_page()
-    assert not at.exception
-    recs = {r.study: r for r in build_admitted_e2_records()}
-    e2b = recs[E2B_STUDY]
-    # default is E2b, but explicitly assert mutation
-    assert at.selectbox[0].value == "E2b:1.0"
-    body = _body(at)
-    assert e2b.code_sha is not None and e2b.code_sha in body
-    assert e2b.manifest_hash is not None and e2b.manifest_hash in body
-    assert "offered_task_deadline_attainment" in body
-    assert "0.683619229" in body
-    assert "0.715773211" in body
-    # per-draw draws and arms
-    assert "0" in body  # draw 0
-    assert "off" in body and "ingress_dla" in body
-    # non-claims/limitations present
-    assert e2b.non_claims is not None and len(e2b.non_claims) > 0
-    assert e2b.non_claims[0][:20] in body
-    # CI should not be declared 95% label for E2b (no interval)
-    assert "Declared summary: Unavailable" in body or "Declared interval" in body
-    # replication caption derived
-    assert "Replication unit is fleet_draw" in body
+    for rec in build_demo_records():
+        _select_raw(at, f"{rec.study}:{rec.version}")
+        body = _body(at)
+        assert "Synthetic demo only" in body and "placeholders" in body
+        assert "RESEARCH-EVIDENCE FACT" not in body
+        assert "ADMITTED RESEARCH" not in body
+        assert rec.code_sha and rec.code_sha in body
+        assert rec.manifest_hash and rec.manifest_hash in body
+        assert rec.non_claims and rec.non_claims[0] in body
+        for row in rec.per_draw_values or []:
+            assert row.metric and row.metric in body
+            assert str(row.value) in body
+        if rec.declared_summary:
+            summary = rec.declared_summary
+            assert f"[{summary.ci_lower}, {summary.ci_upper}]" in body
+            assert summary.method and summary.method in body
+        else:
+            assert "Declared summary: Unavailable" in body
 
 
-def test_select_e2c_exact_metrics_cis_draws() -> None:
+def test_select_unavailable_examples() -> None:
     at = _run_app_page()
-    _select_raw(at, "E2c:1.0")
-    body = _body(at)
-    recs = {r.study: r for r in build_admitted_e2_records()}
-    e2c = recs[E2C_STUDY]
-    assert e2c.code_sha is not None and e2c.code_sha in body
-    assert e2c.manifest_hash is not None and e2c.manifest_hash in body
-    assert "offered_attainment_dla_minus_ingress_dla" in body
-    # per-draw values 4 draws
-    assert "-0.022097034972" in body
-    assert "-0.020825491499" in body
-    # declared interval generic label, not hardcoded 95%
-    assert "Declared interval:" in body
-    assert "Declared 95% interval" not in body
-    # CI bounds
-    assert "-0.02233525407" in body
-    assert "-0.0201092678" in body
-    assert e2c.declared_summary is not None
-    assert e2c.declared_summary.method is not None
-    assert e2c.declared_summary.method in body
-    # replication derived
-    assert "Replication unit is fleet_draw" in body
-
-
-def test_select_e2d_exact_primary_secondary_draws_cis() -> None:
-    at = _run_app_page()
-    _select_raw(at, "E2d:1.0")
-    body = _body(at)
-    recs = {r.study: r for r in build_admitted_e2_records()}
-    e2d = recs[E2D_STUDY]
-    assert e2d.code_sha is not None and e2d.code_sha in body
-    assert e2d.manifest_hash is not None and e2d.manifest_hash in body
-    assert "offered_attainment_per_task_dla_minus_ingress_dla" in body
-    assert "offered_attainment_per_task_dla_minus_dla" in body
-    assert "0.004636732564" in body
-    assert "0.026733767536" in body
-    assert "Declared interval:" in body
-    assert "Declared 95% interval" not in body
-    assert "0.004422143925" in body
-    assert "0.006120723387" in body
-    assert (
-        e2d.declared_summary is not None
-        and e2d.declared_summary.method is not None
-        and e2d.declared_summary.method in body
-    )
-    # secondary metric present via per_draw
-    assert e2d.secondary_metrics is not None
-    assert e2d.secondary_metrics[0] in body
-
-
-def test_select_e0_unavailable_truthful() -> None:
-    at = _run_app_page()
-    _select_raw(at, "E0:1.0")
-    body = _body(at)
-    assert "UNAVAILABLE" in body
-    assert "truthfully UNAVAILABLE" in body
-    assert "DESIGN_UNAVAILABLE" in body or "Experimental design unavailable" in body
-    assert "Research Registry unavailable" not in body  # not global error
-    # must not leak code SHAs for unavailable
-    # ensure unavailable fields show Unavailable, not a SHA
-    assert "E0: historical" in body or "E0" in body
-    # evidence standing from snapshot (not adapter fallback)
-    snap = RegistryService.with_default_e2().snapshot()
-    e0 = snap.get_by_identity("E0", "1.0")
-    assert e0 is not None and e0.evidence_standing == EvidenceStanding.UNAVAILABLE
-    assert e0.admission_status == AdmissionStatus.NOT_ADMITTED
-
-
-def test_select_e1_unavailable_truthful() -> None:
-    at = _run_app_page()
-    _select_raw(at, "E1:1.0")
-    body = _body(at)
-    assert "UNAVAILABLE" in body
-    assert "truthfully UNAVAILABLE" in body
-    assert "DESIGN_UNAVAILABLE" in body or "Experimental design unavailable" in body
-    snap = RegistryService.with_default_e2().snapshot()
-    e1 = snap.get_by_identity("E1", "1.0")
-    assert e1 is not None and e1.evidence_standing == EvidenceStanding.UNAVAILABLE
+    for rec in RegistryService.with_demo().snapshot().unavailable_records:
+        _select_raw(at, f"{rec.study}:{rec.version}")
+        body = _body(at)
+        assert rec.title in body
+        assert "truthfully UNAVAILABLE" in body
+        assert "not_admitted" in body
+        assert "Per-draw values unavailable" in body
+        assert "no lineage edges" in body
 
 
 def test_replication_caption_derived_from_record() -> None:
     at = _run_app_page()
-    _select_raw(at, "E2c:1.0")
+    _select_raw(at, "DemoExtended:1.0")
     body = _body(at)
-    assert "Replication unit is fleet_draw" in body
+    assert "Replication unit is sample_batch" in body
     # foreign record with custom replication_unit must not say fleet_draw
     foreign = ResearchStudyRecord(
         study="F9",
@@ -265,7 +190,7 @@ def test_replication_caption_derived_from_record() -> None:
     mock_svc = Mock(spec=RegistryService)
     mock_svc.snapshot.return_value = snap
     with patch(
-        "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+        "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
         return_value=mock_svc,
     ):
         at2 = _run_app_page()
@@ -274,16 +199,16 @@ def test_replication_caption_derived_from_record() -> None:
         _select_raw(at2, "F9:1.0")
         body2 = _body(at2)
         assert "Replication unit is site_draw" in body2
-        assert "fleet_draw" not in body2
+        assert "sample_batch" not in body2
 
 
 def test_declared_interval_generic_label_and_method_separate() -> None:
     at = _run_app_page()
-    _select_raw(at, "E2c:1.0")
+    _select_raw(at, "DemoExtended:1.0")
     body = _body(at)
     assert "Declared interval:" in body
     assert "Declared 95% interval" not in body
-    assert "two-sided Student-t 95% interval over fleet-draw differences" in body
+    assert "Synthetic example mean and range" in body
     # also probe foreign
     foreign = ResearchStudyRecord(
         study="F8",
@@ -324,7 +249,7 @@ def test_declared_interval_generic_label_and_method_separate() -> None:
     mock_svc = Mock(spec=RegistryService)
     mock_svc.snapshot.return_value = snap
     with patch(
-        "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+        "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
         return_value=mock_svc,
     ):
         at2 = _run_app_page()
@@ -343,14 +268,14 @@ def test_mechanism_derived_from_typed_fields_not_hardcoded() -> None:
         "not Kubernetes deployment."
     )
     at = _run_app_page()
-    _select_raw(at, "E2c:1.0")
+    _select_raw(at, "DemoExtended:1.0")
     body = _body(at)
     assert fabricated not in body
     assert "Placement is deterministic" not in body
     # declared fields still rendered verbatim
-    recs = {r.study: r for r in build_admitted_e2_records()}
-    e2c = recs[E2C_STUDY]
-    assert e2c.question[:20] in body
+    recs = {r.study: r for r in build_demo_records()}
+    extended = recs["DemoExtended"]
+    assert extended.question[:20] in body
     # Foreign without placement also must not show fabricated framing
     foreign = ResearchStudyRecord(
         study="F7",
@@ -389,7 +314,7 @@ def test_mechanism_derived_from_typed_fields_not_hardcoded() -> None:
     mock_svc = Mock(spec=RegistryService)
     mock_svc.snapshot.return_value = snap
     with patch(
-        "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+        "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
         return_value=mock_svc,
     ):
         at2 = _run_app_page()
@@ -400,7 +325,7 @@ def test_mechanism_derived_from_typed_fields_not_hardcoded() -> None:
         assert "F7" in body2
 
 
-def test_foreign_record_shows_no_e2_claims() -> None:
+def test_foreign_record_shows_no_demo_claims() -> None:
     foreign = ResearchStudyRecord(
         study="F6",
         version="2.0",
@@ -438,18 +363,15 @@ def test_foreign_record_shows_no_e2_claims() -> None:
     mock_svc = Mock(spec=RegistryService)
     mock_svc.snapshot.return_value = snap
     with patch(
-        "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+        "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
         return_value=mock_svc,
     ):
         at2 = _run_app_page()
         _select_raw(at2, "F6:2.0")
         body2 = _body(at2)
         assert "F6" in body2 and "foreign_metric" in body2
-        # must not contain E2-specific claims
-        assert "offered_task_deadline_attainment" not in body2
-        assert "offered_attainment_dla_minus_ingress_dla" not in body2
-        assert "offered_attainment_per_task_dla_minus_ingress_dla" not in body2
-        assert "fleet_draw" not in body2
+        # must not contain Demo-specific claims
+        assert "sample_batch" not in body2
 
 
 def test_error_leakage_fixed_code_only_no_paths_secrets_payload() -> None:
@@ -463,7 +385,7 @@ def test_error_leakage_fixed_code_only_no_paths_secrets_payload() -> None:
         f"payload={{'field': '{payload_val}'}}"
     )
     exc = FileNotFoundError(msg)
-    with patch("traffictwin.ui.pages.research_registry.RegistryService.with_default_e2") as mock:
+    with patch("traffictwin.ui.pages.research_registry.RegistryService.with_demo") as mock:
         mock.side_effect = exc
         at = AppTest.from_file(
             "src/traffictwin/ui/app_pages/research_registry.py", default_timeout=30
@@ -497,7 +419,7 @@ def test_error_leakage_fixed_code_only_no_paths_secrets_payload() -> None:
 
 
 def test_default_has_no_e3_and_future_e3_renders_generic() -> None:
-    snap_default = RegistryService.with_default_e2().snapshot()
+    snap_default = RegistryService.with_demo().snapshot()
     assert all(r.study != "E3" for r in snap_default.records)
     assert all(r.study != "E3" for r in snap_default.unavailable_records)
     assert all(r.study not in {"E3", "E3a", "E3b"} for r in snap_default.records)
@@ -548,7 +470,7 @@ def test_default_has_no_e3_and_future_e3_renders_generic() -> None:
     mock_svc = Mock(spec=RegistryService)
     mock_svc.snapshot.return_value = snap_future
     with patch(
-        "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+        "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
         return_value=mock_svc,
     ):
         at = _run_app_page()
@@ -604,7 +526,7 @@ def test_fabricated_caption_absent_for_substring_triggers() -> None:
         mock_svc = Mock(spec=RegistryService)
         mock_svc.snapshot.return_value = snap
         with patch(
-            "traffictwin.ui.pages.research_registry.RegistryService.with_default_e2",
+            "traffictwin.ui.pages.research_registry.RegistryService.with_demo",
             return_value=mock_svc,
         ):
             at = _run_app_page()
@@ -752,12 +674,12 @@ def test_unknown_unadmitted_cannot_enter_snapshot_service() -> None:
             receipts=[],
         )
     # also ingestion must fail for unknown package
-    pkg = build_e2_study_package()
-    # mutate package to include bad_e3 but policy stays E2-only
+    pkg = build_demo_study_package()
+    # mutate package to include bad_e3 but policy stays Demo-only
     obj = json.loads(pkg.to_json())
     obj["records"].append(json.loads(bad_e3.canonical_json()))
     bad_json = json.dumps(obj)
-    pol = build_default_e2_admission_policy(pkg)
+    pol = build_demo_admission_policy(pkg)
     with pytest.raises(ResearchIngestionError):
         ingest_package(bad_json, pol)
     # empty policy must fail
@@ -766,8 +688,8 @@ def test_unknown_unadmitted_cannot_enter_snapshot_service() -> None:
 
 
 def test_forged_mutation_fails_closed_and_error_state_fixed_code() -> None:
-    pkg = build_e2_study_package()
-    pol = build_default_e2_admission_policy(pkg)
+    pkg = build_demo_study_package()
+    pol = build_demo_admission_policy(pkg)
     obj = json.loads(pkg.to_json())
     obj["records"][0]["per_draw_values"][0]["value"] = 0.111
     bad = json.dumps(obj)
@@ -775,7 +697,7 @@ def test_forged_mutation_fails_closed_and_error_state_fixed_code() -> None:
         ingest_package(bad, pol)
     with pytest.raises(ResearchIngestionError):
         ingest_package(pkg.to_json(), AdmissionPolicy(entries=[]))
-    with patch("traffictwin.ui.pages.research_registry.RegistryService.with_default_e2") as mock:
+    with patch("traffictwin.ui.pages.research_registry.RegistryService.with_demo") as mock:
         mock.side_effect = ValueError("typed verification failed")
         at = AppTest.from_file(
             "src/traffictwin/ui/app_pages/research_registry.py", default_timeout=30

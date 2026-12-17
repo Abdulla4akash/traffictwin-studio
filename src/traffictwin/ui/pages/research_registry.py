@@ -1,11 +1,4 @@
-"""Research Registry — read-only, typed Lane 07/08 registry.
-
-Read-only surface backed exclusively by the typed Lane 07/08 registry service
-and the current admitted E2 adapter. No duplicate E2 validators, no hard-coded
-scientific results, no arbitrary file import or network retrieval, no E3.
-E0/E1 appear only with truthful typed UNAVAILABLE standing supplied by the
-adapter.
-"""
+"""Read-only Research Registry with a synthetic demonstration package."""
 
 from __future__ import annotations
 
@@ -13,11 +6,6 @@ import json
 
 import streamlit as st
 
-from traffictwin.research_registry.adapters import (
-    E2B_STUDY,
-    E2C_STUDY,
-    E2D_STUDY,
-)
 from traffictwin.research_registry.models import (
     AdmissionStatus,
     EvidenceStanding,
@@ -32,12 +20,7 @@ SESSION_KEY_SELECTED = "research_registry_selected"
 
 
 def _load_snapshot() -> RegistrySnapshot:
-    """Load typed snapshot via Lane 07/08 service and current E2 adapter.
-
-    Uses the typed service exclusively; verification is delegated to the
-    adapter/service. No fallback heuristic.
-    """
-    service = RegistryService.with_default_e2()
+    service = RegistryService.with_demo()
     snapshot = service.snapshot()
     # Canonical revalidation at boundary
     return RegistrySnapshot.model_validate(snapshot.model_dump(mode="json"))
@@ -66,9 +49,8 @@ def _render_boundaries() -> None:
             "receipt binding. It proves the package was processed as declared."
         )
         st.caption(
-            "Trusted evidence requires the current admitted E2 adapter: exact code SHA "
-            "(40-hex), manifest hash (64-hex), and owner-authorized standing "
-            "RESEARCH-EVIDENCE FACT."
+            "Trusted evidence requires independently verified provenance and authorization. "
+            "An exact code SHA and manifest hash alone cannot establish scientific standing."
         )
         st.caption(
             "Product admission is the standing field plus the typed receipt. "
@@ -83,7 +65,7 @@ def _render_boundaries() -> None:
 def _render_lineage_warning() -> None:
     st.caption(
         "Lineage declares explicit typed relationships only. It does not establish causality, "
-        "and aggregate E2 study results do not supply task-level telemetry."
+        "and aggregate study results do not supply task-level telemetry."
     )
 
 
@@ -125,13 +107,8 @@ def _render_study_list(snapshot: RegistrySnapshot) -> ResearchStudyRecord | None
         st.caption("E3 is absent/unavailable by default; no future E3 record is fabricated.")
     options = [f"{r.study}:{r.version}" for r in all_recs]
     labels = {f"{r.study}:{r.version}": _record_label(r) for r in all_recs}
-    # Preserve selection in session_state — prefer admitted E2b/E2c/E2d when no prior selection
-    preferred = next((o for o in options if o.startswith(f"{E2B_STUDY}:")), None)
-    if preferred is None:
-        preferred = next((o for o in options if o.startswith(f"{E2C_STUDY}:")), None)
-    if preferred is None:
-        preferred = next((o for o in options if o.startswith(f"{E2D_STUDY}:")), None)
-    default_key = preferred or options[0]
+    first = snapshot.records[0] if snapshot.records else all_recs[0]
+    default_key = f"{first.study}:{first.version}"
     current = st.session_state.get(SESSION_KEY_SELECTED, default_key)
     if current not in options:
         current = default_key
@@ -163,8 +140,8 @@ def _render_study_list(snapshot: RegistrySnapshot) -> ResearchStudyRecord | None
         )
     st.dataframe(rows, hide_index=True, width="stretch")
     st.caption(
-        "Structural import identities are sorted canonical; trusted evidence appears only "
-        "for exact admitted E2 studies."
+        "The registry lists studies by identifier and version. Check evidence standing "
+        "separately from admission."
     )
     return found
 
@@ -212,7 +189,9 @@ def _render_identities(record: ResearchStudyRecord) -> None:
                 st.code(val, language=None)
                 st.caption(f"Fingerprint summary: `{fingerprint_summary(val)}`")
     # Also show snapshot fingerprint binding if available via outer scope
-    st.caption("Identities are verified at typed service boundaries.")
+    st.caption(
+        "The service checks identity formats and package bindings. Demo hashes are placeholders."
+    )
 
 
 def _render_design(record: ResearchStudyRecord) -> None:
@@ -325,7 +304,7 @@ def _render_evidence_admission(record: ResearchStudyRecord) -> None:
             "evidence, SHA, or outcome is presented."
         )
     if record.admission_status == AdmissionStatus.ADMITTED:
-        st.caption("Product admission: ADMITTED — explicit admission via typed policy and receipt.")
+        st.caption("Product admission: ADMITTED under the registry policy.")
     else:
         st.caption(f"Product admission: {record.admission_status.value} — not product-admitted.")
 
@@ -479,14 +458,11 @@ def render(config: object) -> None:  # noqa: ANN001, ARG001
         st.title("Research Registry")
         st.caption("TrafficTwin / Research Registry")
 
-    st.caption(
-        "Read-only registry backed exclusively by the typed Lane 07/08 registry service "
-        "and the current admitted E2 adapter. No file import, no network retrieval, no E3."
-    )
+    st.caption("Read-only Research Registry. No file import or network retrieval.")
     st.warning(
-        "This is a read-only registry view. It reproduces only the exact typed records "
-        "and receipts supplied by the adapter; it does not admit new studies or infer causality "
-        "from lineage."
+        "Synthetic demo only. Study values and source hashes are placeholders. "
+        "Admission verifies the example package against the demo policy. "
+        "No experiment was run and no research evidence is supplied."
     )
 
     # Attempt typed construction; render truthful unavailable/error on failure
@@ -530,9 +506,8 @@ def render(config: object) -> None:  # noqa: ANN001, ARG001
         st.code(json.dumps(selected.model_dump(mode="json"), indent=2), language="json")
     with st.expander("Advanced: reproduction identities"):
         st.caption(
-            "Reproducibility identities are the exact code SHA, manifest hash, evaluator, "
-            "actor, trace, and replication seeds rendered above; no additional identifiers "
-            "are fabricated."
+            "Reproducibility fields come from the selected record. "
+            "The demo uses placeholder hashes and synthetic batches."
         )
         st.code(
             json.dumps(

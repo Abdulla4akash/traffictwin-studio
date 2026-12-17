@@ -7,8 +7,8 @@ import json
 import pytest
 
 from traffictwin.research_registry.adapters import (
-    build_default_e2_admission_policy,
-    build_e2_study_package,
+    build_demo_admission_policy,
+    build_demo_study_package,
     build_unavailable_index_records,
 )
 from traffictwin.research_registry.ingestion import (
@@ -58,7 +58,7 @@ def test_service_empty_policy_attacker_cannot_pollute_links_lineage_get() -> Non
         admission_status=AdmissionStatus.ADMITTED,
         code_sha="a" * 40,
         manifest_hash="c" * 64,
-        product_links=["docs/closure/v08_alignment/strategy_matrix.json"],
+        product_links=["docs/example.json"],
         limitations=["Attacker limitation"],
     )
     pkg = ResearchStudyPackage.build(records=[rec], lineage_edges=[])
@@ -74,8 +74,8 @@ def test_service_empty_policy_attacker_cannot_pollute_links_lineage_get() -> Non
 
 
 def test_service_model_copy_tampering_fails_and_not_in_snapshot() -> None:
-    pkg = build_e2_study_package()
-    pol = build_default_e2_admission_policy(pkg)
+    pkg = build_demo_study_package()
+    pol = build_demo_admission_policy(pkg)
     svc = RegistryService(pol)
     svc.ingest(pkg.to_json())
     # Tamper via JSON drift should fail due to fingerprint/allowlist
@@ -100,36 +100,37 @@ def test_service_model_copy_tampering_fails_and_not_in_snapshot() -> None:
 
 def test_service_unavailable_only_via_explicit_opt_in() -> None:
     unavailable = build_unavailable_index_records()
-    e2_pkg = build_e2_study_package()
-    e2_pol = build_default_e2_admission_policy(e2_pkg)
-    # Generic service without opt-in has no E0/E1
-    svc = RegistryService(e2_pol)
-    svc.ingest(e2_pkg.to_json())
+    demo_pkg = build_demo_study_package()
+    demo_pol = build_demo_admission_policy(demo_pkg)
+    # Generic service without opt-in has no MissingData/MissingManifest
+    svc = RegistryService(demo_pol)
+    svc.ingest(demo_pkg.to_json())
     snap = svc.snapshot()
-    assert snap.get_by_identity("E0", "1.0") is None
-    assert snap.get_by_identity("E1", "1.0") is None
+    assert snap.get_by_identity("MissingData", "1.0") is None
+    assert snap.get_by_identity("MissingManifest", "1.0") is None
     assert len(snap.unavailable_records) == 0
     # With explicit opt-in they appear in unavailable_records, not records
     svc.include_unavailable(unavailable)
     snap2 = svc.snapshot()
-    assert snap2.get_by_identity("E0", "1.0") is not None
-    assert snap2.get_by_identity("E1", "1.0") is not None
-    assert snap2.get_by_identity("E0", "1.0").status == StudyStatus.UNAVAILABLE  # type: ignore[union-attr]
-    assert snap2.get_by_identity("E1", "1.0").status == StudyStatus.UNAVAILABLE  # type: ignore[union-attr]
-    assert snap2.get_by_identity("E0", "1.0").admission_status == AdmissionStatus.NOT_ADMITTED  # type: ignore[union-attr]
+    assert snap2.get_by_identity("MissingData", "1.0") is not None
+    assert snap2.get_by_identity("MissingManifest", "1.0") is not None
+    assert snap2.get_by_identity("MissingData", "1.0").status == StudyStatus.UNAVAILABLE  # type: ignore[union-attr]
+    assert snap2.get_by_identity("MissingManifest", "1.0").status == StudyStatus.UNAVAILABLE  # type: ignore[union-attr]
+    assert (
+        snap2.get_by_identity("MissingData", "1.0").admission_status == AdmissionStatus.NOT_ADMITTED
+    )  # type: ignore[union-attr]
     assert len(snap2.records) == 3
     assert len(snap2.unavailable_records) == 2
-    assert snap2.get_by_identity("E1", "1.0").evidence_standing == EvidenceStanding.UNAVAILABLE  # type: ignore[union-attr]
-    # E1/E0 limitations contain completed-but-unavailable language, not PLANNED
-    e1 = snap2.get_by_identity("E1", "1.0")
-    assert e1 is not None and e1.limitations is not None
-    assert "completed historically" in e1.limitations[0].lower()
-    assert "cannot admit or reproduce" in e1.limitations[0].lower()
+    assert (
+        snap2.get_by_identity("MissingManifest", "1.0").evidence_standing
+        == EvidenceStanding.UNAVAILABLE
+    )  # type: ignore[union-attr]
+    assert snap2.unavailable_records == unavailable
 
 
 def test_service_snapshot_admitted_contract() -> None:
     # Snapshot records must always be ADMITTED with hashes; unavailable in separate list
-    svc = RegistryService.with_default_e2()
+    svc = RegistryService.with_demo()
     snap = svc.snapshot()
     for r in snap.records:
         assert r.admission_status == AdmissionStatus.ADMITTED
@@ -144,7 +145,7 @@ def test_service_snapshot_admitted_contract() -> None:
 
 
 def test_service_snapshot_deterministic_and_no_injection() -> None:
-    svc = RegistryService.with_default_e2()
+    svc = RegistryService.with_demo()
     snap1 = svc.snapshot()
     snap2 = svc.snapshot()
     assert snap1.snapshot_fingerprint == snap2.snapshot_fingerprint

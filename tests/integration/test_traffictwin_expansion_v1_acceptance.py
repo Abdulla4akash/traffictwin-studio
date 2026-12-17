@@ -58,7 +58,7 @@ def test_validator_passes_and_is_deterministic() -> None:
     # Integration provenance
     assert r1["integration_provenance"]["synthetic_execution_available"] is True
     assert r1["integration_provenance"]["provider_blocked_truthful"] is True
-    assert r1["integration_provenance"]["e2_admitted_count"] >= 3
+    assert r1["integration_provenance"]["registry_admitted_count"] == 3
     assert r1["integration_provenance"]["replay_deterministic"] is True
     # No absolute path leakage
     blob = json.dumps(r1, sort_keys=True)
@@ -270,7 +270,7 @@ def test_validator_check_08_proves_fail_closed_ingestion() -> None:
     """Discriminating: a superficial 'snapshot lacks E3' check would pass without proving fail-closed handling.
 
     Prove that a structurally valid future E3 package is rejected by the real ingestion path
-    (RegistryService with authoritative E2 allowlist) and that the snapshot remains unchanged.
+    (RegistryService with the synthetic demo allowlist) and that the snapshot remains unchanged.
     A prior superficial implementation that only observed a default snapshot would not exercise ingestion.
     """
     from scripts.validate_traffictwin_expansion_v1 import run_all_checks
@@ -282,10 +282,6 @@ def test_validator_check_08_proves_fail_closed_ingestion() -> None:
     assert "no E3 admitted" in by_id["08"].detail
 
     # Direct public-model proof: build structurally valid future E3 package and attempt ingestion
-    from traffictwin.research_registry.adapters import (
-        build_default_e2_admission_policy,
-        build_e2_study_package,
-    )
     from traffictwin.research_registry.ingestion import ResearchStudyPackage
     from traffictwin.research_registry.models import (
         AdmissionStatus,
@@ -295,8 +291,6 @@ def test_validator_check_08_proves_fail_closed_ingestion() -> None:
     )
     from traffictwin.research_registry.service import RegistryService
 
-    authoritative_pkg = build_e2_study_package()
-    policy = build_default_e2_admission_policy(authoritative_pkg)
     fake_record = ResearchStudyRecord(
         study="E3",
         version="1.0",
@@ -326,8 +320,7 @@ def test_validator_check_08_proves_fail_closed_ingestion() -> None:
         product_links=None,
     )
     fake_pkg = ResearchStudyPackage.build(records=[fake_record])
-    svc = RegistryService(policy)
-    svc.ingest_package(authoritative_pkg)
+    svc = RegistryService.with_demo()
     before_fp = svc.snapshot().snapshot_fingerprint
     before_ids = {(r.study, r.version) for r in svc.snapshot().records}
     try:
@@ -532,26 +525,19 @@ def test_research_registry_inspectable_and_e3_absent() -> None:
     from traffictwin.research_registry.models import AdmissionStatus
     from traffictwin.research_registry.service import RegistryService
 
-    svc = RegistryService.with_default_e2()
-    snap = svc.snapshot()
-    assert len([r for r in snap.records if r.study.startswith("E2")]) >= 3
-    assert (
-        len(
-            [
-                r
-                for r in snap.records
-                if r.study == "E3" and r.admission_status == AdmissionStatus.ADMITTED
-            ]
-        )
-        == 0
-    )
-    # Each admitted E2 has exact 40-hex code SHA and 64-hex manifest
+    snap = RegistryService.with_demo().snapshot()
+    assert {r.study for r in snap.records} == {"DemoBase", "DemoExtended", "DemoUnique"}
+    assert all(r.study != "E3" for r in snap.records + snap.unavailable_records)
+    assert len(snap.receipts) == 1
+    assert snap.receipts[0].lineage_fingerprint == snap.lineage.fingerprint()
     for rec in snap.records:
-        if rec.study.startswith("E2") and rec.admission_status == AdmissionStatus.ADMITTED:
-            assert rec.code_sha is not None and len(rec.code_sha) == 40
-            assert rec.manifest_hash is not None and len(rec.manifest_hash) == 64
-            assert all(c in "0123456789abcdef" for c in rec.code_sha)
-            assert all(c in "0123456789abcdef" for c in rec.manifest_hash)
+        assert rec.admission_status == AdmissionStatus.ADMITTED
+        assert rec.evidence_standing.value == "available"
+        assert rec.title.startswith("Synthetic demo")
+        assert rec.code_sha is not None and len(rec.code_sha) == 40
+        assert rec.manifest_hash is not None and len(rec.manifest_hash) == 64
+        assert all(c in "0123456789abcdef" for c in rec.code_sha)
+        assert all(c in "0123456789abcdef" for c in rec.manifest_hash)
 
 
 def test_manchester_source_operations_inspectable_offline_secret_free() -> None:
@@ -596,17 +582,20 @@ def test_portable_artifacts_contain_no_absolute_paths() -> None:
     import tempfile
 
     from traffictwin.demo.workspace import initialise_workspace
-    from traffictwin.evidence_admission.e2_research import load_admitted_builtin_e2_research
-    from traffictwin.reporting.e2_research import build_e2_research_exports
+    from traffictwin.research_registry.adapters import build_demo_study_package
+    from traffictwin.research_registry.service import RegistryService
     from traffictwin.synthetic.whatif_pair import (
         WhatIfPairRequest,
         WhatIfVariationOverrides,
         receipt_to_portable_dict,
     )
 
-    pkg, receipt = load_admitted_builtin_e2_research()
-    exports = build_e2_research_exports(pkg, receipt)
-    for blob in (exports.json, exports.csv, exports.markdown):
+    snap = RegistryService.with_demo().snapshot()
+    for blob in (
+        build_demo_study_package().to_json(),
+        snap.model_dump_json(),
+        snap.receipts[0].model_dump_json(),
+    ):
         assert "/Users/" not in blob
         assert "/home/" not in blob
         assert "/tmp/" not in blob
@@ -682,7 +671,7 @@ def test_validator_provenance_is_bound_to_verdict_and_navigation_not_swallowed(
     ]
     assert receipt_pass["integration_provenance"]["provider_blocked_truthful"] is True
     assert receipt_pass["integration_provenance"]["synthetic_execution_available"] is True
-    assert receipt_pass["integration_provenance"]["e2_admitted_count"] >= 3
+    assert receipt_pass["integration_provenance"]["registry_admitted_count"] == 3
     assert receipt_pass["integration_provenance"]["replay_deterministic"] is True
     # Deterministic fingerprints restore
     receipt_again = build_validator_receipt(run_all_checks())

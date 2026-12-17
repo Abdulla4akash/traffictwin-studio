@@ -17,9 +17,9 @@ from traffictwin.research_registry.lineage import (
 
 
 def _edge(
-    source_study: str = "E2b",
+    source_study: str = "DemoBase",
     source_version: str = "1.0",
-    target_study: str = "E2c",
+    target_study: str = "DemoExtended",
     target_version: str = "1.0",
     relationship: RelationshipType = RelationshipType.EXTENDS,
     declared_source: str = "docs/src.md",
@@ -67,17 +67,21 @@ def test_valid_edge_fingerprint_deterministic() -> None:
 
 
 def test_valid_graph_sorted_and_frozen() -> None:
-    n1 = _node("E2b", "1.0")
-    n2 = _node("E2c", "1.0")
-    n3 = _node("E2d", "1.0")
-    e1 = _edge(source_study="E2b", target_study="E2c", relationship=RelationshipType.EXTENDS)
+    n1 = _node("DemoBase", "1.0")
+    n2 = _node("DemoExtended", "1.0")
+    n3 = _node("DemoUnique", "1.0")
+    e1 = _edge(
+        source_study="DemoBase", target_study="DemoExtended", relationship=RelationshipType.EXTENDS
+    )
     e2 = _edge(
-        source_study="E2c", target_study="E2d", relationship=RelationshipType.CONSTRUCT_VALIDITY
+        source_study="DemoExtended",
+        target_study="DemoUnique",
+        relationship=RelationshipType.CONSTRUCT_VALIDITY,
     )
     g = LineageGraph.build([n3, n1, n2], [e2, e1])
     # Normalized sorted
-    assert g.nodes[0].study == "E2b"
-    assert g.edges[0].source_study == "E2b"
+    assert g.nodes[0].study == "DemoBase"
+    assert g.edges[0].source_study == "DemoBase"
     assert g.fingerprint() == hashlib.sha256(g.canonical_json().encode()).hexdigest()
     # Frozen
     with pytest.raises((ValidationError, AttributeError, TypeError)):
@@ -108,8 +112,8 @@ def test_graph_ancestors_successors_topological() -> None:
 
 
 def test_graph_deterministic_fingerprint_roundtrip() -> None:
-    n1 = _node("E2b", "1.0")
-    n2 = _node("E2c", "1.0")
+    n1 = _node("DemoBase", "1.0")
+    n2 = _node("DemoExtended", "1.0")
     e1 = _edge()
     g1 = LineageGraph.build([n1, n2], [e1])
     g2 = LineageGraph.model_validate(json.loads(g1.canonical_json()))
@@ -122,8 +126,8 @@ def test_graph_deterministic_fingerprint_roundtrip() -> None:
 
 
 def test_duplicate_edge_rejected() -> None:
-    n1 = _node("E2b", "1.0")
-    n2 = _node("E2c", "1.0")
+    n1 = _node("DemoBase", "1.0")
+    n2 = _node("DemoExtended", "1.0")
     e1 = _edge()
     # Build with duplicate same edge twice (same fingerprint)
     with pytest.raises(ValidationError, match="duplicate"):
@@ -131,22 +135,27 @@ def test_duplicate_edge_rejected() -> None:
 
 
 def test_duplicate_node_rejected() -> None:
-    n1 = _node("E2b", "1.0")
+    n1 = _node("DemoBase", "1.0")
     with pytest.raises(ValidationError, match="duplicate"):
         LineageGraph(nodes=[n1, n1], edges=[])
 
 
 def test_unknown_endpoint_rejected() -> None:
-    n1 = _node("E2b", "1.0")
+    n1 = _node("DemoBase", "1.0")
     # Edge references missing target
-    e = _edge(source_study="E2b", target_study="E2c")
+    e = _edge(source_study="DemoBase", target_study="DemoExtended")
     with pytest.raises(ValidationError, match="not in nodes"):
         LineageGraph.build([n1], [e])
 
 
 def test_self_edge_rejected() -> None:
     with pytest.raises(ValidationError, match="self-edge"):
-        _edge(source_study="E2b", target_study="E2b", source_version="1.0", target_version="1.0")
+        _edge(
+            source_study="DemoBase",
+            target_study="DemoBase",
+            source_version="1.0",
+            target_version="1.0",
+        )
 
 
 def test_cycle_rejected_where_dag_required() -> None:
@@ -212,8 +221,8 @@ def test_model_copy_bypass_defeated() -> None:
     # Mutate via object.__setattr__ to bypass frozen
     object.__setattr__(copied, "rationale", "mutated rationale without updating fingerprint")
     # Now revalidate at graph boundary should fail because fingerprint drift
-    n1 = _node("E2b", "1.0")
-    n2 = _node("E2c", "1.0")
+    n1 = _node("DemoBase", "1.0")
+    n2 = _node("DemoExtended", "1.0")
     with pytest.raises(ValidationError, match="fingerprint drift"):
         LineageGraph.build([n1, n2], [copied])
 

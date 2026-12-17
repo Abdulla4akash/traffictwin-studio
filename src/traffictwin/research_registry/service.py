@@ -13,7 +13,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from traffictwin.research_registry.adapters import (
-    build_e2_study_package,
+    build_demo_admission_policy,
+    build_demo_study_package,
     build_unavailable_index_records,
 )
 from traffictwin.research_registry.ingestion import (
@@ -182,10 +183,7 @@ class RegistryService:
 
     The generic service only snapshots records and exact lineage edges explicitly
     imported/constructed into that instance. It never infers edges or injects
-    unavailable index records from study-letter names. The built-in E2 convenience
-    explicitly opts into the supported unavailable index and carries its declared
-    E2 lineage via the ingested package; that opt-in is visible at construction
-    (with_default_e2) and not a fallback in generic snapshot/get.
+    unavailable index records from study-letter names.
     """
 
     def __init__(self, admission_policy: AdmissionPolicy) -> None:
@@ -327,13 +325,9 @@ class RegistryService:
         return None
 
     @classmethod
-    def with_default_e2(cls) -> RegistryService:
-        """Convenience: service preloaded with exact E2 package and explicit unavailable index."""
-        pkg = build_e2_study_package()
-        from traffictwin.research_registry.adapters import build_default_e2_admission_policy
-
-        policy = build_default_e2_admission_policy(pkg)
-        svc = cls(policy)
-        svc.ingest_package(pkg)
+    def with_demo(cls) -> RegistryService:
+        """Load the synthetic examples through the normal admission path."""
+        svc = cls(build_demo_admission_policy())
+        svc.ingest_package(build_demo_study_package())
         svc.include_unavailable(build_unavailable_index_records())
         return svc

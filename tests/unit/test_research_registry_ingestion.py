@@ -8,8 +8,8 @@ import pytest
 from pydantic import ValidationError
 
 from traffictwin.research_registry.adapters import (
-    build_default_e2_admission_policy,
-    build_e2_study_package,
+    build_demo_admission_policy,
+    build_demo_study_package,
 )
 from traffictwin.research_registry.ingestion import (
     AdmissionPolicy,
@@ -60,12 +60,12 @@ def _minimal_record(
 
 
 def _build_valid_package() -> ResearchStudyPackage:
-    # Use E2 package as valid example (exact admitted)
-    return build_e2_study_package()
+    # Use Demo package as valid example (exact admitted)
+    return build_demo_study_package()
 
 
 def _build_policy_for(pkg: ResearchStudyPackage) -> AdmissionPolicy:
-    return build_default_e2_admission_policy(pkg)
+    return build_demo_admission_policy(pkg)
 
 
 # ---------------------------------------------------------------------------
@@ -73,7 +73,7 @@ def _build_policy_for(pkg: ResearchStudyPackage) -> AdmissionPolicy:
 # ---------------------------------------------------------------------------
 
 
-def test_valid_e2_ingestion_succeeds() -> None:
+def test_valid_demo_ingestion_succeeds() -> None:
     pkg = _build_valid_package()
     pol = _build_policy_for(pkg)
     pkg_json = pkg.to_json()
@@ -304,11 +304,11 @@ def test_future_e3_package_rejected_without_exact_policy() -> None:
         ],
     )
     pkg = ResearchStudyPackage.build(records=[rec], lineage_edges=[])
-    # Policy only for E2, not E3
-    e2_pkg = _build_valid_package()
-    pol_e2 = _build_policy_for(e2_pkg)
+    # Policy only for Demo, not E3
+    demo_pkg = _build_valid_package()
+    pol_demo = _build_policy_for(demo_pkg)
     with pytest.raises(ResearchIngestionError, match="not in admission allowlist"):
-        ingest_package(pkg.to_json(), pol_e2)
+        ingest_package(pkg.to_json(), pol_demo)
     # With exact E3 policy, it should succeed
     pol_e3 = AdmissionPolicy(
         entries=[
@@ -345,12 +345,12 @@ def test_unknown_package_fails_closed() -> None:
 
 
 def test_prefix_not_trusted() -> None:
-    # Policy for E2b should not trust E2b-extended prefix
+    # Policy for DemoBase should not trust DemoBase-extended prefix
     pkg = _build_valid_package()
     pol = _build_policy_for(pkg)
-    # Craft a package with study E2b prefix variant
+    # Craft a package with study DemoBase prefix variant
     rec = ResearchStudyRecord(
-        study="E2b-extra",
+        study="DemoBase-extra",
         version="1.0",
         title="Fake",
         question="Fake question with sufficient valid length for testing prefix trust?",
@@ -435,9 +435,9 @@ def test_no_external_retrieval_or_workload() -> None:
     assert "subprocess" not in all_imports
     assert "httpx" not in all_imports
     assert "requests" not in all_imports
-    # No eval_sumo or run_e2
+    # No evaluator or experiment dependencies
     assert "eval_sumo" not in src
-    assert "run_e2" not in src
+    assert "traffictwin.experiments" not in src
 
 
 def test_conflict_on_same_identity_different_content() -> None:
@@ -499,10 +499,10 @@ def test_missing_sha_hash_fails_closed_via_generic_ingestion() -> None:
     pol_empty = AdmissionPolicy(entries=[])
     with pytest.raises(ResearchIngestionError, match="ADMITTED|requires exact|unavailable"):
         ingest_package(pkg.to_json(), pol_empty)
-    # Also fails with E2 policy (not allowlisted)
-    e2_pol = _build_policy_for(_build_valid_package())
+    # Also fails with Demo policy (not allowlisted)
+    demo_pol = _build_policy_for(_build_valid_package())
     with pytest.raises(ResearchIngestionError):
-        ingest_package(pkg.to_json(), e2_pol)
+        ingest_package(pkg.to_json(), demo_pol)
 
 
 def test_not_admitted_records_fail_closed_even_with_empty_policy() -> None:
@@ -534,7 +534,7 @@ def test_empty_policy_attacker_text_product_links_fail_closed() -> None:
         admission_status=AdmissionStatus.ADMITTED,
         code_sha=HEX40_A,
         manifest_hash=HEX64_A,
-        product_links=["docs/closure/v08_alignment/strategy_matrix.json"],
+        product_links=["docs/example.json"],
         limitations=["Attacker injected limitation to pollute snapshot"],
     )
     pkg = ResearchStudyPackage.build(records=[rec], lineage_edges=[])
@@ -542,9 +542,9 @@ def test_empty_policy_attacker_text_product_links_fail_closed() -> None:
     with pytest.raises(ResearchIngestionError, match="not in admission allowlist"):
         ingest_package(pkg.to_json(), pol_empty)
     # Also attacker trying to inject extra product link not in policy
-    e2_pol = _build_policy_for(_build_valid_package())
+    demo_pol = _build_policy_for(_build_valid_package())
     with pytest.raises(ResearchIngestionError):
-        ingest_package(pkg.to_json(), e2_pol)
+        ingest_package(pkg.to_json(), demo_pol)
 
 
 def test_model_copy_tampering_fails_closed() -> None:
@@ -570,8 +570,8 @@ def test_model_copy_tampering_fails_closed() -> None:
         ingest_package(bad2, pol)
 
 
-def test_explicit_e0_e1_unavailable_only_via_opt_in_not_generic() -> None:
-    # Generic ingestion of E0/E1 must fail; only explicit unavailable opt-in succeeds
+def test_explicit_unavailable_only_via_opt_in_not_generic() -> None:
+    # Unavailable examples require explicit opt-in.
     from traffictwin.research_registry.adapters import build_unavailable_index_records
     from traffictwin.research_registry.service import RegistryService
 
@@ -582,21 +582,23 @@ def test_explicit_e0_e1_unavailable_only_via_opt_in_not_generic() -> None:
     with pytest.raises(ResearchIngestionError):
         ingest_package(pkg_unavail.to_json(), pol)
     # Explicit opt-in via service succeeds and they stay in unavailable_records
-    e2_pkg = _build_valid_package()
-    e2_pol = _build_policy_for(e2_pkg)
-    svc = RegistryService(e2_pol)
-    svc.ingest(e2_pkg.to_json())
+    demo_pkg = _build_valid_package()
+    demo_pol = _build_policy_for(demo_pkg)
+    svc = RegistryService(demo_pol)
+    svc.ingest(demo_pkg.to_json())
     svc.include_unavailable(unavailable)
     snap = svc.snapshot()
-    assert snap.get_by_identity("E0", "1.0") is not None
-    assert snap.get_by_identity("E1", "1.0") is not None
-    assert snap.get_by_identity("E0", "1.0").evidence_standing == EvidenceStanding.UNAVAILABLE  # type: ignore[union-attr]
-    assert snap.get_by_identity("E1", "1.0").status == StudyStatus.UNAVAILABLE  # type: ignore[union-attr]
+    assert snap.get_by_identity("MissingData", "1.0") is not None
+    assert snap.get_by_identity("MissingManifest", "1.0") is not None
+    assert (
+        snap.get_by_identity("MissingData", "1.0").evidence_standing == EvidenceStanding.UNAVAILABLE
+    )  # type: ignore[union-attr]
+    assert snap.get_by_identity("MissingManifest", "1.0").status == StudyStatus.UNAVAILABLE  # type: ignore[union-attr]
     # They must be in unavailable_records, not records
-    assert all(r.study not in {"E0", "E1"} for r in snap.records)
+    assert all(r.study not in {"MissingData", "MissingManifest"} for r in snap.records)
     assert len(snap.unavailable_records) == 2
     # Product links / limitations from unavailable must not leak — test attacker cannot pollute  # noqa: E501
-    e2_snap = svc.snapshot()
+    demo_snap = svc.snapshot()
     attacker_lim = "Attacker injected limitation"
-    assert attacker_lim not in e2_snap.limitations()
-    assert attacker_lim not in e2_snap.product_links()
+    assert attacker_lim not in demo_snap.limitations()
+    assert attacker_lim not in demo_snap.product_links()
