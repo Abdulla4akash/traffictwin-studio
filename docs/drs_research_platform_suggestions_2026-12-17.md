@@ -239,6 +239,16 @@ Done when: one person from outside the project passes the 15-minute test unaided
 
 The owner chose Apache-2.0 on 17 December 2026. This section is the result of a read-only inventory at `7add19fe`. Nothing has been changed. The licence is not in force until a reviewed commit adds it.
 
+### 8.0 The owner's intent
+
+Stated on 17 December 2026: people may use the software free of charge for now, and should cite the author.
+
+- Apache-2.0 gives the free use.
+- No open-source licence can make academic citation a legal condition. Citation is requested through `CITATION.cff`, a sentence in the README and the About page, and a `NOTICE` file. Apache-2.0 requires every redistribution to keep the `NOTICE` text, so the request travels with each copy.
+- "For now" has a limit. A version released under Apache-2.0 stays under it permanently. The owner can choose different terms for later versions, as long as outside contributions are accepted only under terms that allow it.
+
+A complete licence change was prepared and tested on a local branch (`licence/apache-2.0-20261217`). It is not published. It waits for the owner's confirmation of the point above.
+
 ### 8.1 What the licence can cover
 
 The owner's own work: the source in `src/`, `scripts/`, `gpu/` and `tests/`, the hand-written synthetic scenarios and fixtures, the web assets in `src/traffictwin/release/`, and the product documentation. No third-party copyright notice was found in the packaged JavaScript, CSS or HTML.
