@@ -72762,7 +72762,7 @@
           "title": "Description"
         },
         "licence_statement": {
-          "default": "TrafficTwin repository licence is not specified; this crate grants no additional reuse rights.",
+          "default": "The TrafficTwin software is licensed under Apache-2.0; this crate grants no additional reuse rights over the evidence it contains.",
           "maxLength": 2000,
           "minLength": 1,
           "title": "Licence Statement",
@@ -98674,7 +98674,7 @@
           "type": "string"
         },
         "licence_status": {
-          "default": "Licence not yet specified.",
+          "default": "Software: Apache-2.0. Source data: permission required.",
           "title": "Licence Status",
           "type": "string"
         },

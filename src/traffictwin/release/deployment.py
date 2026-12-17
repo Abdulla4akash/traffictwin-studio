@@ -139,7 +139,7 @@ def stage_synthetic_demo_site(
         warnings=[
             "This site contains deterministic synthetic fixtures only.",
             "It is not live Manchester data or external VEC/SUMO validation.",
-            "The repository licence has not yet been specified.",
+            "The software is licensed under Apache-2.0. Please cite it in research.",
         ],
     )
     pages["site-manifest.json"] = (manifest.to_json() + "\n").encode("utf-8")

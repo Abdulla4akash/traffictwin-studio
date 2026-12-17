@@ -17,12 +17,14 @@ import yaml
 from typer.main import get_command
 
 from traffictwin.cli import app
+from traffictwin.release.metadata import current_release_metadata
 from traffictwin.ui.source_links import REPOSITORY_URL, SOURCE_BASE
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDES = [
     "README.md",
     "CONTRIBUTING.md",
+    "THIRD_PARTY_NOTICES.md",
     "docs/index.md",
     "docs/reference-index.md",
     "docs/reference/generated/command_index.md",
@@ -106,6 +108,30 @@ def test_studio_installation_citation_and_app_links_share_one_repository() -> No
         assert f"]({demo})" in (ROOT / path).read_text(encoding="utf-8"), path
     issue = (ROOT / ".github/ISSUE_TEMPLATE/bug_report.md").read_text(encoding="utf-8")
     assert f"{REPOSITORY_URL}/tree/main/examples" in issue
+
+
+def test_licence_is_stated_once_and_consistently() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
+    licence = "Apache-2.0"
+    assert project["license"] == citation["license"] == licence
+    assert current_release_metadata().licence_status == licence
+    assert project["license-files"] == ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
+    text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert "Apache License" in text and "Version 2.0, January 2004" in text
+    notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
+    assert "CITATION.cff" in notice and "THIRD_PARTY_NOTICES.md" in notice
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "](LICENSE)" in readme and "](CITATION.cff)" in readme
+    assert "](THIRD_PARTY_NOTICES.md)" in readme
+    about = (ROOT / "src/traffictwin/ui/pages/about.py").read_text(encoding="utf-8")
+    assert licence in about and "not yet specified" not in about
+    # Every excepted location named in the notices must still exist.
+    exceptions = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    locations = re.findall(r"`((?:src|tests|docs)/[^`]+)`", exceptions)
+    assert len(locations) >= 15
+    for location in locations:
+        assert (ROOT / location).exists(), location
 
 
 def test_streamlit_usage_statistics_are_off_in_checkout_and_installed_workbench() -> None:

@@ -1525,8 +1525,8 @@ traffictwin integration tos stage-public-atlas "$TOS_DATA_PATH" \
   --output public-tos-atlas --confirm-publication-permission
 ```
 
-Do not use the attestation flag as a substitute for actual written permission. The repository also
-requires an explicit licence before public source reuse terms are clear.
+Do not use the attestation flag as a substitute for actual written permission. The software's
+Apache-2.0 licence does not cover source data.
 
 ## Reproducibility And Quality Assurance
 
@@ -1662,7 +1662,6 @@ the calculated values. Report content and calculation remain separate.
 - No completed formal expert/operator/participant study.
 - No formal WCAG, keyboard, screen-reader, or contrast evaluation.
 - No authentication, multi-user settings, or production operations controls.
-- No repository licence file yet.
 - TOS conversion remains blocked by missing producer/writer/checkpoint, persistent identity,
   eventual completion, action-target/link, trip/SUMO, and fixture-permission evidence.
 

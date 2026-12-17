@@ -961,7 +961,7 @@ profiles outside the Streamlit session.
 About shows package version, synthetic generator version, metric version, diagnostic ruleset
 version, provenance schema version, Python version, commit hash when available, and licence status.
 It also states the custom-metric trust boundary: explicit local registration, two-run repeatability
-checking, isolated failures, no uploads, and no sandbox. The licence remains not yet specified.
+checking, isolated failures, no uploads, and no sandbox. The software is licensed under Apache-2.0.
 
 ## Statistical Study
 

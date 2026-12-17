@@ -46,7 +46,7 @@ class TosSupervisorPackManifest(BaseModel):
     classification: str = "private_research_material"
     synthetic: bool = False
     publication_permission_required: bool = True
-    licence_status: str = "Licence not yet specified."
+    licence_status: str = "Software: Apache-2.0. Source data: permission required."
     package_fingerprint: str
     package_commit: str | None
     semantics_source_commit: str
@@ -254,7 +254,7 @@ Start with `results/research-report.html`, then inspect `results/results-atlas.h
 `checksums.sha256` before review.
 
 Public sharing remains blocked until source-data permission is explicitly recorded. The
-TrafficTwin repository licence is also not yet specified.
+TrafficTwin software is licensed under Apache-2.0. That licence does not cover source data.
 """
 
 

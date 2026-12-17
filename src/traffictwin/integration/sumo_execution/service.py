@@ -150,8 +150,8 @@ def preset_definition(preset: SumoExecutionPreset) -> SumoRunPreset:
             "SUMO scenario files."
         ),
         licence_statement=(
-            "TrafficTwin repository licence is unspecified; generated results are not "
-            "redistributable beyond the repository boundary."
+            "The scenario inputs are original TrafficTwin work licensed under Apache-2.0. "
+            "Results generated from them may be redistributed with attribution."
         ),
         description=(
             "Two-minute synthetic smoke run proving controlled local SUMO execution "
@@ -1217,12 +1217,11 @@ def _write_manifest(
                 ),
                 "sumo_version": request.sumo_version,
                 "source_commit": None,
-                "licence_spdx": "LicenseRef-TrafficTwin-Repository-Unspecified",
+                "licence_spdx": "Apache-2.0",
                 "retrieval_date": now.date().isoformat(),
-                "redistribution_allowed": False,
+                "redistribution_allowed": True,
                 "restrictions": [
-                    "TrafficTwin repository licence is unspecified; do not redistribute "
-                    "generated results beyond the repository boundary.",
+                    "Keep the TrafficTwin Apache-2.0 attribution with redistributed results.",
                 ],
                 "synthetic": True,
             },
