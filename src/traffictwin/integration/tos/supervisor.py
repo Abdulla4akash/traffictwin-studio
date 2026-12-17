@@ -152,7 +152,7 @@ def write_tos_supervisor_pack(
         warnings=[
             "Keep this pack private until source-data publication permission is recorded.",
             "Imported simulation evidence does not establish real-world causality or validity.",
-            "The repository licence has not yet been specified.",
+            "The Apache-2.0 software licence does not cover the source data in this pack.",
         ],
     )
     manifest = target / "manifest.json"

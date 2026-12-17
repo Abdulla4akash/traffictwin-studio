@@ -125,7 +125,27 @@ def test_licence_is_stated_once_and_consistently() -> None:
     assert "](LICENSE)" in readme and "](CITATION.cff)" in readme
     assert "](THIRD_PARTY_NOTICES.md)" in readme
     about = (ROOT / "src/traffictwin/ui/pages/about.py").read_text(encoding="utf-8")
-    assert licence in about and "not yet specified" not in about
+    assert licence in about
+    # No current source file or linked guide may still say that the licence is undecided.
+    stale = re.compile(
+        r"not yet (?:been )?specified|licence remains unspecified|no licence file is present"
+        r"|unspecified-repository-licence|no selected licence",
+        re.IGNORECASE,
+    )
+    current = [*sorted((ROOT / "src/traffictwin").rglob("*.py")), ROOT / "Dockerfile"]
+    current += [ROOT / "README.md", ROOT / "deploy/README.md", *(ROOT / name for name in GUIDES)]
+    current += [
+        ROOT / "docs/limitations_and_future_work.md",
+        ROOT / "docs/integration/sumo_controlled_execution.md",
+        ROOT / "docs/assumption-register.md",
+        ROOT / "docs/open-questions.md",
+    ]
+    for path in current:
+        assert not stale.search(path.read_text(encoding="utf-8")), path
+    ignore = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    for name in project["license-files"]:
+        assert f"!{name}" in ignore and name in dockerfile, name
     # Every excepted location named in the notices must still exist.
     exceptions = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
     locations = re.findall(r"`((?:src|tests|docs)/[^`]+)`", exceptions)

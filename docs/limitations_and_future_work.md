@@ -223,7 +223,8 @@ See [integration/randy_gap_analysis.md](integration/randy_gap_analysis.md).
 - REP-04 one-page PDF deliberately fails when all warnings and limitations do not fit. It does not
   paginate, reduce content to unreadable type, or silently omit caveats. HTML/Markdown/JSON remain
   available for the complete bounded projection.
-- No licence file is present.
+- The Apache-2.0 licence covers the project's own work only. Third-party and producer-derived
+  material keeps the terms in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Sensible Future Work
 

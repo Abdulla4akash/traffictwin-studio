@@ -72,8 +72,8 @@ uv run traffictwin integration sumo import-result \
 ## What automatic import means
 
 On success the runner writes the adapter's exact `sumo-source.yaml` (preset identity, discovered
-SUMO version, synthetic status, unspecified-repository-licence restriction with
-`redistribution_allowed: false`, and raw output checksums) plus a typed execution receipt. The
+SUMO version, synthetic status, the Apache-2.0 attribution condition with
+`redistribution_allowed: true`, and raw output checksums) plus a typed execution receipt. The
 directory is then validated by the **existing** SUMO adapter and imported by the **existing**
 importer — no second parser or metric engine. Import identity is
 `sumo-exec-<output fingerprint[:16]>`; re-import is idempotent by stable fingerprint, conflicts

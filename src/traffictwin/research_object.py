@@ -1284,7 +1284,7 @@ def _research_object_warnings(
     if policy.synthetic:
         warnings.add("Synthetic evidence is not real-world or calibrated simulation evidence.")
     if "not specified" in policy.licence_statement.lower():
-        warnings.add("TrafficTwin repository licence remains unspecified.")
+        warnings.add("The supplied licence statement leaves a licence unspecified.")
     if policy.permission_status is PermissionStatus.UNKNOWN:
         warnings.add("Raw-evidence permission remains unknown.")
     return sorted(warnings)
