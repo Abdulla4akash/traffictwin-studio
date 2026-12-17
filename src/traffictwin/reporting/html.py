@@ -12,10 +12,23 @@ from traffictwin.reporting.readout import format_measurement
 def _inline_code(line: str) -> str:
     """Only pair backticks from the report formatter. Treat everything else as text."""
 
-    parts = escape(line).split("`")
+    escaped = escape(line)
+    parts = escaped.split("`")
     if len(parts) % 2 == 0:
-        return escape(line)
+        return escaped
     return "".join(f"<code>{part}</code>" if i % 2 else part for i, part in enumerate(parts))
+
+
+def _is_command_line(line: str) -> bool:
+    """Return True when a line is a single backtick-wrapped command or code line."""
+
+    stripped = line.strip()
+    return (
+        len(stripped) > 2
+        and stripped.startswith("`")
+        and stripped.endswith("`")
+        and stripped.count("`") == 2
+    )
 
 
 def _highlights(report: ResearchReport) -> str:
@@ -46,28 +59,56 @@ def _highlights(report: ResearchReport) -> str:
         if comparisons:
             values = claim.value if available and isinstance(claim.value, dict) else {}
             cells = [
-                format_measurement(values.get(field), claim.unit, change=field == "absolute_delta")
+                (
+                    field,
+                    format_measurement(
+                        values.get(field), claim.unit, change=field == "absolute_delta"
+                    ),
+                )
                 for field in ("baseline", "variation", "absolute_delta")
             ]
         else:
-            cells = [format_measurement(claim.value if available else None, claim.unit)]
-        data = "".join(f"<td>{escape(cell)}</td>" for cell in cells)
-        rows.append(f'<tr><th scope="row">{label}</th>{data}</tr>')
+            cells = [("value", format_measurement(claim.value if available else None, claim.unit))]
+        cell_html = []
+        for field, text in cells:
+            classes = ["num"]
+            if field == "baseline":
+                classes.append("col-baseline")
+            elif field == "variation":
+                classes.append("col-variation")
+            elif field == "absolute_delta":
+                classes.append("col-change")
+            if text == "Unavailable":
+                classes.append("is-unavailable")
+            class_attr = " ".join(classes)
+            cell_html.append(f'<td class="{class_attr}">{escape(text)}</td>')
+        rows.append(f'<tr><th scope="row">{label}</th>{"".join(cell_html)}</tr>')
     if not rows:
         return ""
-    headings = ("Baseline", "Variation", "Change") if comparisons else ("Value",)
-    columns = "".join(f'<th scope="col">{label}</th>' for label in headings)
+    if comparisons:
+        columns = (
+            '<th scope="col" class="num col-baseline">Baseline</th>'
+            '<th scope="col" class="num col-variation">Variation</th>'
+            '<th scope="col" class="num col-change">Change</th>'
+        )
+    else:
+        columns = '<th scope="col" class="num">Value</th>'
     note = (
         " Change is variation minus baseline. Rates use percentage points (pp)."
         if comparisons
         else ""
     )
     caption = "Run comparison" if comparisons else "Run highlights"
-    return f"""<div class="highlights">
-<table><caption>{caption}</caption>
-<thead><tr><th scope="col">Measurement</th>{columns}</tr></thead>
-<tbody>{"".join(rows)}</tbody></table>
-<p>P99 and P95 are the 99th and 95th percentiles.{note}</p></div>"""
+    return (
+        '<section class="highlights" aria-label="Results summary">\n'
+        '<div class="table-wrap">\n'
+        f"<table><caption>{caption}</caption>\n"
+        f'<thead><tr><th scope="col">Measurement</th>{columns}</tr></thead>\n'
+        f"<tbody>{''.join(rows)}</tbody></table>\n"
+        "</div>\n"
+        f'<p class="highlights-note">P99 and P95 are the 99th and 95th percentiles.{note}</p>\n'
+        "</section>"
+    )
 
 
 def report_to_html(report: ResearchReport) -> str:
@@ -79,15 +120,38 @@ def report_to_html(report: ResearchReport) -> str:
     sections = []
     for index, (heading, items) in enumerate(report.sections, 1):
         label = escape(heading)
-        links.append(f'<a href="#section-{index}">{label}</a>')
-        lines = "".join(f"<li>{_inline_code(item)}</li>" for item in items)
-        sections.append(f'<section id="section-{index}"><h2>{label}</h2><ul>{lines}</ul></section>')
+        links.append(f'<li><a href="#section-{index}">{label}</a></li>')
+        list_items = []
+        for item in items:
+            if _is_command_line(item):
+                list_items.append(f'<li class="command-item">{_inline_code(item)}</li>')
+            else:
+                list_items.append(f"<li>{_inline_code(item)}</li>")
+        body = f'<ul class="report-list">{"".join(list_items)}</ul>' if list_items else ""
+        sections.append(
+            f'<section id="section-{index}" class="report-section"><h2>{label}</h2>{body}</section>'
+        )
     if report.analyst_annotations:
-        links.append('<a href="#annotations">Analyst annotations</a>')
-    warnings = "".join(
-        f'<p class="warning"><strong>Warning</strong> {escape(w)}</p>' for w in report.warnings
-    )
+        links.append('<li><a href="#annotations">Analyst annotations</a></li>')
+    warnings = ""
+    if report.warnings:
+        warning_items = "".join(
+            f'<p class="warning"><strong>Warning</strong> <span>{escape(w)}</span></p>'
+            for w in report.warnings
+        )
+        warnings = (
+            '<div class="warnings" role="region" aria-label="Report warnings">'
+            f"{warning_items}</div>"
+        )
     synthetic = "Synthetic data" if report.synthetic else "Check individual source declarations"
+    scope = f"{escape(report.report_type.value)} · {synthetic}"
+    generated_iso = escape(report.generated_at.isoformat())
+    toc = (
+        '<nav aria-label="Report sections">'
+        "<strong>Contents</strong>"
+        f'<ol class="toc-list">{"".join(links)}</ol>'
+        "</nav>"
+    )
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -97,25 +161,31 @@ def report_to_html(report: ResearchReport) -> str:
 <style>{css}</style>
 </head>
 <body>
-<header id="top"><div>
-<p><strong>TrafficTwin</strong><span>{escape(report.report_type.value)} · {synthetic}</span></p>
+<a class="skip-link" href="#report-content">Skip to report content</a>
+<header id="top" class="masthead">
+<div class="container">
+<p class="eyebrow"><strong>TrafficTwin</strong><span class="scope">{scope}</span></p>
 <h1>{title}</h1>
-</div></header>
-<main>
+<dl class="provenance">
+<div><dt>Report ID</dt><dd><code>{escape(report.report_id)}</code></dd></div>
+<div><dt>Generated at</dt><dd><time datetime="{generated_iso}">{generated_iso}</time></dd></div>
+<div><dt>Source</dt><dd><code>{escape(report.source_reference)}</code></dd></div>
+</dl>
+</div>
+</header>
+<main class="container">
 {warnings}
 {_highlights(report)}
-<dl>
-<dt>Report ID</dt><dd><code>{escape(report.report_id)}</code></dd>
-<dt>Generated at</dt><dd><time>{escape(report.generated_at.isoformat())}</time></dd>
-<dt>Source</dt><dd><code>{escape(report.source_reference)}</code></dd>
-</dl>
 <div class="grid">
-<nav aria-label="Report sections"><strong>Contents</strong>{"".join(links)}</nav>
-<div>
+{toc}
+<div id="report-content" class="report-body">
 {"".join(sections)}
 {_annotation_html(report)}
-<footer><a href="#top">Back to top</a> · TrafficTwin · Standalone report</footer>
-</div></div>
+<footer class="report-footer">
+<a href="#top">Back to top</a> · TrafficTwin · Standalone report
+</footer>
+</div>
+</div>
 </main>
 </body>
 </html>
@@ -129,12 +199,13 @@ def _annotation_html(report: ResearchReport) -> str:
         '<section id="annotations" class="analyst-annotations" aria-label="Analyst annotations">\n',
         "  <h2>Analyst Annotations — Non-computed</h2>\n",
         (
-            "  <p><strong>Analyst-authored append-only commentary.</strong> These entries are "
-            "not computed findings and do not change metrics, rules, provenance, or claim "
-            "counts.</p>\n"
+            '  <p class="annotation-boundary"><strong>Analyst-authored append-only commentary.'
+            "</strong> These entries are not computed findings and do not change metrics, rules, "
+            "provenance, or claim counts.</p>\n"
         ),
     ]
     for annotation in report.analyst_annotations:
+        created_iso = escape(annotation.created_at.isoformat())
         parts.extend(
             [
                 '  <article class="analyst-annotation">\n',
@@ -142,12 +213,24 @@ def _annotation_html(report: ResearchReport) -> str:
                     f"    <h3>Annotation {annotation.sequence}: "
                     f"{escape(annotation.decision_label.value)}</h3>\n"
                 ),
+                '    <dl class="annotation-meta">\n',
                 (
-                    f"    <p>Author: <code>{escape(annotation.author_label)}</code><br>"
-                    f"Timestamp: <code>{escape(annotation.created_at.isoformat())}</code><br>"
-                    f"Target: <code>{escape(annotation.target.key)}</code><br>"
-                    f"Annotation ID: <code>{escape(annotation.annotation_id)}</code></p>\n"
+                    "      <div><dt>Author</dt><dd><code>"
+                    f"{escape(annotation.author_label)}</code></dd></div>\n"
                 ),
+                (
+                    f'      <div><dt>Timestamp</dt><dd><time datetime="{created_iso}">'
+                    f"<code>{created_iso}</code></time></dd></div>\n"
+                ),
+                (
+                    "      <div><dt>Target</dt><dd><code>"
+                    f"{escape(annotation.target.key)}</code></dd></div>\n"
+                ),
+                (
+                    "      <div><dt>Annotation ID</dt><dd><code>"
+                    f"{escape(annotation.annotation_id)}</code></dd></div>\n"
+                ),
+                "    </dl>\n",
                 f'    <p class="analyst-note">{escape(annotation.note)}</p>\n',
                 "  </article>\n",
             ]
