@@ -4,8 +4,10 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY pyproject.toml README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
 COPY src ./src
+# The base package is only the simulation core; the container runs the full Studio application.
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/python -m pip install --no-cache-dir . \
+    && /opt/venv/bin/python -m pip install --no-cache-dir ".[studio]" \
+    && /opt/venv/bin/python -c "import streamlit, traffictwin.cli" \
     && /opt/venv/bin/python -c "from pathlib import Path; import traffictwin; Path('/opt/venv/ui').symlink_to(Path(traffictwin.__file__).parent / 'ui')"
 
 FROM python:3.12-slim

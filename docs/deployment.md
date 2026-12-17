@@ -43,7 +43,8 @@ The [Netlify configuration](../netlify.toml) stages the same example site into `
 ## Streamlit Container
 
 The root `Dockerfile` builds the complete standalone Streamlit application with an initialised
-synthetic workspace:
+synthetic workspace. It installs the package with the `studio` extra and stops the build if
+Streamlit or the full command line is missing:
 
 ```bash
 docker build -t traffictwin:0.7.0 .
@@ -55,6 +56,22 @@ Open [127.0.0.1:8501](http://127.0.0.1:8501). The app runs as a non-root user an
 Keep this local workbench on loopback. It can read files and write outputs inside its environment. Do not expose it as an unauthenticated public service.
 
 Check redistribution rights before sharing imported data. The project’s Apache-2.0 licence covers its own work.
+
+## Core and Studio installs
+
+A plain `pip install` of the package installs the simulation core only: `traffictwin.env`, `traffictwin bench` and the run bundles it writes. It does not install Streamlit or the other interface and reporting packages. On a core install, `traffictwin --help` lists `bench`, and any other command prints the command that adds the full application instead of failing.
+
+| Install | Provides |
+| --- | --- |
+| `pip install <source>` | Simulation core, `traffictwin bench`, run bundles |
+| `pip install "<source>[studio]"` | The full application: Studio, `traffictwin start` and every other command |
+| `pip install "<source>[rl]"` | Adds Gymnasium, NumPy and PettingZoo for learning environments |
+| `uv sync` in a checkout | The full application, through the default `studio` dependency group |
+| `uv sync --no-default-groups` | The core only, to check what a plain install provides |
+
+Here `<source>` is a wheel file, a checkout directory or a `git+https` URL. With uvx, name the extra in `--from`, for example `uvx --from "traffictwin[studio] @ git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start`. Every deployment above that runs Streamlit or `traffictwin start` needs the full application.
+
+To check a core install, put the wheel alone in a new environment and run `python scripts/check_core_install.py` with that environment's interpreter.
 
 ## Security Boundary
 

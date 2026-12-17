@@ -12,7 +12,7 @@ It does not include live data, raw bundles, SQLite state, or a Python runtime.
 The scenario selector is client-side inspection of precomputed values; it does not calculate
 metrics in the browser.
 
-Build locally with:
+Build locally from an environment with the full application (a uv checkout, or `.[studio]`):
 
 ```bash
 traffictwin start .netlify-demo --prepare-only
@@ -22,8 +22,10 @@ netlify dev --dir public
 
 ## Streamlit Container
 
-The root `Dockerfile` packages the full standalone synthetic Streamlit application. It creates the
-eight-scenario workspace at first launch under a non-root user. It exposes port `8501`.
+The root `Dockerfile` packages the full standalone synthetic Streamlit application. It installs
+the package with the `studio` extra, because a plain install contains only the simulation core
+and `traffictwin bench`. It creates the eight-scenario workspace at first launch under a
+non-root user. It exposes port `8501`.
 
 ```bash
 docker build -t traffictwin:0.7.0 .
