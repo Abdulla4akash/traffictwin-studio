@@ -39,8 +39,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def _bundle() -> XaiAuditBundle:
     return build_synthetic_xai_audit_bundle(
-        research_directions_digest="a" * 64,
-        producer_citation_digest="b" * 64,
+        audit_guide_digest="a" * 64,
+        provenance_digest="b" * 64,
     )
 
 
@@ -328,8 +328,8 @@ def test_bundle_refuses_private_or_overclaiming_notice() -> None:
 def test_fixed_source_console_hashes_only_allowlisted_repository_files(tmp_path: Path) -> None:
     docs = tmp_path / "docs"
     docs.mkdir()
-    (docs / "research_directions_v2.md").write_text("proposal-only context", encoding="utf-8")
-    (docs / "producer_citation_requirements.md").write_text("citation contract", encoding="utf-8")
+    (docs / "xai_audit.md").write_text("proposal-only context", encoding="utf-8")
+    (docs / "xai_provenance.md").write_text("citation contract", encoding="utf-8")
     console = load_xai_console(tmp_path)
     assert len(console.source_links) == 2
     assert console.read_only is True
@@ -343,8 +343,8 @@ def test_fixed_source_console_refuses_symlink_and_oversized_sources(tmp_path: Pa
     docs.mkdir()
     outside = tmp_path / "outside.md"
     outside.write_text("outside", encoding="utf-8")
-    (docs / "research_directions_v2.md").symlink_to(outside)
-    (docs / "producer_citation_requirements.md").write_text("citation", encoding="utf-8")
+    (docs / "xai_audit.md").symlink_to(outside)
+    (docs / "xai_provenance.md").write_text("citation", encoding="utf-8")
     with pytest.raises(XaiConsoleError, match="SOURCE_UNAVAILABLE"):
         load_xai_console(tmp_path)
 

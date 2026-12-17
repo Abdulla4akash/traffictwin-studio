@@ -116,8 +116,7 @@ def test_candidate_inventory_matches_normative_routes_and_groups() -> None:
         UiPage.DATA_CONTRACT_WORKBENCH: ("Build & run", "data-contract"),
         UiPage.BUNDLE_IMPORT: ("Build & run", "bundle-import"),
         UiPage.SUMO_IMPORT: ("Build & run", "sumo"),
-        UiPage.TOS_DATA: ("Build & run", "tos-import"),
-        UiPage.VEC_WORKBENCH: ("Build & run", "vec"),
+        UiPage.BENCHMARKS: ("Build & run", "benchmarks"),
         UiPage.EXPERIMENT_MANAGER: ("Build & run", "experiments"),
         UiPage.RUN_OVERVIEW: ("Results", "run-overview"),
         UiPage.JOURNEY_TIME: ("Results", "journey-time"),
@@ -135,9 +134,6 @@ def test_candidate_inventory_matches_normative_routes_and_groups() -> None:
         UiPage.THRESHOLD_SENSITIVITY: ("Compare & test", "threshold-sensitivity"),
         UiPage.TRIVIALITY: ("Compare & test", "triviality"),
         UiPage.PREREGISTRATION_STUDIO: ("Compare & test", "preregistration"),
-        UiPage.TOS_RESULTS: ("Source evidence", "tos-results"),
-        UiPage.TOS_REPLAY: ("Source evidence", "tos-replay"),
-        UiPage.TOS_TRAINING: ("Source evidence", "tos-training"),
         UiPage.OPERATIONS: ("Source evidence", "replay"),
         UiPage.EVIDENCE: ("Evidence & reports", "diagnostics"),
         UiPage.PROVENANCE: ("Evidence & reports", "provenance"),
@@ -182,7 +178,7 @@ def test_grouped_router_is_default_with_explicit_legacy_compatibility(
 
 def test_page_script_lookup_is_exact() -> None:
     assert page_script_for(UiPage.HOME) == "app_pages/home.py"
-    assert page_script_for(UiPage.VEC_WORKBENCH) == "app_pages/vec.py"
+    assert page_script_for(UiPage.BENCHMARKS) == "app_pages/benchmarks.py"
     assert page_script_for(UiPage.ABOUT) == "app_pages/about.py"
 
 

@@ -48,8 +48,8 @@ def _source_hashes() -> dict[str, str]:
     return {
         relative: hashlib.sha256((REPO_ROOT / relative).read_bytes()).hexdigest()
         for relative in (
-            "docs/research_directions_v2.md",
-            "docs/producer_citation_requirements.md",
+            "docs/xai_audit.md",
+            "docs/xai_provenance.md",
         )
     }
 
@@ -99,8 +99,8 @@ def test_decision_audit_is_read_only_and_source_links_are_digest_bound() -> None
     assert not app.exception
     assert _source_hashes() == before
     rendered = _text(app)
-    assert "docs/research_directions_v2.md" in rendered
-    assert "docs/producer_citation_requirements.md" in rendered
+    assert "docs/xai_audit.md" in rendered
+    assert "docs/xai_provenance.md" in rendered
     assert "exact repository bytes; project context only" in rendered
     assert "citation_metadata_only" in rendered
     assert (

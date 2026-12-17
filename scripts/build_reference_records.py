@@ -19,6 +19,8 @@ PUBLIC_RECORDS = (
     "docs/integration/evidence/manchester_map_match_policy_v11_20260725.json",
     "docs/integration/manchester_map_matching_decision_worksheet.md",
     "docs/platform/bods_schedule.json",
+    "docs/xai_audit.md",
+    "docs/xai_provenance.md",
 )
 
 

@@ -12,9 +12,9 @@ from traffictwin.platform.xai_instrumentation import (
     build_synthetic_xai_audit_bundle,
     iter_bundle_text,
 )
-from traffictwin.ui.source_links import PRODUCER_CITATION_REF, SOURCE_BASE
+from traffictwin.ui.source_links import AUDIT_PROVENANCE_REF, SOURCE_BASE
 
-RESEARCH_DIRECTIONS_REF = "docs/research_directions_v2.md"
+AUDIT_GUIDE_REF = "docs/xai_audit.md"
 _MAX_SOURCE_BYTES = 2_000_000
 _PRIVATE_MARKERS = (
     "/Users/",
@@ -80,24 +80,24 @@ def _screen_console(console: XaiConsole) -> None:
 def load_xai_console(repository_root: Path) -> XaiConsole:
     """Load two exact repository sources and build one immutable synthetic fixture."""
 
-    _, research_digest = _read_fixed_source(repository_root, RESEARCH_DIRECTIONS_REF)
-    _, citation_digest = _read_fixed_source(repository_root, PRODUCER_CITATION_REF)
+    _, research_digest = _read_fixed_source(repository_root, AUDIT_GUIDE_REF)
+    _, citation_digest = _read_fixed_source(repository_root, AUDIT_PROVENANCE_REF)
     bundle = build_synthetic_xai_audit_bundle(
-        research_directions_digest=research_digest,
-        producer_citation_digest=citation_digest,
+        audit_guide_digest=research_digest,
+        provenance_digest=citation_digest,
     )
     console = XaiConsole(
         bundle=bundle,
         source_links=(
             XaiSourceLink(
-                label="Future Research Directions v2",
-                url=f"{SOURCE_BASE}{RESEARCH_DIRECTIONS_REF}",
+                label="Decision audit guide",
+                url=f"{SOURCE_BASE}{AUDIT_GUIDE_REF}",
                 sha256=research_digest,
                 binding="exact repository bytes; project context only",
             ),
             XaiSourceLink(
-                label="Producer citation requirements",
-                url=f"{SOURCE_BASE}{PRODUCER_CITATION_REF}",
+                label="Audit provenance",
+                url=f"{SOURCE_BASE}{AUDIT_PROVENANCE_REF}",
                 sha256=citation_digest,
                 binding="exact repository bytes; provenance contract only",
             ),

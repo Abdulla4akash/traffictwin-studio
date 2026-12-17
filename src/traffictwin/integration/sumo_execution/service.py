@@ -74,7 +74,7 @@ from traffictwin.integration.sumo_execution.models import (
 )
 from traffictwin.storage.registry import Registry, RegistryConflictError
 
-_HASH_CHUNK_BYTES = 1057_576
+_HASH_CHUNK_BYTES = 1_048_576
 _LOG_LIMIT_BYTES = 64_000
 _OUTPUT_LIMIT_BYTES = 50_000_000
 _RECEIPT_LIMIT_BYTES = 2_000_000
@@ -108,7 +108,7 @@ _PINNED_INPUTS = {
     ),
     SCENARIO_NET_FILE: (
         "51dfd371aa523b5d8f1769dc770ea0b236967edb6dfbff507b65c3ef33cc11fb",
-        1_048,
+        1_057,
     ),
     SCENARIO_ROUTE_FILE: (
         "377e955571566c625c82ee43b5c2e63e55a595960a46491dfbb14d540b6ec4a1",

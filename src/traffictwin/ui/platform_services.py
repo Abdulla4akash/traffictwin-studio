@@ -31,18 +31,9 @@ from traffictwin.platform.bus_prediction import (
 SCHEDULE_RELATIVE_PATH = Path("docs") / "platform" / "bods_schedule.json"
 #: The committed outcome-predictor fit artifact the composer consumes.
 FIT_ARTIFACT_RELATIVE_PATH = Path("docs") / "platform" / "outcome_predictor_fit.json"
-#: Committed publication-safe records of private GPU diagnostic archives.
-PRESERVATION_RECORDS_RELATIVE_DIR = Path("docs") / "integration" / "evidence"
-
 _SCHEDULED_RELATIVE = Path("manchester") / "scheduled"
 _AGGREGATES_RELATIVE = Path("manchester") / "aggregates"
 _PRIVATE_MARKERS = ("/Users/", "/home/", "\\Users\\")
-
-_GPU_STANDING = (
-    "private diagnostic archive; its metrics never enter forecasts, prediction "
-    "comparisons, or evidence headlines"
-)
-
 
 class PlatformServiceError(RuntimeError):
     """Typed service refusal; the dashboard fails closed, never silently."""
@@ -219,28 +210,27 @@ def load_platform_inventory(
             )
         _reconcile_schedule_gaps(workspace_path, repo_root, today, gaps)
 
-    preservation_dir = repo_root / PRESERVATION_RECORDS_RELATIVE_DIR
-    if preservation_dir.is_dir():
-        for record_path in sorted(preservation_dir.glob("*preservation*.json")):
-            record = _read_json(record_path)
-            if record is None:
-                unreadable += 1
-                continue
-            raw_text = record_path.read_text(encoding="utf-8", errors="replace")
-            status = "NON_ADMITTED" if "NON_ADMITTED" in raw_text else "private diagnostic"
-            rows.append(
-                InventoryRow(
-                    dataset=_display_safe(str(record.get("record", record_path.stem))),
-                    source="GPU-track archive (committed preservation record only)",
-                    acquisition_mode="archive",
-                    count_label="publication-safe record",
-                    last_updated=str(record.get("recorded_at_utc", "")),
-                    digest_prefix=_sha_prefix(record_path),
-                    freshness="archived",
-                    standing=f"{status} — {_GPU_STANDING}",
-                    deviation="execution-deviated" if "deviat" in raw_text.lower() else None,
-                )
+    for filename, label in (
+        ("manchester_map_match_candidates_20260725.json", "Map matching candidates"),
+        ("manchester_dft_temporal_profile_20260725.json", "DfT temporal profile"),
+    ):
+        source = repo_root / "docs/integration/evidence" / filename
+        if _read_json(source) is None:
+            unreadable += 1
+            continue
+        rows.append(
+            InventoryRow(
+                dataset=label,
+                source="Manchester reference records",
+                acquisition_mode="offline",
+                count_label="1 document",
+                last_updated="2026-07-25",
+                digest_prefix=_sha_prefix(source),
+                freshness="historical",
+                standing="Reference only",
+                deviation=None,
             )
+        )
 
     return PlatformInventory(
         rows=tuple(rows),

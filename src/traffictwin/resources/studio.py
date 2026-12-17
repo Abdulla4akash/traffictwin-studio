@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
 _ARCHIVE = Path(__file__).with_name("manchester_records.zip")
-_ARCHIVE_SHA256 = "9143eb4f39d052c870024d751d75ab27b9de6d33ac6937e8bb376e4bf0ba0127"
+_ARCHIVE_SHA256 = "8da801ea8343fd3ed709b7c4316d99d75014ae9e92524a45c803845c6a6948f2"
 
 
 class ReferenceRecordsError(RuntimeError):

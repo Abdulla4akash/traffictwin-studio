@@ -823,8 +823,8 @@ class XaiAuditBundle(XaiModel):
 
 
 def _source_support(
-    research_directions_digest: str,
-    producer_citation_digest: str,
+    audit_guide_digest: str,
+    provenance_digest: str,
 ) -> tuple[SourceSupport, ...]:
     method_references = (
         (
@@ -842,8 +842,8 @@ def _source_support(
         SourceSupport(
             support_id="meeting1-project-context",
             role="project_context",
-            source_ref="docs/research_directions_v2.md",
-            source_digest=research_directions_digest,
+            source_ref="docs/xai_audit.md",
+            source_digest=audit_guide_digest,
             binding_kind="exact_repository_bytes",
             support_scope=(
                 "Motivates decision-level instrumentation and behaviour-versus-load views."
@@ -852,13 +852,13 @@ def _source_support(
             evidence=False,
         ),
         SourceSupport(
-            support_id="producer-citation-contract",
+            support_id="audit-provenance-contract",
             role="project_context",
-            source_ref="docs/producer_citation_requirements.md",
-            source_digest=producer_citation_digest,
+            source_ref="docs/xai_provenance.md",
+            source_digest=provenance_digest,
             binding_kind="exact_repository_bytes",
             support_scope=(
-                "Constrains future producer-derived actor and checkpoint citation records."
+                "Defines the identity requirements for policies and checkpoints."
             ),
             limitation=(
                 "Provides provenance requirements, not model access or explanation validity."
@@ -968,15 +968,15 @@ def _snapshots() -> tuple[DecisionTimeSnapshot, ...]:
 
 def build_synthetic_xai_audit_bundle(
     *,
-    research_directions_digest: str,
-    producer_citation_digest: str,
+    audit_guide_digest: str,
+    provenance_digest: str,
 ) -> XaiAuditBundle:
     """Build the complete deterministic fixture with real attribution unavailable."""
 
-    for digest in (research_directions_digest, producer_citation_digest):
+    for digest in (audit_guide_digest, provenance_digest):
         if len(digest) != 64 or any(character not in "0123456789abcdef" for character in digest):
             raise XaiInstrumentationError("SOURCE_DIGEST_INVALID", "source digest must be SHA-256")
-    source_support = _source_support(research_directions_digest, producer_citation_digest)
+    source_support = _source_support(audit_guide_digest, provenance_digest)
     snapshots = _snapshots()
     adapters: tuple[CounterfactualReplayAdapter, ...] = (
         AlwaysLocalReplay(),

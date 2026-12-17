@@ -173,8 +173,7 @@ def test_inventory_lists_records_gaps_and_retention_without_private_paths(
     assert "recorded_skip" in rendered
     captions = _captions(app)
     assert "3 scheduled snapshot(s) are prune-eligible" in captions
-    # NON_ADMITTED isolation: committed GPU preservation records surface with
-    # their standing verbatim and the never-enters-forecasts statement.
+    assert "Manchester reference records" in rendered
     assert "never enter forecasts" in captions
     # Redaction: the absolute workspace path never reaches the page.
     everything = rendered + captions + _markdown(app)

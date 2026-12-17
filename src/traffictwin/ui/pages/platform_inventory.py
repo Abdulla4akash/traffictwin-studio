@@ -2,7 +2,7 @@
 
 An allowlisted schema reader over workspace session records, scheduled
 markers, activity aggregates, the retention report, and the committed
-publication-safe GPU preservation records. Read-only by construction: no
+Manchester reference records. Read-only by construction: no
 acquisition, retention, re-admission or campaign action can be triggered
 here, and no raw quarantine byte is ever opened.
 """
@@ -70,9 +70,7 @@ def render(config: UiConfig) -> None:
             width="stretch",
         )
         st.caption(
-            "Private diagnostic archives (GPU preservation records) are listed "
-            "through their committed records only, status verbatim; their metrics "
-            "never enter forecasts, prediction comparisons, or evidence headlines."
+            "Historical reference records never enter forecasts or count as live observations."
         )
 
     st.subheader("Freshness against the committed schedule")
