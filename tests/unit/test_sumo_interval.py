@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from tests.support.recording_pair import NETWORK, POSITIONS
 from traffictwin.integration.sumo_recording import Frame, Lane, Position, Recording, read_recording
 from traffictwin.synthetic import sumo_interval
-from traffictwin.synthetic.queue_lab import Execution, Offer, Plan, QueueSettings, _run
+from traffictwin.synthetic.queue_lab import Execution, Offer, Plan, QueueSettings, run_queue
 from traffictwin.synthetic.sumo_interval import (
     EVIDENCE_LABEL,
     MAX_TOTAL_REQUESTS,
@@ -72,12 +72,12 @@ def test_fifo_backlog_carries_continuously_across_frames_with_single_run_call(
         case: int,
     ) -> tuple[Execution, ...]:
         calls.append((offers, start, cfg, plan, case))
-        return _run(offers, start, cfg, plan, case)
+        return run_queue(offers, start, cfg, plan, case)
 
-    monkeypatch.setattr(sumo_interval, "_run", spy_run)
+    monkeypatch.setattr(sumo_interval, "run_queue", spy_run)
     result = simulate_interval(rec, settings)
 
-    # _run must be called ONCE per plan using its unchanged 5-positional-arg API and pace=1.
+    # run_queue must be called ONCE per plan using its unchanged 5-positional-arg API and pace=1.
     assert len(calls) == 1
     offers_arg, start_arg, cfg_arg, plan_arg, case_arg = calls[0]
     assert isinstance(offers_arg, tuple) and len(offers_arg) == 3

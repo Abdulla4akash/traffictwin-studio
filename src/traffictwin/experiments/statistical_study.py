@@ -1163,7 +1163,7 @@ def _bootstrap_interval(
     rng = random.Random(config.resampling_seed)  # noqa: S311 - scientific resampling
     n = len(differences)
     bootstrap_means = [
-        sum(differences[rng.randrange(n)] for _ in range(n)) / n
+        math.fsum(differences[rng.randrange(n)] for _ in range(n)) / n
         for _ in range(config.bootstrap_repetitions)
     ]
     alpha = 1.0 - config.confidence_level
@@ -1185,12 +1185,12 @@ def _randomisation_test(
     differences: list[float],
     config: PairedStudyConfig,
 ) -> PairedRandomisationTest:
-    observed = abs(sum(differences) / len(differences))
+    observed = abs(math.fsum(differences) / len(differences))
     tolerance = max(1e-15, observed * 1e-12)
     if len(differences) <= EXACT_SIGN_FLIP_MAX_PAIRS:
         statistics = (
             abs(
-                sum(sign * value for sign, value in zip(signs, differences, strict=True))
+                math.fsum(sign * value for sign, value in zip(signs, differences, strict=True))
                 / len(differences)
             )
             for signs in itertools.product((-1.0, 1.0), repeat=len(differences))
@@ -1211,7 +1211,7 @@ def _randomisation_test(
         extreme = 0
         for _ in range(evaluated):
             statistic = abs(
-                sum((1.0 if rng.getrandbits(1) else -1.0) * value for value in differences)
+                math.fsum((1.0 if rng.getrandbits(1) else -1.0) * value for value in differences)
                 / len(differences)
             )
             if statistic >= observed - tolerance:

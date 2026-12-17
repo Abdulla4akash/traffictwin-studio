@@ -32,7 +32,7 @@ from traffictwin.experiments.statistical_study import (
 )
 from traffictwin.ingestion.bundle import validate_bundle
 from traffictwin.metrics.engine import compute_metrics_for_bundle
-from traffictwin.synthetic.queue_lab import Offer, Plan, QueueSettings, _run
+from traffictwin.synthetic.queue_lab import Offer, Plan, QueueSettings, run_queue
 
 ROOT = Path(__file__).resolve().parents[2]
 SMALL = env.SCENARIOS["grid-small"]()
@@ -154,7 +154,7 @@ def test_matches_the_studio_queue_model_task_by_task() -> None:
             )
         )
     offers[0] = Offer("t0", "v0", "rsu-0", 0.0, 200.0, 1_000_000, 100_000)
-    reference = _run(tuple(offers), 0, cfg, Plan(), 0)
+    reference = run_queue(tuple(offers), 0, cfg, Plan(), 0)
     scenario = env.Scenario(
         name="replay",
         description="Explicit tasks for the regression against the Studio queue model.",

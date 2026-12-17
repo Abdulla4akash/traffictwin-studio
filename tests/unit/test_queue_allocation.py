@@ -23,7 +23,7 @@ from traffictwin.synthetic.queue_lab import (
     Plan,
     QueueSettings,
     _compare,
-    _run,
+    run_queue,
 )
 
 BASE = QueueSettings(
@@ -53,10 +53,10 @@ def report() -> Comparison:
 
 def test_run_positional_api_unchanged_and_boosts_default_off() -> None:
     jobs = workload()
-    assert _run(jobs, 0, BASE, Plan(), 0) == _run(jobs, 0, BASE, Plan(), 0, boosts=None)
-    assert run_allocation(jobs, 0, BASE, {}, 0) == _run(jobs, 0, BASE, Plan(), 0)
+    assert run_queue(jobs, 0, BASE, Plan(), 0) == run_queue(jobs, 0, BASE, Plan(), 0, boosts=None)
+    assert run_allocation(jobs, 0, BASE, {}, 0) == run_queue(jobs, 0, BASE, Plan(), 0)
     only_a = run_allocation(jobs, 0, BASE, {"a": 1}, 0)
-    plain = _run(jobs, 0, BASE, Plan(), 0)
+    plain = run_queue(jobs, 0, BASE, Plan(), 0)
     assert only_a[0] != plain[0]
     assert [e.task for e in only_a if e.task in {"r1", "r4"}] == ["r1", "r4"]
     b_only = [e for e in only_a if e.task in {"r1", "r4"}]
@@ -97,7 +97,7 @@ def test_score_reports_five_cases_warmup_and_per_rsu() -> None:
     assert sum(u.offers for u in score.per_rsu) == score.offers
     assert all(len(u.on_time) == 5 for u in score.per_rsu)
     prefix = run_allocation(jobs, 2, BASE, {"a": 2}, 0)[:2]
-    assert prefix == _run(jobs, 2, BASE, Plan(), 0)[:2]
+    assert prefix == run_queue(jobs, 2, BASE, Plan(), 0)[:2]
     assert model.plans[0].successes[0] + len(score.gained) - len(score.lost) >= 0
 
 

@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass
 from typing import Literal
 
 from traffictwin.data_contract.fingerprint import sanitise_for_csv
-from traffictwin.synthetic.queue_lab import CASES, Comparison, Plan, QueueSettings, _run
+from traffictwin.synthetic.queue_lab import CASES, Comparison, Plan, QueueSettings, run_queue
 
 SWEEP_MODEL = "traffictwin.synthetic.queue_capacity.v1"
 PACES: tuple[int, ...] = (1, 10, 50, 100, 200, 500, 1000)
@@ -263,7 +263,7 @@ def _scored(
     good: list[int] = []
     bad: list[int] = []
     for case in CASES:
-        events = _run(report.workload, report.start, cfg, plan, case)[report.start :]
+        events = run_queue(report.workload, report.start, cfg, plan, case)[report.start :]
         good.append(sum(e.on_time for e in events))
         bad.append(sum(e.admitted is False for e in events))
     return tuple(good), tuple(bad)

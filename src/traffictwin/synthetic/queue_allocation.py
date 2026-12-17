@@ -25,7 +25,7 @@ from traffictwin.synthetic.queue_lab import (
     Plan,
     QueueSettings,
     _match,
-    _run,
+    run_queue,
 )
 
 MAX_BLOCKS = 2
@@ -86,7 +86,7 @@ def run_allocation(
         raise ValueError("Unknown workload case")
     if not 0 <= start <= len(workload):
         raise ValueError("Unknown warmup start")
-    return _run(workload, start, cfg, Plan(), case, boosts=dict(allocation))
+    return run_queue(workload, start, cfg, Plan(), case, boosts=dict(allocation))
 
 
 @dataclass(frozen=True)
@@ -133,7 +133,7 @@ def score_allocation(
     scored = len(workload) - start
     schedules = tuple(run_allocation(workload, start, cfg, cleaned, case) for case in CASES)
     successes = tuple(sum(e.on_time for e in s[start:]) for s in schedules)
-    reference = _run(workload, start, cfg, Plan(), case)
+    reference = run_queue(workload, start, cfg, Plan(), case)
     selected = schedules[case]
     paired = _match(reference, selected, start)
     units: list[PerRsu] = []
@@ -186,7 +186,7 @@ def export_allocation(
         report.workload, report.start, report.settings, cleaned, budget=limit, case=case
     )
     trial = run_allocation(report.workload, report.start, report.settings, cleaned, case)
-    reference = _run(report.workload, report.start, report.settings, Plan(), case)
+    reference = run_queue(report.workload, report.start, report.settings, Plan(), case)
     scored = range(report.start, len(reference))
     data = {
         "model": MODEL,

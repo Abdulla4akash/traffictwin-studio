@@ -225,7 +225,7 @@ class Comparison:
     def replay(self, which: int, case: int = 0) -> tuple[Execution, ...]:
         if not 0 <= which < len(self.plans) or case not in CASES:
             raise ValueError("Unknown plan or sensitivity case")
-        return _run(self.workload, self.start, self.settings, self.plans[which].plan, case)
+        return run_queue(self.workload, self.start, self.settings, self.plans[which].plan, case)
 
     def match(self, which: int, case: int = 0) -> MatchedCase:
         return _match(self.replay(0, case), self.replay(which, case), self.start)
@@ -340,7 +340,7 @@ def _load(o: Offer, case: int) -> int:
     return _ceil(o.cycles * percent, 100)
 
 
-def _run(
+def run_queue(
     offers: tuple[Offer, ...],
     start: int,
     cfg: QueueSettings,
@@ -349,6 +349,12 @@ def _run(
     *,
     boosts: Mapping[str, int] | None = None,
 ) -> tuple[Execution, ...]:
+    """Evaluate one FIFO plan in input order with integer microsecond clocks.
+
+    Offers before start warm the queues. Case zero uses nominal service demands.
+    The returned sequence includes the warm-up offers so individual outcomes
+    can be compared with the scheduling simulator.
+    """
     outcomes: dict[str, Execution] = {}
     vehicle_free: dict[str, int] = defaultdict(int)
     expected_free: dict[str, int] = defaultdict(int)
@@ -494,15 +500,15 @@ def _compare(
     burst: BurstSource | None = None,
 ) -> Comparison:
     targets = sorted({o.target for o in workload})
-    reference = _run(workload, start, cfg, Plan(), 0)[start:]
+    reference = run_queue(workload, start, cfg, Plan(), 0)[start:]
     n = len(reference)
     results = []
     for plan in _plans(targets):
-        nominal = _run(workload, start, cfg, plan, 0)[start:]
+        nominal = run_queue(workload, start, cfg, plan, 0)[start:]
         successes = (
             sum(e.on_time for e in nominal),
             *(
-                sum(e.on_time for e in _run(workload, start, cfg, plan, case)[start:])
+                sum(e.on_time for e in run_queue(workload, start, cfg, plan, case)[start:])
                 for case in CASES[1:]
             ),
         )
@@ -532,3 +538,7 @@ def _compare(
         tuple(results),
         burst,
     )
+
+
+# Kept for existing notebooks importing the earlier private name.
+_run = run_queue

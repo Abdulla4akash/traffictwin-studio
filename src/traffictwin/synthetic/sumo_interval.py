@@ -4,7 +4,7 @@ Positions come exclusively from recorded SUMO FCD frames without interpolation.
 Hypothetical requests, RSU placements, coverage radii and queue outcomes remain
 separate from observed traffic and simulator task results. FIFO service backlog
 carries continuously across selected frames via a single call to
-``traffictwin.synthetic.queue_lab._run`` per plan with ``pace=1``.
+``traffictwin.synthetic.queue_lab.run_queue`` per plan with ``pace=1``.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from traffictwin.integration.sumo_recording import Frame, Recording
-from traffictwin.synthetic.queue_lab import Execution, Offer, Plan, QueueSettings, _run
+from traffictwin.synthetic.queue_lab import Execution, Offer, Plan, QueueSettings, run_queue
 
 MODEL = "traffictwin.synthetic.sumo_interval.v1"
 EVIDENCE_LABEL = "HYPOTHETICAL_INTERVAL_MODEL"
@@ -204,7 +204,7 @@ class IntervalSimulation:
                 "Nearest in-range hypothetical RSU is selected with ascending RSU ID "
                 "tie-breaking. Out-of-coverage requests are excluded from RSU queues and "
                 "counted explicitly. FIFO service backlog carries continuously across "
-                "selected frames via queue_lab._run with pace=1."
+                "selected frames via queue_lab.run_queue with pace=1."
             ),
             "source": {
                 "network_sha256": self.network_sha256,
@@ -446,7 +446,7 @@ def simulate_interval(
     offers = tuple(offers_list)
     queue_cfg = settings.queue_settings()
     # Single continuous FIFO execution across all selected frames with pace=1.
-    executions = _run(offers, 0, queue_cfg, active_plan, 0)
+    executions = run_queue(offers, 0, queue_cfg, active_plan, 0)
     exec_by_task = {event.task: event for event in executions}
 
     outcomes: list[IntervalRequestOutcome] = []

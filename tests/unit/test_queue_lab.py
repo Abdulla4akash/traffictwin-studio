@@ -16,10 +16,10 @@ from traffictwin.synthetic.queue_lab import (
     Offer,
     Plan,
     QueueSettings,
-    _run,
     compare_plans,
     explain_change,
     offers_for,
+    run_queue,
 )
 from traffictwin.synthetic.queue_receipt import verify_comparison
 from traffictwin.synthetic.scenarios import preset_config
@@ -37,7 +37,7 @@ def offer(name: str, at: float = 0) -> Offer:
 
 def test_fifo_waiting_room_excludes_in_service_and_retains_rejections() -> None:
     jobs = tuple(offer(str(i)) for i in range(3))
-    first, second, third = _run(jobs, 0, BASE, Plan(), 0)
+    first, second, third = run_queue(jobs, 0, BASE, Plan(), 0)
     assert first.on_time and first.available_us == first.due_us == 19000
     assert first.stages() == (8000, 0, 10000, 1000)
     assert second.admitted and not second.on_time and second.status == "Late"
@@ -49,9 +49,9 @@ def test_fifo_waiting_room_excludes_in_service_and_retains_rejections() -> None:
     assert "same" in explain_change(first, first)
     with pytest.raises(ValueError):
         explain_change(first, second)
-    fast = _run(jobs, 0, BASE, Plan(1), 0)
+    fast = run_queue(jobs, 0, BASE, Plan(1), 0)
     assert fast[1].on_time and not fast[2].admitted
-    more_space = _run(jobs, 0, BASE.model_copy(update={"waiting_spaces": 2}), Plan(), 0)
+    more_space = run_queue(jobs, 0, BASE.model_copy(update={"waiting_spaces": 2}), Plan(), 0)
     assert more_space[2].admitted and not more_space[2].on_time
     assert "full queue" in explain_change(third, more_space[2])
     assert "faster" in explain_change(second, fast[1])
@@ -67,12 +67,12 @@ def test_arrival_order_differs_from_upload_order_and_servers_are_independent() -
         replace(offer("other"), target="b"),
         offer("boundary", 0.004),
     )
-    long, short, other, boundary = _run(jobs, 0, cfg, Plan(), 0)
+    long, short, other, boundary = run_queue(jobs, 0, cfg, Plan(), 0)
     assert short.uploaded_us == 2000 and short.computed_us == 12000
     assert long.uploaded_us == 8000 and long.admitted is False
     assert other.admitted and other.on_time
     assert boundary.uploaded_us == short.computed_us and boundary.admitted
-    boosted = _run(jobs, 0, cfg, Plan(2, "b"), 0)
+    boosted = run_queue(jobs, 0, cfg, Plan(2, "b"), 0)
     assert boosted[0] == long and boosted[1] == short and boosted[3] == boundary
     assert boosted[2].computed_us == 8000 + 3334
 
@@ -85,7 +85,7 @@ def test_local_policy_keeps_a_vehicle_queue_and_checks_the_deadline_before_admis
         offer("fourth"),
         replace(offer("another"), vehicle="v2"),
     )
-    a, b, c, d, e = _run(jobs, 0, BASE, Plan(allow_local=True), 0)
+    a, b, c, d, e = run_queue(jobs, 0, BASE, Plan(allow_local=True), 0)
     assert a.path == b.path == c.path == e.path == "vehicle" and d.path == "rsu"
     assert a.uploaded_us is None and a.admitted is None
     assert b.stages() == (0, 5000, 5000, 0)
@@ -94,7 +94,7 @@ def test_local_policy_keeps_a_vehicle_queue_and_checks_the_deadline_before_admis
     # The routing decision cannot consult a previous job's *future* finish time.
     # Repeated offers at the same instant have identical paths in all cases.
     for case in CASES:
-        assert [e.path for e in _run(jobs, 0, BASE, Plan(allow_local=True), case)] == [
+        assert [e.path for e in run_queue(jobs, 0, BASE, Plan(allow_local=True), case)] == [
             "vehicle",
             "vehicle",
             "vehicle",
@@ -103,8 +103,8 @@ def test_local_policy_keeps_a_vehicle_queue_and_checks_the_deadline_before_admis
         ]
     # The first job is already in service when the next offer is changed.
     warm = (offer("warm"), offer("new", 0.011))
-    before, after = _run(warm, 1, BASE, Plan(1), 0)
-    assert before == _run(warm, 0, BASE, Plan(), 0)[0]
+    before, after = run_queue(warm, 1, BASE, Plan(1), 0)
+    assert before == run_queue(warm, 0, BASE, Plan(), 0)[0]
     assert after.stages() == (8000, 0, 5000, 1000)
 
 
