@@ -174,3 +174,123 @@ def test_bad_upload_fails_gracefully() -> None:
     assert any("not a Benchmarks page export" in e.value for e in app.error)
     app.button(key="bench_load").click().run()
     assert any("not a Benchmarks page export" in e.value for e in app.error)
+
+
+def _changed(app: AppTest) -> bool:
+    return any("changed since this benchmark ran" in w.value for w in app.warning)
+
+
+def test_loaded_export_with_preset_valued_overrides_keeps_identity_through_edits() -> None:
+    """Overrides equal to the preset stay overrides, so the run matches the export."""
+
+    from traffictwin.ui.benchmark_studio import execute_benchmark, parse_config, preset_defaults
+
+    defaults = preset_defaults("grid-rush")
+    outcome = execute_benchmark(
+        parse_config(
+            {
+                "scenario": {
+                    "preset": "grid-rush",
+                    "vehicles": 20,
+                    "duration_s": 15,
+                    "state_age_ms": defaults.state_age_ms,
+                    "arrival_rate_per_vehicle_s": defaults.arrival_rate_per_vehicle_s,
+                },
+                "policy_sets": [{"name": "base"}, {"name": "p2", "placement": "power-of-two"}],
+                "seed_count": 3,
+                "repetitions": 1000,
+            }
+        )
+    )
+    exported = outcome.export_json().encode()  # type: ignore[union-attr]
+    fingerprint = outcome.config.fingerprint()  # type: ignore[union-attr]
+    app = _app()
+    app.file_uploader(key="bench_verify_upload").set_value(
+        ("benchmark.json", exported, "application/json")
+    ).run()
+    app.button(key="bench_load").click().run()
+    app.button(key="bench_run").click().run()
+    assert not app.exception
+    text = _texts(app)
+    assert f"configuration_sha256: {fingerprint}" in text
+    assert outcome.report_sha256 in text  # type: ignore[union-attr]
+    assert not _changed(app)
+
+    # Later edits change the configuration; restoring the value restores the identity.
+    age = app.number_input(key="bench_state_age_ms__grid-rush")
+    age.set_value(defaults.state_age_ms + 50).run()
+    assert _changed(app)
+    app.number_input(key="bench_state_age_ms__grid-rush").set_value(defaults.state_age_ms).run()
+    assert not _changed(app)
+    app.number_input(key="bench_vehicles__grid-rush").set_value(21).run()
+    assert _changed(app)
+    app.number_input(key="bench_vehicles__grid-rush").set_value(20).run()
+    assert not _changed(app)
+    app.toggle(key="bench_customise").set_value(False).run()
+    assert _changed(app) and not app.exception
+
+
+def test_later_export_without_overrides_replaces_the_loaded_record() -> None:
+    from traffictwin.ui.benchmark_studio import execute_benchmark, parse_config, preset_defaults
+
+    defaults = preset_defaults("grid-small")
+    first = execute_benchmark(
+        parse_config(
+            {
+                "scenario": {"preset": "grid-small", "vehicles": 20, "duration_s": 15},
+                "policy_sets": [{"name": "a"}, {"name": "b", "placement": "least-loaded"}],
+                "seed_count": 2,
+                "repetitions": 1000,
+            }
+        )
+    )
+    second = execute_benchmark(
+        parse_config(
+            {
+                "scenario": {"preset": "grid-small", "mobility_seed": 4},
+                "policy_sets": [{"name": "a"}, {"name": "b", "placement": "least-loaded"}],
+                "seed_count": 2,
+                "repetitions": 1000,
+            }
+        )
+    )
+    from traffictwin.ui.pages.benchmarks import EXPLICIT_KEY
+
+    app = _app()
+    for outcome in (first, second):
+        data = outcome.export_json().encode()  # type: ignore[union-attr]
+        app.file_uploader(key="bench_verify_upload").set_value(
+            ("benchmark.json", data, "application/json")
+        ).run()
+        app.button(key="bench_load").click().run()
+        assert not app.exception
+    # The second export recorded no overrides, so the first export's vehicle override
+    # must not survive: the form shows preset values that are dropped as before.
+    assert app.number_input(key="bench_vehicles__grid-small").value == defaults.vehicles
+    assert app.session_state[EXPLICIT_KEY] == {"preset": "grid-small", "fields": []}
+    assert app.toggle(key="bench_customise").value
+    assert app.number_input(key="bench_mobility_seed__grid-small").value == 4
+
+
+def test_custom_policy_hint_is_a_complete_cli_command() -> None:
+    import shlex
+
+    import typer
+
+    from traffictwin.env.bench import PolicySet
+    from traffictwin.env.cli import app as bench_app
+    from traffictwin.ui.pages.benchmarks import CUSTOM_POLICY_COMMAND
+
+    page = _app()
+    with_hint = [c.value for c in page.code if c.value == CUSTOM_POLICY_COMMAND]
+    assert with_hint, "the page shows the command as a copyable code block"
+    words = shlex.split(CUSTOM_POLICY_COMMAND.replace("\\\n", " "))
+    assert words[:3] == ["traffictwin", "bench", "run"]
+    run_command = typer.main.get_command(bench_app).commands["run"]  # type: ignore[attr-defined]
+    context = run_command.make_context("run", words[3:])
+    params = context.params
+    assert str(params["output"]) == "bench-my-policy"
+    assert (params["scenario"], params["first_seed"], params["seeds"]) == ("grid-small", 1, 10)
+    baseline, mine = (PolicySet.parse(text) for text in params["policy"])
+    assert baseline == PolicySet("ingress", "always-offload", "ingress", "fixed")
+    assert mine == PolicySet("mine", "always-offload", "my_policy:MyPlacement", "fixed")
