@@ -44,19 +44,25 @@ def metric_by_policy_figure(outcome: BenchmarkOutcome, metric: str) -> go.Figure
         hovertemplate="%{x}<br>mean %{text}<extra></extra>",
     )
     for item in outcome.report["policy_sets"]:
-        values = [run.get(metric) for run in item["per_seed"]]
+        # Keep x, y and the seed labels the same length: a seed with no value
+        # (for example no completed task for a latency metric) is left out of all three.
+        points = [
+            (seed, value)
+            for seed, value in zip(
+                outcome.report["seeds"],
+                (run.get(metric) for run in item["per_seed"]),
+                strict=True,
+            )
+            if value is not None
+        ]
         figure.add_scatter(
-            x=[item["name"]] * len(values),
-            y=[value for value in values if value is not None],
+            x=[item["name"]] * len(points),
+            y=[value for _, value in points],
             mode="markers",
             marker={"color": "#c55a11", "size": 6, "opacity": 0.75},
             name="One seed",
             showlegend=item is outcome.report["policy_sets"][0],
-            customdata=[
-                seed
-                for seed, value in zip(outcome.report["seeds"], values, strict=True)
-                if value is not None
-            ],
+            customdata=[seed for seed, _ in points],
             hovertemplate="%{x}<br>seed %{customdata}: %{y:.4g}<extra></extra>",
         )
     figure.update_layout(

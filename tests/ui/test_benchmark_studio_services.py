@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import csv
+import dataclasses
 import io
 import json
 from collections.abc import Callable
@@ -222,6 +224,41 @@ def test_figures_build_for_every_metric(outcome: BenchmarkOutcome) -> None:
         lines = paired_seed_figure(outcome, metric)
         assert [trace.name for trace in lines.data] == ["local", "ingress", "reactive"]
         assert list(lines.data[0].x) == ["3", "4", "5", "6"]
+
+
+def test_seed_points_skip_missing_values_in_x_y_and_seed_together(
+    outcome: BenchmarkOutcome,
+) -> None:
+    report = copy.deepcopy(dict(outcome.report))
+    target = report["policy_sets"][1]
+    target["per_seed"][1]["mean_latency_ms"] = None
+    gapped = dataclasses.replace(outcome, report=report)
+    points = metric_by_policy_figure(gapped, "mean_latency_ms").data[2]
+    assert points.name == "One seed"
+    assert list(points.x) == ["ingress"] * 3
+    assert len(points.y) == 3
+    assert list(points.customdata) == [3, 5, 6]
+    expected = [target["per_seed"][i]["mean_latency_ms"] for i in (0, 2, 3)]
+    assert list(points.y) == expected
+
+
+def test_explicit_overrides_equal_to_the_preset_are_kept() -> None:
+    defaults = studio.preset_defaults("grid-small")
+    values = {"vehicles": defaults.vehicles, "state_age_ms": defaults.state_age_ms, "units": 2}
+    assert scenario_overrides("grid-small", values) == {
+        "preset": "grid-small",
+        "mobility_seed": 0,
+        "units": 2,
+    }
+    kept = scenario_overrides("grid-small", values, explicit=("vehicles",))
+    assert kept == {
+        "preset": "grid-small",
+        "mobility_seed": 0,
+        "vehicles": defaults.vehicles,
+        "units": 2,
+    }
+    # A field named explicit but not shown in the form is not invented.
+    assert "duration_s" not in scenario_overrides("grid-small", values, explicit=("duration_s",))
 
 
 def test_two_seeds_give_differences_without_intervals() -> None:

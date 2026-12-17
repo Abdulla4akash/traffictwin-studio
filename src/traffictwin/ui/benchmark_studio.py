@@ -23,7 +23,7 @@ import json
 import math
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -355,14 +355,23 @@ def check_budget(config: BenchmarkConfig) -> None:
 
 
 def scenario_overrides(
-    preset: str, values: Mapping[str, Any], mobility_seed: int = 0
+    preset: str,
+    values: Mapping[str, Any],
+    mobility_seed: int = 0,
+    *,
+    explicit: Collection[str] = (),
 ) -> dict[str, Any]:
-    """Keep only values that differ from the preset, so equal settings share one fingerprint."""
+    """Keep only values that differ from the preset, so equal settings share one fingerprint.
+
+    ``explicit`` names fields that a loaded export recorded as overrides. They are kept
+    even when they equal the preset value, so loading an export and running it again
+    gives the export's own configuration fingerprint.
+    """
 
     defaults = preset_defaults(preset)
     payload: dict[str, Any] = {"preset": preset, "mobility_seed": int(mobility_seed)}
     for key, value in values.items():
-        if value is not None and value != getattr(defaults, key):
+        if value is not None and (key in explicit or value != getattr(defaults, key)):
             payload[key] = value
     return payload
 

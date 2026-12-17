@@ -58,6 +58,14 @@ from traffictwin.ui.benchmark_studio import (
 PREFIX = "bench_"
 RESULT_KEY = f"{PREFIX}outcome"
 VERIFY_KEY = f"{PREFIX}verification"
+# Scenario fields a loaded export recorded as overrides: {"preset": str, "fields": [...]}.
+EXPLICIT_KEY = f"{PREFIX}explicit_overrides"
+CUSTOM_POLICY_COMMAND = (
+    "traffictwin bench run --output bench-my-policy --scenario grid-small \\\n"
+    "  --first-seed 1 --seeds 10 \\\n"
+    "  --policy ingress=always-offload/ingress/fixed \\\n"
+    "  --policy mine=always-offload/my_policy:MyPlacement/fixed"
+)
 CONFIDENCE_LEVELS = (0.80, 0.90, 0.95, 0.99)
 OVERRIDE_FIELDS = (
     "vehicles",
@@ -93,10 +101,11 @@ def render() -> None:
         st.write(LIMITATIONS)
         st.caption(
             "Only the packaged baseline policies can be chosen here. To benchmark your own "
-            "policy code, run `traffictwin bench run --policy name=always-offload/module:Class` "
-            "on your "
-            "own machine."
+            "policy code, run this on your own machine from the folder that holds "
+            "`my_policy.py` (with a class `MyPlacement`). The first `--policy` is the ingress "
+            "baseline, and `--output` must name a new directory."
         )
+        st.code(CUSTOM_POLICY_COMMAND, language="bash")
 
     config = _configuration()
     st.divider()
@@ -255,10 +264,14 @@ def _configuration() -> BenchmarkConfig | BenchmarkInputError:
             "Interval: paired percentile bootstrap of the mean difference. Test: two-sided "
             "paired sign-flip test (exact up to 16 seeds). Not adjusted for multiple comparisons."
         )
+    loaded = st.session_state.get(EXPLICIT_KEY)
+    explicit = (
+        loaded["fields"] if isinstance(loaded, dict) and loaded.get("preset") == preset else ()
+    )
     try:
         return parse_config(
             {
-                "scenario": scenario_overrides(preset, values, mobility_seed),
+                "scenario": scenario_overrides(preset, values, mobility_seed, explicit=explicit),
                 "policy_sets": policy_sets,
                 "first_seed": int(first_seed),
                 "seed_count": int(seed_count),
@@ -475,6 +488,12 @@ def _apply_export_settings() -> None:
         scenario.mobility_seed
     )
     state[_key("customise")] = customised
+    # An export may record an override equal to the preset value. Keep it as an override,
+    # so the form rebuilds the export's exact configuration and fingerprint.
+    state[EXPLICIT_KEY] = {
+        "preset": preset,
+        "fields": sorted(name for name, value in overrides.items() if value is not None),
+    }
     defaults = preset_defaults(preset)
     for name, value in overrides.items():
         chosen = value if value is not None else getattr(defaults, name)
