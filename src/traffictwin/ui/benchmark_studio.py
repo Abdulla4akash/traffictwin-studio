@@ -27,13 +27,22 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    ValidationError,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from traffictwin import __version__
 from traffictwin.env.bench import NAME_PATTERN, PolicySet, benchmark_markdown, run_benchmark
 from traffictwin.env.mobility import grid_mobility
-from traffictwin.env.model import EVIDENCE_LABEL, LIMITATIONS, MODEL_VERSION, Rsu, Scenario
-from traffictwin.env.policies import PLACEMENTS, SCALINGS, VEHICLE_POLICIES
+from traffictwin.env.model import EVIDENCE_LABEL, MODEL_VERSION, PeerLink, Rsu, Scenario
+from traffictwin.env.policies import PLACEMENTS, SCALINGS, VEHICLE_POLICIES, PeerIfAvailable
 from traffictwin.env.scenarios import SCENARIOS, grid_rsus, scenario_from_mobility
 from traffictwin.env.simulator import RunResult
 
@@ -48,6 +57,9 @@ SCOPE_STATEMENT = (
 GRID_BLOCKS = 4
 GRID_SPACING_M = 200
 GRID_SPEED_M_S = 10
+MAX_PEER_RANGE_M = float(math.ceil(math.sqrt(2) * GRID_BLOCKS * GRID_SPACING_M))
+MIN_PEER_RANGE_M = 0.01
+MAX_PEER_MBPS = 10_000
 
 MIN_POLICY_SETS = 2
 MAX_POLICY_SETS = 6
@@ -190,6 +202,26 @@ class ScenarioConfig(BaseModel):
     scaling_delay_s: int | None = Field(default=None, ge=0, le=MAX_SCALING_DELAY_S)
     mobility_seed: int = Field(default=0, ge=0, le=MAX_FIRST_SEED)
 
+    peer: PeerLink | None = None
+
+    @field_validator("peer")
+    @classmethod
+    def _peer_bounds(cls, value: PeerLink | None) -> PeerLink | None:
+        if value is not None:
+            if not MIN_PEER_RANGE_M <= value.range_m <= MAX_PEER_RANGE_M:
+                raise ValueError(f"peer range must be {MIN_PEER_RANGE_M} to {MAX_PEER_RANGE_M} m")
+            if value.mbps > MAX_PEER_MBPS:
+                raise ValueError(f"peer rate must be at most {MAX_PEER_MBPS} Mbps")
+        return value
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Preserve the original v1 keys, including null overrides, on all Pydantic 2 versions.
+        data: dict[str, Any] = handler(self)
+        if self.peer is None:
+            data.pop("peer", None)
+        return data
+
     @field_validator("preset")
     @classmethod
     def _preset(cls, value: str) -> str:
@@ -225,6 +257,9 @@ class BenchmarkConfig(BaseModel):
             raise ValueError(
                 f"choose {MIN_POLICY_SETS} to {MAX_POLICY_SETS} policy sets; got {count}"
             )
+        uses_peer = any(item.vehicle == PeerIfAvailable.name for item in self.policy_sets)
+        if uses_peer != (self.scenario.peer is not None):
+            raise ValueError("Provide peer range and rate exactly when using peer-if-available")
         names = [item.name.lower() for item in self.policy_sets]
         if len(names) != len(set(names)):
             raise ValueError("policy set names must differ (upper and lower case count as equal)")
@@ -379,8 +414,10 @@ def scenario_overrides(
 def is_preset_unchanged(config: ScenarioConfig) -> bool:
     defaults = preset_defaults(config.preset)
     values = _resolved(config)
-    return config.mobility_seed == 0 and all(
-        values[key] == getattr(defaults, key) for key in values
+    return (
+        config.peer is None
+        and config.mobility_seed == 0
+        and all(values[key] == getattr(defaults, key) for key in values)
     )
 
 
@@ -423,6 +460,7 @@ def build_scenario(config: ScenarioConfig) -> Scenario:
     return Scenario(
         **{
             **{name: getattr(base, name) for name in Scenario.model_fields},
+            "peer": config.peer,
             "state_age_ms": values["state_age_ms"],
             "scaling_delay_s": values["scaling_delay_s"],
         }
@@ -436,8 +474,9 @@ def run_counts(result: RunResult) -> dict[str, int]:
     dropped = sum(item.drop_reason is not None for item in outcomes)
     completed = sum(item.completed for item in outcomes)
     on_time = sum(item.on_time for item in outcomes)
-    offloaded = sum(item.decision == "v2i" for item in outcomes)
-    return {
+    decisions = Counter(item.decision for item in outcomes)
+    offloaded = decisions["v2i"] + decisions["v2v"]
+    counts = {
         "tasks": len(outcomes),
         "on_time": on_time,
         "completed_late": completed - on_time,
@@ -450,6 +489,9 @@ def run_counts(result: RunResult) -> dict[str, int]:
             item.target is not None and item.target != item.ingress for item in outcomes
         ),
     }
+    if result.scenario.peer is not None:
+        counts.update(v2i=decisions["v2i"], v2v=decisions["v2v"])
+    return counts
 
 
 def drop_reasons(result: RunResult) -> dict[str, int]:
@@ -470,6 +512,16 @@ class BenchmarkOutcome:
     def report_sha256(self) -> str:
         return _digest(self.report)
 
+    @property
+    def denominators(self) -> dict[str, str]:
+        result = dict(METRIC_DENOMINATORS)
+        if self.config.scenario.peer is not None:
+            result.update(
+                offload_share="(v2i + v2v) / tasks",
+                forward_share="forwarded / v2i (0 when there are no V2I decisions)",
+            )
+        return result
+
     def export_payload(self) -> dict[str, Any]:
         """A self-describing record. It contains no timing, host or user information."""
 
@@ -477,11 +529,11 @@ class BenchmarkOutcome:
             "schema": EXPORT_SCHEMA,
             "evidence": EVIDENCE_LABEL,
             "scope": SCOPE_STATEMENT,
-            "limitations": LIMITATIONS,
+            "limitations": self.report["limitations"],
             "software": {"traffictwin": __version__, "model_version": MODEL_VERSION},
             "config": self.config.model_dump(mode="json"),
             "config_sha256": self.config.fingerprint(),
-            "denominators": dict(METRIC_DENOMINATORS),
+            "denominators": self.denominators,
             "counts": {name: [dict(row) for row in rows] for name, rows in self.counts.items()},
             "drop_reasons": {
                 name: [dict(row) for row in rows] for name, rows in self.drop_reasons.items()
@@ -525,7 +577,8 @@ class BenchmarkOutcome:
 
     def export_csv(self) -> str:
         buffer = io.StringIO()
-        writer = csv.DictWriter(buffer, fieldnames=CSV_COLUMNS, lineterminator="\n")
+        extra = ("v2i", "v2v") if self.config.scenario.peer is not None else ()
+        writer = csv.DictWriter(buffer, fieldnames=CSV_COLUMNS + extra, lineterminator="\n")
         writer.writeheader()
         for row in self.per_seed_rows():
             writer.writerow({key: "" if row[key] is None else repr_number(row[key]) for key in row})
@@ -549,6 +602,19 @@ class BenchmarkOutcome:
                 f"| {totals['completed_late']} | {totals['dropped']} | {totals['unfinished']} "
                 f"| {totals['offloaded']} | {totals['forwarded']} |"
             )
+        if (peer := self.config.scenario.peer) is not None:
+            lines += [
+                "",
+                f"Peer range {peer.range_m} m and upload rate {peer.mbps} Mbps.",
+                "Local decisions under peer-if-available are fallbacks.",
+                "",
+                "| Policy set | Local | V2I | V2V |",
+                "| --- | ---: | ---: | ---: |",
+            ]
+            for name, totals in self.totals().items():
+                lines.append(
+                    f"| `{name}` | {totals['local']} | {totals['v2i']} | {totals['v2v']} |"
+                )
         lines += [
             "",
             "## Scope and reproduction",
@@ -828,6 +894,11 @@ def summary_rows(outcome: BenchmarkOutcome) -> list[dict[str, Any]]:
                 "Unfinished": count["unfinished"],
                 "Offloaded": count["offloaded"],
                 "Forwarded": count["forwarded"],
+                **(
+                    {"Local": count["local"], "RSU (V2I)": count["v2i"], "Peer (V2V)": count["v2v"]}
+                    if "v2v" in count
+                    else {}
+                ),
             }
         )
     return rows
