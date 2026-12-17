@@ -154,4 +154,4 @@ source = ["traffictwin"]
 # Integration tests also import the package from a disposable clone. Its files
 # are gone by the time the separate reporting job combines the six shards.
 [tool.coverage.paths]
-source = ["src/traffictwin", "/tmp/*/repo/src/traffictwin", "/home/runner/work/*/*/src/traffictwin"]
+source = ["src/traffictwin", "*/src/traffictwin"]
