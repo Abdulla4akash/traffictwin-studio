@@ -755,30 +755,50 @@ def manchester_provider_contract_status_command(
 @app.command("start", rich_help_panel="Get started")
 def start_command(
     path: Annotated[
-        Path, typer.Argument(file_okay=False, help="New or existing synthetic workspace.")
+        Path,
+        typer.Argument(
+            file_okay=False, help="Synthetic workspace or completed benchmark directory."
+        ),
     ] = DEFAULT_DEMO_WORKSPACE_PATH,
     port: Annotated[int, typer.Option("--port", min=1024, max=65535)] = 8501,
     prepare_only: Annotated[
         bool,
         typer.Option(
-            "--prepare-only", help="Prepare the examples and exit without starting a server."
+            "--prepare-only",
+            help="Prepare examples or list benchmark runs without starting a server.",
         ),
     ] = False,
     headless: Annotated[
         bool, typer.Option("--headless", help="Start the server without opening a browser.")
     ] = False,
 ) -> None:
-    """Create or reopen a local example workspace and explore the first comparison."""
+    """Explore synthetic examples or replay completed benchmark runs."""
 
-    if not (path / "workspace.yaml").is_file():
-        typer.echo("Preparing the synthetic examples and reports…")
+    from traffictwin.benchmark_workspace import discover_runs
+    from traffictwin.demo.launcher import benchmark_plan
+    from traffictwin.env.model import EVIDENCE_LABEL
+
     try:
-        plan = launch_workspace(path, dry_run=True, port=port, starter=True, headless=headless)
-        typer.echo(f"TrafficTwin · synthetic examples in {plan.workspace}")
-        typer.echo("Compare baseline and stressed demand, then try What-If Studio.")
-        if prepare_only:
-            typer.echo(f"Reports: {plan.workspace / 'reports'}")
-            return
+        report = path / "benchmark.json"
+        if not (path / "workspace.yaml").is_file() and (report.exists() or report.is_symlink()):
+            runs = discover_runs(path)
+            for run in runs:
+                run.check(verify_hashes=True)
+            typer.echo(f"TrafficTwin · {EVIDENCE_LABEL} · {runs[0].scenario}")
+            for run in runs:
+                typer.echo(run.label)
+            if prepare_only:
+                return
+            plan = benchmark_plan(path, port=port, headless=headless)
+        else:
+            if not (path / "workspace.yaml").is_file():
+                typer.echo("Preparing the synthetic examples and reports…")
+            plan = launch_workspace(path, dry_run=True, port=port, starter=True, headless=headless)
+            typer.echo(f"TrafficTwin · synthetic examples in {plan.workspace}")
+            typer.echo("Compare baseline and stressed demand, then try What-If Studio.")
+            if prepare_only:
+                typer.echo(f"Reports: {plan.workspace / 'reports'}")
+                return
         verb = "Open" if headless else "Opening"
         typer.echo(f"{verb} http://127.0.0.1:{port}  ·  Press Ctrl+C to stop.")
         run_launch_plan(plan)

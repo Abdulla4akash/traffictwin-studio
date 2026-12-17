@@ -8,6 +8,8 @@ from dataclasses import asdict
 
 import streamlit as st
 
+from traffictwin.env.bundle import TaskDecision
+from traffictwin.env.model import EVIDENCE_LABEL
 from traffictwin.rendering.task_timeline import card_html, seconds, trace_card
 from traffictwin.task_timeline import TaskOutcome, TaskTimeline, task_outcome
 from traffictwin.ui.components.queue_lab import render_queue_lab
@@ -63,7 +65,44 @@ def _seek(history: TaskTimeline, index: int, *, follow: bool | None = None) -> N
     st.rerun()
 
 
-def render_task_timeline(history: TaskTimeline, filters: ReplayFilters) -> None:
+def _controller_record(row: TaskDecision) -> None:
+    if row.decision == "local":
+        st.text("Vehicle decision · local execution")
+    else:
+        st.text(f"Vehicle decision · V2I via {row.ingress}   |   Placement target · {row.target}")
+        if row.ingress != row.target:
+            st.caption("Forwarded from ingress to the placement target.")
+        if row.state is not None:
+            age = (
+                "unavailable"
+                if row.observation_age_us is None
+                else f"{row.observation_age_us:,} μs"
+            )
+            st.text(f"Placement at {row.placement_us} μs · observation age {age}")
+            with st.expander("State seen by the placement controller"):
+                st.dataframe([asdict(node) for node in row.state], hide_index=True)
+        else:
+            st.caption("Placement observation and age unavailable.")
+    events = [
+        ("Upload complete", row.uploaded_us),
+        ("Admitted", row.admitted_us),
+        ("Compute started", row.started_us),
+        ("Compute finished", row.finished_us),
+        ("Returned" if row.decision == "v2i" else "Completed", row.completion_us),
+    ]
+    facts = [f"{name} {time:,} μs" for name, time in events if time is not None]
+    if row.drop_reason:
+        facts.append(f"Rejected · {row.drop_reason}")
+    st.text(" · ".join(facts))
+
+
+def render_task_timeline(
+    history: TaskTimeline,
+    filters: ReplayFilters,
+    *,
+    decisions: dict[str, TaskDecision] | None = None,
+    environment_run: bool = False,
+) -> None:
     """Keep the active arrival and its complete record visible during playback."""
 
     if not history.tasks:
@@ -156,6 +195,8 @@ def render_task_timeline(history: TaskTimeline, filters: ReplayFilters) -> None:
     trace = history.trace(index)
     with st.container(border=True):
         st.html(card_html(trace_card(trace)))
+        if decisions is not None:
+            _controller_record(decisions[trace.task_id])
     if filters.rsu_id is not None and filters.rsu_id != trace.rsu_id:
         st.caption(
             "The RSU filter affects the counts and charts. The timeline follows only "
@@ -170,6 +211,10 @@ def render_task_timeline(history: TaskTimeline, filters: ReplayFilters) -> None:
             "scope": "Full task record. Queue observations do not measure task waiting time.",
             "trace": asdict(trace),
         }
+        if environment_run:
+            data.update(source="synthetic", evidence=EVIDENCE_LABEL)
+        if decisions is not None:
+            data["controller"] = decisions[trace.task_id].model_dump(mode="json")
         st.download_button(
             "Download task record",
             data=json.dumps(data, allow_nan=False, sort_keys=True, indent=2),
