@@ -277,6 +277,49 @@ def test_replay_keeps_strict_identifier_and_seed_types(
     assert _prepare(output).exit_code == 1
 
 
+_DUPLICATES = {
+    # A first-wins reader would pair seeds [4, 1] with counts [2, 8].
+    "seeds": ('"seeds": [1, 4]', '"seeds": [4, 1], "seeds": [1, 4]'),
+    "escaped": ('"seeds": [1, 4]', '"seeds": [4, 1], "\\u0073eeds": [1, 4]'),
+    "counts": (
+        '"tasks_per_seed": [2.0, 8.0]',
+        '"tasks_per_seed": [8.0, 2.0], "tasks_per_seed": [2.0, 8.0]',
+    ),
+    "policy": ('{"name": "local"', '{"name": "decoy", "name": "local"'),
+    "per_seed": ('"tasks": 2.0', '"tasks": 9.0, "tasks": 2.0'),
+    "unconsumed": ('"method": {', '"method": {"x": 1, "x": 1, '),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_DUPLICATES))
+def test_replay_rejects_duplicate_keys(seeded: Path, case: str) -> None:
+    report = seeded / "benchmark.json"
+    old, new = _DUPLICATES[case]
+    text = report.read_text()
+    assert text.count(old) >= 1
+    report.write_text(text.replace(old, new, 1))
+    with pytest.raises(ValueError, match="^Invalid benchmark report: duplicate key '"):
+        discover_runs(seeded)
+    result = _prepare(seeded)
+    assert result.exit_code == 1 and "duplicate key" in result.output
+
+
+def test_replay_bounds_duplicate_key_errors_and_keeps_unique_escapes(seeded: Path) -> None:
+    report = seeded / "benchmark.json"
+    doc = json.loads(report.read_bytes())
+    doc["unknown"] = {'é\n"\\': 1, "é": 2, "sEEds": [1], "": None}
+    report.write_text(json.dumps(doc))
+    assert [run.label for run in discover_runs(seeded)][:2] == ["local · seed 1", "local · seed 4"]
+    assert _prepare(seeded).exit_code == 0
+    key = "k" * 10_000
+    report.write_text(
+        json.dumps(doc).replace('"unknown": {', f'"unknown": {{"{key}": 0, "{key}": 0, ')
+    )
+    with pytest.raises(ValueError, match="duplicate key") as caught:
+        discover_runs(seeded)
+    assert len(str(caught.value)) < 120
+
+
 @pytest.fixture()
 def seeded(tmp_path: Path) -> Path:
     """Two seeds whose Poisson workloads have different task counts."""

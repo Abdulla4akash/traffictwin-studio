@@ -71,12 +71,37 @@ def _illegal_constant(name: str) -> NoReturn:
     raise _NonFiniteError(name)
 
 
+class _DuplicateKeyError(ValueError):
+    pass
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    # Keys arrive unescaped, so "seeds" and "seeds" collide here.
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise _DuplicateKeyError(repr(key[:32]))
+        result[key] = value
+    return result
+
+
 def _check_finite_json(raw: bytes) -> None:
-    """Reject NaN, Infinity and overflowing exponents anywhere, including unconsumed keys."""
+    """Reject NaN, Infinity, overflowing exponents and duplicate keys anywhere.
+
+    Duplicate members would let readers with first-wins and last-wins semantics
+    see different run identifiers or per-seed task counts.
+    """
     try:
-        json.loads(raw, parse_constant=_illegal_constant, parse_float=_finite_float)
+        json.loads(
+            raw,
+            parse_constant=_illegal_constant,
+            parse_float=_finite_float,
+            object_pairs_hook=_unique_object,
+        )
     except _NonFiniteError as exc:
         raise ValueError(f"Invalid benchmark report: non-finite number {exc}") from exc
+    except _DuplicateKeyError as exc:
+        raise ValueError(f"Invalid benchmark report: duplicate key {exc}") from exc
     except (ValueError, RecursionError) as exc:
         raise ValueError("Invalid benchmark report") from exc
 
