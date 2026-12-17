@@ -40,7 +40,23 @@ uv run --locked python -m pytest tests/integration/test_workspace_start.py tests
 uv run --locked python scripts/build_example_archive.py --check
 ```
 
-Before integration, use the checks in [CI](.github/workflows/ci.yml). The main local commands are below.
+Maintainers use CSF for integration checks. The [portable workflow](.github/workflows/ci.yml) is disabled on GitHub.
+The CSF runner uses the six [test groups](scripts/ci_shard.py) and subdivides large groups by file.
+With two allocated CPUs, [pytest-xdist](https://pytest-xdist.readthedocs.io/en/stable/distribution.html)
+keeps each file on one worker. A single-CPU job runs serially. Every test must be accounted for exactly
+once per Python version by the [inventory check](scripts/ci_inventory.py).
+
+| Trusted revision submitted to the maintainer runner | Checks |
+| --- | --- |
+| Named development branch | Python 3.11 with no coverage tracing |
+| `main`, same-repository pull request or exact integration commit | Python 3.11 and 3.12 with combined coverage per interpreter, package checks and container smoke test |
+
+Submit a batch once. A newer descendant on the same named branch or pull request supersedes a running
+predecessor after the scheduler accepts its replacement. Explicitly pinned commits remain independent.
+The report includes the 40 slowest tests per interpreter, the dependency inventory and the
+[synthetic replay checks](docs/benchmark_validation.md). CSF access is unnecessary for local development.
+
+Run the main checks locally from the repository root.
 
 ```bash
 uv lock --check
@@ -48,7 +64,9 @@ uv run --locked python scripts/verify_distribution.py
 uv run --locked ruff format --check .
 uv run --locked ruff check .
 uv run --locked mypy
-uv run --locked python -m pytest --cov=traffictwin --cov-report=term-missing
+uv run --locked python scripts/dependency_licenses.py --output artifacts/licences.json
+uv run --locked python scripts/benchmark_checks.py --check --report artifacts/validation.json
+uv run --locked python -m pytest --durations=40 --cov=traffictwin --cov-report=term-missing
 uv run --locked python -m build
 ```
 

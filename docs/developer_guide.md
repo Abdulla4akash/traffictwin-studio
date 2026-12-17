@@ -34,6 +34,7 @@ Development dependencies:
 
 - pytest
 - pytest-cov
+- pytest-xdist
 - Ruff
 - mypy
 - types-PyYAML
