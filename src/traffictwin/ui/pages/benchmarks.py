@@ -521,7 +521,7 @@ def _apply_export_settings() -> None:
         check_budget(config)
     except BenchmarkInputError as exc:
         st.session_state[VERIFY_KEY] = BenchmarkFailure(
-            "These settings cannot be loaded because the page could not run them: "
+            "These settings cannot be loaded. "
             f"{str(exc).rstrip('.')}. Your current settings were not changed."
         )
         return
@@ -598,8 +598,8 @@ def _reproduce() -> None:
         return
     if result == "loaded":
         st.success(
-            "Settings loaded from the export into the form. Its results have not been "
-            "verified: use Re-run and compare to check them against the exported report."
+            "Settings loaded. Results have not been verified. "
+            "Choose Re-run and compare to check them against the exported report."
         )
         st.session_state[VERIFY_KEY] = None
         return

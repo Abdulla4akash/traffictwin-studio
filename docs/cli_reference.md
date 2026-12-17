@@ -26,13 +26,22 @@ traffictwin start .traffictwin-demo --prepare-only
 traffictwin demo status .traffictwin-demo
 ```
 
-`traffictwin start [PATH]` creates eight synthetic scenarios or opens a marked demo folder. `PATH` defaults to `.traffictwin-demo` under the current directory. Supply a new directory, an empty folder or a valid demo. Keep real workspaces separate.
+`traffictwin start [PATH]` creates eight synthetic scenarios in a new or empty
+folder, opens a marked demo, or replays a completed benchmark. The default path
+is `.traffictwin-demo` in the current directory. Keep real workspaces separate.
+
+For a benchmark, pass the output directory from `traffictwin bench run`.
+It needs `benchmark.json` and the matching bundles under `runs/`. A report
+created with `--no-bundles` cannot be replayed. To inspect the run list without
+starting Studio, run `traffictwin start my-first-benchmark --prepare-only`.
+Omit `--prepare-only` to open read-only replay. For a JSON export downloaded
+from the **Benchmarks** page, use **Re-run and compare** on that page.
 
 | Option | Behaviour |
 | --- | --- |
 | `--port` | Listen on the loopback interface. Defaults to 8501 and accepts 1024 through 65535. |
 | `--headless` | Keep the server running without opening a browser. |
-| `--prepare-only` | Create or check the workspace, print the reports folder and exit. No server starts. |
+| `--prepare-only` | For a demo, create or check the workspace and print the reports folder. For a benchmark, check the run bundles and list the runs. Exit without starting a server. |
 
 The [full demo](standalone_demo.md) includes multi-policy experiments. Use `traffictwin demo initialise .demo` for those 62 scenarios in a separate directory. Use [the operator guide](v07_usage.md) for existing Manchester workspaces.
 

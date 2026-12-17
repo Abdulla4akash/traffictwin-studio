@@ -91,6 +91,16 @@ terms and suggested sites. Keep the same SUMO installation and dependencies
 for replay. Different builds can produce different trajectories. Record any
 manual site changes alongside the report.
 
+To match an FCD benchmark to its prepared input, compare
+`scenario.mobility_sha256` in `benchmark/benchmark.json` with
+`mobility_sha256` in `mobility/provenance.json`. The fingerprint covers
+the parsed positions, times, step size and source label. Renaming the FCD
+file changes its source label. Use `fcd_sha256` to check the original XML
+bytes. Different source scenarios can produce the same positions, so keep
+the provenance file with the report for the original input hashes and terms.
+The benchmark reads only the FCD file you specify. It does not import nearby
+metadata or verify the source licence.
+
 Automatic siting considers at most 8,192 regularly spaced samples in vehicle
 ID and time order. It starts at the first sample, then picks the point farthest
 from its nearest selected site. Ties go to the earlier sample. Request 1–64
