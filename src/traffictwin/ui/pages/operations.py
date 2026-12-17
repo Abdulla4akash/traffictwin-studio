@@ -7,6 +7,7 @@ from pathlib import Path
 from time import monotonic
 from typing import cast
 
+import plotly.graph_objects as go
 import streamlit as st
 
 from traffictwin.canonical.tables import CanonicalTables
@@ -20,7 +21,7 @@ from traffictwin.ui.charts import (
     task_event_series,
     traffic_series,
 )
-from traffictwin.ui.components.badges import badge_markdown, badge_row
+from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.components.task_timeline import (
     apply_task_seek,
     render_task_timeline,
@@ -76,7 +77,8 @@ def render(config: UiConfig | None = None) -> None:
         else DataMode.IMPORTED
     )
     tables = analysis.validation.canonical
-    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+    context = st.container(horizontal=True, vertical_alignment="center", gap="small")
+    with context:
         badge_row([DataMode.HISTORICAL_REPLAY.value, mode.value])
         st.caption("Recorded samples only · not live monitoring")
     history = TaskTimeline(analysis.validation)
@@ -89,6 +91,19 @@ def render(config: UiConfig | None = None) -> None:
     with st.expander("Replay filters", icon=":material/tune:"):
         filters = _render_filters(tables)
 
+    # Keep the scope of window counts visible when the filters are collapsed.
+    scope_labels = [
+        f"{label} {value}"
+        for label, value in (
+            ("RSU", filters.rsu_id),
+            ("Task class", filters.task_class),
+            ("Incident", filters.incident_type),
+        )
+        if value is not None
+    ]
+    if scope_labels:
+        st.text(" · ".join(scope_labels))
+
     positions = ReplayTimeline.from_tables(tables, positions_only=True)
     events = ReplayTimeline.from_tables(tables, positions_only=False)
     if not events.timestamps:
@@ -98,7 +113,7 @@ def render(config: UiConfig | None = None) -> None:
 
     timeline = events
     if len(positions.timestamps) > 1 and positions.timestamps != events.timestamps:
-        scope = st.segmented_control(
+        scope = context.segmented_control(
             "Time range",
             ["Vehicle samples", "All events"],
             default="Vehicle samples",
@@ -117,7 +132,7 @@ def render(config: UiConfig | None = None) -> None:
     def player() -> None:
         # Only the transport, figure and window need periodic updates. Validation,
         # the bundle catalogue and the full-run charts remain outside the timer.
-        with st.container(key="tt_player", gap="small", border=True):
+        with st.container(key="tt_player", gap="small"):
             _render_player(tables, timeline, filters, scheduled=clock.playing)
             render_task_timeline(history, filters)
 
@@ -197,7 +212,12 @@ def _render_player(
         st.rerun()
 
     if timeline.rate:
-        cursor, track, jump = st.columns([1.3, 4, 1.25], vertical_alignment="center")
+        state = "Playing" if clock.playing else "Paused"
+        st.caption(
+            f"{state} · {clock.min_timestamp_s:.12g}–{clock.max_timestamp_s:.12g} s · "
+            f"{len(timeline.timestamps):,} recorded times · Stepping or seeking pauses playback."
+        )
+        cursor, track, jump = st.columns([1.4, 4, 1.8], vertical_alignment="center")
         cursor.metric("Current timestamp", f"{clock.current_timestamp_s:,.1f} s")
         for key in ("_replay_slider", "_replay_jump"):
             st.session_state[key] = clock.current_timestamp_s
@@ -233,6 +253,13 @@ def _render_player(
         and row.y is not None
         and (filters.vehicle_id is None or row.vehicle_id == filters.vehicle_id)
     ]
+    if filters.vehicle_id is not None:
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown("**Selected vehicle**")
+            st.text(filters.vehicle_id)
+            if st.button("Show all vehicles", key="replay_clear_pick"):
+                st.session_state["_replay_pick"] = "All"
+                st.rerun()
     active = active_incident_labels(tables, clock.current_timestamp_s, filters.incident_type)
     if active:
         # Native text wraps on a narrow screen and is available even if this
@@ -254,14 +281,39 @@ def _render_player(
     if corridor is not None:
         latest = max(t for t in positions if t <= clock.current_timestamp_s)
         st.markdown(
-            f"**Vehicle positions**  ·  Latest sample at {latest:g} s"
+            f"**Vehicle positions**  ·  Latest sample at {latest:.12g} s"
             + (
                 "  ·  End of position recording"
                 if clock.current_timestamp_s > max(positions)
                 else ""
             )
         )
-        names = tuple(unescape(name) for name in corridor.data[1].text)
+        path, points = corridor.data
+        names = tuple(unescape(name) for name in points.text)
+        selected = filters.vehicle_id is not None
+        petrol, slate = _trace_colours()
+        path.update(line={"color": slate, "width": 2}, opacity=1 if selected else 0.65)
+        points.update(
+            mode="markers" if selected else points.mode,
+            marker={
+                "color": petrol,
+                "size": 17 if selected else 12,
+                "symbol": "diamond" if selected else "circle",
+                "line": {
+                    "width": 1.5,
+                    "color": "#172b40" if st.context.theme.type == "dark" else "#ffffff",
+                },
+            },
+        )
+        _style_axes(corridor)
+        if selected:
+            # Use the same coordinate-bearing sample as the marker, even when later
+            # rows lack coordinates or several observations have the same timestamp.
+            _, speed, lane, tier = points.customdata[0]
+            st.text(
+                f"Speed {speed}  ·  Lane {unescape(lane)}  ·  Tier {unescape(tier)}  ·  "
+                f"Source x {points.x[0]}  ·  Source y {points.y[0]}"
+            )
         st.plotly_chart(
             corridor,
             width="stretch",
@@ -270,15 +322,12 @@ def _render_player(
             selection_mode="points",
             config={"displayModeBar": False, "scrollZoom": False},
         )
-        st.caption(
-            "Select a dot to pause and follow that vehicle. Hover for its last recorded time, "
-            "speed and lane. The source axes scale independently. Locations are not geographic."
+        guide = (
+            "The diamond marks the last recorded position. The line joins recorded samples."
+            if selected
+            else "Select a dot to pause and follow it. Hover for sample time, speed and lane."
         )
-        if filters.vehicle_id is not None and st.button(
-            "Show all vehicles", key="replay_clear_pick"
-        ):
-            st.session_state["_replay_pick"] = "All"
-            st.rerun()
+        st.caption(f"{guide} The source axes scale independently. Locations are not geographic.")
     elif positions:
         st.info(f"The first position for this selection is recorded at {min(positions):g} s.")
     else:
@@ -300,7 +349,9 @@ def _render_player(
     ]
     columns = st.container(key="tt_counts").columns(len(metrics))
     for column, (label, name, available) in zip(columns, metrics, strict=True):
-        column.metric(label, counts[name] if available else "—", border=True)
+        column.metric(label, counts[name] if available else "—")
+    if tables.tasks:
+        st.caption("Both endpoints are included. Completions can belong to earlier arrivals.")
     if not all(available for _, _, available in metrics):
         st.caption("A dash means the source has no records for that stream.")
 
@@ -331,71 +382,37 @@ def _render_filters(tables: CanonicalTables) -> ReplayFilters:
         )
         if options[key]
     ]
-    if available:
-        st.caption(
-            "Available filters · " + " · ".join(available) + ". "
-            "Choose a value to filter the current-window counts and matching views below."
-        )
-    else:
-        st.caption("No recorded fields are available for these filters.")
-    st.button(
-        "Reset filters",
-        key="replay_filter_reset",
-        on_click=_reset_filter_widgets,
-    )
     vehicle = cast(str, st.session_state["replay_filter_vehicle"])
-    st.markdown("**Vehicle**")
-    vehicle_cols = st.columns([1, 3, 1, 1])
-    vehicle_cols[0].button(
+    vehicle_cols = st.container(horizontal=True, vertical_alignment="center")
+    vehicle_cols.markdown("**Vehicle**")
+    vehicle_cols.button(
         "Previous",
         key="replay_filter_vehicle_previous",
         on_click=_step_vehicle_filter,
         args=(options["vehicles"], -1),
         disabled=not options["vehicles"],
-        width="stretch",
     )
-    vehicle_cols[1].selectbox(
+    vehicle_cols.selectbox(
         "Vehicle",
         vehicle_options,
         key="replay_filter_vehicle",
+        width=260,
         label_visibility="collapsed",
         disabled=not options["vehicles"],
     )
-    vehicle_cols[2].button(
+    vehicle_cols.button(
         "Next",
         key="replay_filter_vehicle_next",
         on_click=_step_vehicle_filter,
         args=(options["vehicles"], 1),
         disabled=not options["vehicles"],
-        width="stretch",
     )
-    vehicle_cols[3].button(
+    vehicle_cols.button(
         "Clear",
         key="replay_filter_vehicle_clear",
         on_click=_clear_vehicle_filter,
         disabled=vehicle == "All",
-        width="stretch",
     )
-    with st.expander("Choose a vehicle directly"):
-        if options["vehicles"]:
-            # Keep large imports searchable without creating a widget per vehicle.
-            vehicle_grid = st.columns(5)
-            for index, vehicle_id in enumerate(options["vehicles"][:20]):
-                vehicle_grid[index % len(vehicle_grid)].button(
-                    vehicle_id,
-                    key=f"replay_filter_vehicle_choice_{index}",
-                    on_click=_set_vehicle_filter,
-                    args=(vehicle_id,),
-                    type="primary" if vehicle_id == vehicle else "secondary",
-                    width="stretch",
-                )
-        else:
-            st.caption("No vehicle-state records are available in this bundle.")
-    st.caption(
-        "The selected vehicle filters vehicle rows, the corridor plane, task events, and replay "
-        "counts. Search the full list or use the first 20 shortcuts. Clear restores all vehicles."
-    )
-
     filter_cols = st.columns(3)
     rsu = filter_cols[0].selectbox(
         "RSU",
@@ -438,17 +455,66 @@ def _render_filters(tables: CanonicalTables) -> ReplayFilters:
     )
     st.session_state["replay_filters"] = filters.model_dump(mode="json")
 
-    def _filter_badge(value: str | None) -> str:
-        return badge_markdown(value) if value is not None else ":gray-badge[all]"
-
-    st.markdown(
-        f"**Active filters** — vehicle {_filter_badge(filters.vehicle_id)} · "
-        f"RSU {_filter_badge(filters.rsu_id)} · "
-        f"task class {_filter_badge(filters.task_class)} · "
-        f"incident {_filter_badge(filters.incident_type)}"
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.button("Reset filters", key="replay_filter_reset", on_click=_reset_filter_widgets)
+        st.markdown("**Active filters** apply to matching views and window counts.")
+    if available:
+        st.caption("Available filters · " + " · ".join(available))
+    else:
+        st.caption("No recorded fields are available for these filters.")
+    with st.expander("Choose a vehicle directly"):
+        if options["vehicles"]:
+            # Keep large imports searchable without creating a widget per vehicle.
+            vehicle_grid = st.columns(5)
+            for index, vehicle_id in enumerate(options["vehicles"][:20]):
+                vehicle_grid[index % len(vehicle_grid)].button(
+                    vehicle_id,
+                    key=f"replay_filter_vehicle_choice_{index}",
+                    on_click=_set_vehicle_filter,
+                    args=(vehicle_id,),
+                    type="primary" if vehicle_id == vehicle else "secondary",
+                    width="stretch",
+                )
+        else:
+            st.caption("No vehicle-state records are available in this bundle.")
+    st.caption(
+        "The selected vehicle filters vehicle rows, the corridor plane, task events, and replay "
+        "counts. Search the full list or use the first 20 shortcuts. Clear restores all vehicles."
     )
 
     return filters
+
+
+def _trace_colours() -> tuple[str, str]:
+    return ("#62d6c6", "#a9bfeb") if st.context.theme.type == "dark" else ("#006b64", "#526b91")
+
+
+def _style_axes(figure: go.Figure) -> None:
+    figure.update_layout(font={"family": "system-ui, sans-serif", "size": 14})
+    for update in (figure.update_xaxes, figure.update_yaxes):
+        update(automargin=True, title_standoff=8, tickfont_size=13, nticks=6)
+
+
+def _series_chart(figure: go.Figure) -> None:
+    # Native headings wrap on narrow screens and treat source identifiers as text.
+    st.text(figure.layout.title.text)
+    colours = (*_trace_colours(), "#b77936", "#9476aa")
+    styles = ("solid", "dash", "dot", "dashdot")
+    symbols = ("circle", "square", "triangle-up", "diamond", "cross", "x", "triangle-down")
+    for i, trace in enumerate(figure.data):
+        trace.update(
+            line={"color": colours[i % len(colours)], "dash": styles[i % len(styles)], "width": 2},
+            marker={"symbol": symbols[i % len(symbols)], "size": 6},
+        )
+    _style_axes(figure)
+    figure.update_layout(
+        title_text=None,
+        height=330,
+        margin={"l": 40, "r": 12, "t": 12, "b": 48},
+        showlegend=True,
+        legend={"orientation": "h", "x": 0, "y": 1.03, "yanchor": "bottom", "font_size": 13},
+    )
+    st.plotly_chart(figure, width="stretch")
 
 
 def _render_series(tables: CanonicalTables, filters: ReplayFilters) -> None:
@@ -483,15 +549,14 @@ def _render_series(tables: CanonicalTables, filters: ReplayFilters) -> None:
             tables, vehicle_id=filters.vehicle_id, task_class=filters.task_class
         )
         if task_rows:
-            st.plotly_chart(
+            _series_chart(
                 line_figure(
                     task_rows,
                     x_key="timestamp_s",
                     y_keys=["arrivals", "completions"],
                     title=_task_chart_title(filters),
                     y_title="Tasks",
-                ),
-                width="stretch",
+                )
             )
         elif tables.tasks:
             st.caption("No task events match these filters.")
@@ -535,7 +600,8 @@ def _render_source_panels(
         if figure is None:
             column.caption(f"{title} is unavailable for this selection.")
         else:
-            column.plotly_chart(figure, width="stretch")
+            with column:
+                _series_chart(figure)
 
 
 def _speed_index(speed: float) -> int:
