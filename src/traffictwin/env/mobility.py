@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 from pathlib import Path
 
@@ -70,12 +71,29 @@ def grid_mobility(
     )
 
 
+def _finite(element: object, name: str, what: str) -> float:
+    """Return attribute ``name`` as a finite number, or explain which value is wrong."""
+
+    attributes = getattr(element, "attrib", {})
+    if name not in attributes:
+        raise ValueError(f"{what} has no {name!r} attribute")
+    text = attributes[name]
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what} has {name}={text!r}, which is not a number") from None
+    if not math.isfinite(value):
+        raise ValueError(f"{what} has {name}={text!r}; values must be finite numbers")
+    return value
+
+
 def load_fcd(path: str | Path, *, max_samples: int = 5_000_000) -> MobilityTrace:
     """Read vehicle positions from a SUMO floating car data (FCD) XML file.
 
     Only ``time``, ``id``, ``x`` and ``y`` are used. The file must use metre
     coordinates (the SUMO default) and a constant time step. Times are shifted so
-    that the first time step in the file is time zero.
+    that the first time step in the file is time zero. Every time and position must
+    be a finite number; anything else raises ``ValueError`` naming the bad value.
     """
 
     source = Path(path)
@@ -88,20 +106,24 @@ def load_fcd(path: str | Path, *, max_samples: int = 5_000_000) -> MobilityTrace
         for _, element in ElementTree.iterparse(source, events=("end",)):
             if element.tag != "timestep":
                 continue
-            time_us = round(float(element.attrib["time"]) * MICROSECONDS)
+            time_s = _finite(element, "time", f"time step {len(frame_times) + 1}")
+            time_us = round(time_s * MICROSECONDS)
             if frame_times and time_us <= frame_times[-1]:
                 raise ValueError("FCD time steps must advance")
             frame_times.append(time_us)
             for vehicle in element.iter("vehicle"):
                 identifier = vehicle.attrib["id"]
+                what = f"vehicle {identifier!r} at time {element.attrib['time']}"
+                x_m = _finite(vehicle, "x", what)
+                y_m = _finite(vehicle, "y", what)
                 times.setdefault(identifier, []).append(time_us)
-                xs.setdefault(identifier, []).append(float(vehicle.attrib["x"]))
-                ys.setdefault(identifier, []).append(float(vehicle.attrib["y"]))
+                xs.setdefault(identifier, []).append(x_m)
+                ys.setdefault(identifier, []).append(y_m)
                 samples += 1
                 if samples > max_samples:
                     raise ValueError(f"FCD file has more than {max_samples} vehicle samples")
             element.clear()
-    except (KeyError, ElementTree.ParseError) as exc:
+    except (KeyError, ValueError, OverflowError, ElementTree.ParseError) as exc:
         raise ValueError(f"cannot read FCD file {source.name}: {exc}") from exc
     if len(frame_times) < 2:
         raise ValueError("FCD file needs at least two time steps")
