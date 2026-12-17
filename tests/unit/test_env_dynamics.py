@@ -142,7 +142,8 @@ def test_peer_is_a_vehicle_even_when_an_rsu_has_the_same_name() -> None:
     assert queued.started_us == 24 and queued.completion_us == 44
     assert result.summary["offload_share"] == 1 / 3 and result.summary["forward_share"] == 0
     assert all(s.arrivals == 0 for s in result.infra)
-    assert len(VEHICLE_POLICIES) == 4
+    assert len(VEHICLE_POLICIES) == 5
+    assert VEHICLE_POLICIES["peer-if-available"] is PeerIfAvailable
 
 
 def test_unavailable_peer_cannot_be_chosen() -> None:
