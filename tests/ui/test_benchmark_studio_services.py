@@ -410,6 +410,60 @@ def test_unreadable_exports_are_refused() -> None:
             load_export(data)
 
 
+def _repeat_member(text: str, anchor: str, extra: str) -> bytes:
+    """Insert ``extra`` (an earlier member with the same name) before ``anchor``."""
+
+    assert anchor in text
+    return text.replace(anchor, extra + anchor, 1).encode()
+
+
+@pytest.mark.parametrize(
+    ("anchor", "extra"),
+    [
+        ('\n  "report": {', '\n  "report": {"forged": true},'),
+        ('\n  "report": {', '\n  "repor\\u0074": {"forged": true},'),
+        ('\n  "report_sha256": ', '\n  "report_sha256": "0",'),
+        ('"seed_count": 4', '"seed_\\u0063ount": 99, '),
+        ('"preset": "grid-rush"', '"\\u0070reset": "other", '),
+        ('"per_seed": [', '"per_see\\u0064": [], '),
+        ('"tasks": ', '"t\\u0061sks": 0, '),
+        ('"traffictwin": ', '"traffictwin": "0.0.1", '),
+    ],
+)
+def test_exports_with_repeated_member_names_are_refused(
+    outcome: BenchmarkOutcome, anchor: str, extra: str
+) -> None:
+    # json.loads keeps the last value, so each file verified while a first-wins reader
+    # would see the forged value. Escaped names collide after unescaping.
+    data = _repeat_member(outcome.export_json(), anchor, extra)
+    with pytest.raises(BenchmarkInputError, match="repeats the member name"):
+        load_export(data)
+    result = verify_export(data)
+    assert isinstance(result, BenchmarkFailure) and "repeats the member name" in result.message
+
+
+def test_repeated_member_message_is_bounded_and_escaped() -> None:
+    name = "‮<script>\x1b[31m" + "x" * 500
+    data = json.dumps({"a": {name: 1}}).replace("}}", ", " + json.dumps(name) + ": 2}}")
+    result = verify_export(data.encode())
+    assert isinstance(result, BenchmarkFailure)
+    assert "‮" not in result.message and "\x1b" not in result.message
+    assert "x" * 33 not in result.message and len(result.message) < 200
+    assert "\\u202e<script>\\x1b[31m" in result.message
+
+
+def test_unique_object_helper() -> None:
+    from traffictwin.benchmark_json import DuplicateKeyError, unique_object
+
+    assert unique_object([("b", 1), ("a", [])]) == {"b": 1, "a": []}
+    assert list(unique_object([("b", 1), ("a", 2)])) == ["b", "a"]
+    with pytest.raises(DuplicateKeyError, match=r"'k'$") as info:
+        json.loads('{"k": 1, "\\u006b": 2}', object_pairs_hook=unique_object)
+    assert isinstance(info.value, ValueError)
+    with pytest.raises(DuplicateKeyError, match=r"\(truncated\)$"):
+        unique_object([("y" * 40, 1), ("y" * 40, 2)])
+
+
 def test_verification_covers_studio_counts_and_malformed_metadata(
     outcome: BenchmarkOutcome,
 ) -> None:
