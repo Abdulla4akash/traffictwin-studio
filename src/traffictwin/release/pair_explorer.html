@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="__PAIR_CSP__">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>__PAIR_TITLE__</title>
+  <style>__PAIR_STYLES__</style>
+</head>
+<body>
+<a href="#main" class="skip">Skip to comparison</a>
+<header class="masthead"><div class="wrap bar">
+  <strong class="wordmark">TrafficTwin · What-If pair</strong>
+  <nav aria-label="On this page">
+    <a href="#changes">Settings</a><a href="#metrics">Measures</a><a href="#trace">Traces</a><a href="#replay">Positions</a><a href="#tasks">Tasks</a><a href="#plans">Queue plans</a><a href="#identity">Identity</a>
+  </nav>
+</div></header>
+<main id="main" class="wrap" tabindex="-1">
+  <h1 id="title">What-If comparison</h1>
+  <p id="labels" class="labels" aria-label="Evidence labels"></p>
+  <noscript><p class="notice">Enable JavaScript to explore this comparison. All data stays in this file.</p></noscript>
+  <div id="warnings" class="notice" role="note" hidden></div>
+
+  <section id="changes" class="sheet" aria-labelledby="changes-h">
+    <h2 id="changes-h">Changed settings</h2>
+    <div class="scroll"><table id="changes-table"></table></div>
+  </section>
+
+  <section id="metrics" class="sheet" aria-labelledby="metrics-h">
+    <h2 id="metrics-h">Measures</h2>
+    <p class="caption">Change is variation minus baseline, computed by TrafficTwin. Missing values are shown as unavailable, never zero.</p>
+    <div class="scroll"><table id="metrics-table"></table></div>
+  </section>
+
+  <section id="trace" class="sheet" aria-labelledby="trace-h">
+    <div class="row"><h2 id="trace-h">Traces</h2>
+      <label class="field">Signal <select id="signal"></select></label></div>
+    <figure>
+      <svg id="chart" viewBox="0 0 720 240" role="img" aria-labelledby="chart-desc"></svg>
+      <figcaption id="chart-desc" class="caption"></figcaption>
+    </figure>
+    <p class="legend"><span class="key base">Baseline (dashed)</span> <span class="key var">Variation (solid)</span> <span class="key cursor">Selected time</span></p>
+  </section>
+
+  <section id="replay" class="sheet" aria-labelledby="replay-h">
+    <div class="row"><h2 id="replay-h">Recorded positions</h2>
+      <label class="field">Vehicle <select id="vehicle"></select></label></div>
+    <label class="field wide">Time <input id="time" type="range" min="0" max="0" step="1" aria-describedby="time-out"> <output id="time-out"></output></label>
+    <div class="pair">
+      <div id="frame-baseline" class="frame"></div>
+      <div id="frame-variation" class="frame"></div>
+    </div>
+  </section>
+
+  <section id="tasks" class="sheet" aria-labelledby="tasks-h">
+    <h2 id="tasks-h">Tasks</h2>
+    <p class="caption">Each run is inspected on its own. The deadline is calculated from the recorded arrival.</p>
+    <div class="pair">
+      <div id="tasks-baseline" class="taskside"></div>
+      <div id="tasks-variation" class="taskside"></div>
+    </div>
+  </section>
+
+  <section id="plans" class="sheet" aria-labelledby="plans-h">
+    <h2 id="plans-h">Queue plans</h2>
+    <p id="plan-scope" class="caption"></p>
+    <div class="pair">
+      <div id="plans-baseline"></div>
+      <div id="plans-variation"></div>
+    </div>
+  </section>
+
+  <section id="identity" class="sheet" aria-labelledby="identity-h">
+    <h2 id="identity-h">Identity and limits</h2>
+    <dl id="identity-list" class="ids"></dl>
+    <ul id="limits" class="limits"></ul>
+  </section>
+</main>
+<script id="pair-data" type="application/json">__PAIR_DATA__</script>
+<script>__PAIR_SCRIPT__</script>
+</body>
+</html>
