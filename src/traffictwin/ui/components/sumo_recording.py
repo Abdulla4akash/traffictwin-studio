@@ -8,6 +8,7 @@ from time import monotonic
 import plotly.graph_objects as go
 import streamlit as st
 
+from traffictwin.integration.sumo_project import MAX_PROJECT_MIB, SumoProject, open_project
 from traffictwin.integration.sumo_recording import (
     MAX_MIB,
     Frame,
@@ -16,6 +17,7 @@ from traffictwin.integration.sumo_recording import (
 )
 from traffictwin.rendering.task_timeline import seconds
 from traffictwin.ui.components.queue_lab import render_burst
+from traffictwin.ui.components.sumo_project import PROJECT, attach_outputs, render_project
 from traffictwin.ui.components.vehicle_selection import vehicle_hit
 
 _DATA = "_fcd_recording"
@@ -93,7 +95,7 @@ def map_figure(recording: Recording, frame: Frame, selected: str | None) -> go.F
 
 
 def _reset() -> None:
-    for key in (_DATA, _FRAME, _FOLLOW, _PLAYING, _LAST, _SLIDER):
+    for key in ("fcd_prepare", PROJECT, _DATA, _FRAME, _FOLLOW, _PLAYING, _LAST, _SLIDER):
         st.session_state.pop(key, None)
 
 
@@ -210,7 +212,9 @@ def _player(recording: Recording, *, scheduled: bool) -> None:
         )
     if playing:
         st.caption("Pause on a vehicle to compare hypothetical computing requests.")
-    elif selected is not None:
+    else:
+        render_project(recording, number, selected)
+    if not playing and selected is not None:
         render_burst(recording, number - 1, selected)
 
 
@@ -240,6 +244,46 @@ def show_recording_viewer() -> bool:
         "The viewer reads both files in this session. It saves nothing to the registry "
         "and does not use the trip results folder."
     )
+    if (
+        st.radio(
+            "Playback source",
+            ["XML files", "Reopen project"],
+            horizontal=True,
+            key="fcd_source",
+            on_change=_reset,
+        )
+        == "Reopen project"
+    ):
+        upload = st.file_uploader(
+            "SUMO playback project (.json)",
+            type=["json"],
+            key="fcd_reopen",
+            max_upload_size=MAX_PROJECT_MIB,
+            on_change=_reset,
+        )
+        if upload is None:
+            return True
+        project = st.session_state.get(PROJECT)
+        if not isinstance(project, SumoProject):
+            try:
+                project, cursor, active = open_project(upload.getvalue())
+            except ValueError as exc:
+                st.error(str(exc))
+                return True
+            st.session_state[PROJECT] = project
+            st.session_state[_DATA] = project.recording
+            st.session_state[_FRAME] = cursor
+            if active is not None:
+                st.session_state[_FOLLOW] = active
+        st.caption("Cartesian metres confirmed at save. SHA-256 checks integrity only.")
+        if project.linked and not st.checkbox(
+            "I confirm the embedded optional outputs came from this same run.",
+            key="fcd_reconfirm_" + hashlib.sha256(upload.getvalue()).hexdigest(),
+        ):
+            _seek()
+            return True
+        render_recording(project.recording)
+        return True
     with st.expander("File requirements and a local example"):
         st.write(
             "Use two-dimensional lane shapes and the default Cartesian x, y, lane, pos "
@@ -289,5 +333,6 @@ def show_recording_viewer() -> bool:
             st.error(str(exc))
             return True
         st.session_state[_DATA] = recording
+    attach_outputs(net, fcd, recording)
     render_recording(recording)
     return True
