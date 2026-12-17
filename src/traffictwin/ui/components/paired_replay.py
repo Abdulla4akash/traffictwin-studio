@@ -7,6 +7,7 @@ from time import monotonic
 import streamlit as st
 
 from traffictwin.ui.charts import corridor_figure
+from traffictwin.ui.components.replay_bookmarks import BOOKMARK_STATE, render_replay_bookmarks
 from traffictwin.ui.components.unavailable import render_unavailable_panel
 from traffictwin.ui.services.models import BundleAnalysis
 from traffictwin.ui.services.paired_replay import (
@@ -26,7 +27,15 @@ from traffictwin.ui.state import ReplayClockState
 ALL_VEHICLES = "All vehicles"
 _SPEEDS = (0.5, 1.0, 2.0, 5.0)
 # Pair-specific state. Cleared whenever the selected baseline/variation pair changes.
-_PAIR_STATE = ("clock", "tick", "jump", "speed", "baseline_vehicle", "variation_vehicle")
+_PAIR_STATE = (
+    "clock",
+    "tick",
+    "jump",
+    "speed",
+    "baseline_vehicle",
+    "variation_vehicle",
+    *BOOKMARK_STATE,
+)
 
 
 def render_paired_replay(
@@ -85,6 +94,7 @@ def render_paired_replay(
             st.info("Outside the paired time range. Open Replay for all task events.")
     st.session_state[clock_key] = clock.model_dump(mode="json")
     st.session_state[f"{key}_tick"] = monotonic()
+    render_replay_bookmarks(baseline, variation, replay, key=key, all_vehicles=ALL_VEHICLES)
 
     def player() -> None:
         with st.container(key=f"{key}_player", gap="small"):
