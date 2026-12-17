@@ -216,6 +216,8 @@ function showChart() {
     const labels = svg("g", {"aria-hidden":"true"});
     const room = Math.max(1, Math.floor((right - pad.left) / 46));
     const stride = Math.max(1, Math.ceil(times.length / room));
+    // Labels are placed by showSample from their glyph bounds, so the
+    // anchor below is only the default before collision checks run.
     const tickLabels = times.map((time, i) => {
       const last = i === times.length - 1;
       const label = svg("text", {x:x(time), y:192, "text-anchor": last && times.length > 1 ? "end" : "middle"},
@@ -261,9 +263,46 @@ function showChart() {
       marks.push(byTime);
     });
     box.replaceChildren(chart);
-    plot = {chart, x, y, guide, hover, marks, tickLabels, stride};
+    plot = {chart, x, y, guide, hover, marks, tickLabels, stride, width};
   }
   showSample();
+}
+
+// Conservative advance widths for the 12px chart font; Chrome's system-ui
+// digits measure about 7.3px. Real measurements win when they are wider.
+function labelWidth(label) {
+  let estimate = 0;
+  for (const ch of label.textContent) estimate += /[.,: ]/.test(ch) ? 3.8 : 7.6;
+  if (/font-weight/.test(label.getAttribute("style") ?? "")) estimate *= 1.1;
+  let measured = 0;
+  try { measured = label.getComputedTextLength?.() || 0; } catch { measured = 0; }
+  return Math.max(estimate, measured);
+}
+
+// Choose which time labels to show: the selected one always, then the two
+// endpoints, then the evenly strided ones, skipping any whose glyph box
+// (after anchoring and clamping inside the chart) would touch a shown one.
+function placeLabels(items, index, stride, width) {
+  const gap = 6;
+  const boxes = items.map(({label, at, end}) => {
+    const w = labelWidth(label);
+    let anchor = end ? "end" : "middle";
+    let left = end ? at + 4 - w : at - w / 2;
+    if (!end && left < 0) { anchor = "start"; left = at; }
+    else if (!end && left + w > width) { anchor = "end"; left = at - w; }
+    label.setAttribute("x", end ? at + 4 : at);
+    label.setAttribute("text-anchor", anchor);
+    return [left, left + w];
+  });
+  const order = [index, 0, items.length - 1];
+  for (let i = 0; i < items.length; i += stride) order.push(i);
+  const shown = new Set();
+  for (const i of order) {
+    if (shown.has(i) || i < 0 || i >= items.length) continue;
+    const [a, b] = boxes[i];
+    if ([...shown].every(j => b + gap <= boxes[j][0] || boxes[j][1] + gap <= a)) shown.add(i);
+  }
+  return shown;
 }
 
 // Highlight the chosen sample, describe both runs at that timestamp, and move
@@ -288,18 +327,16 @@ function showSample() {
   slider.setAttribute("aria-valuetext", number(chosen) + " seconds, " + position + ". " +
     runs.map(([name], i) => name + " " + reading(values[i])).join(". ") + (both ? ". " + change : "") + ".");
   if (plot) {
-    const {x, guide, marks, tickLabels, stride} = plot;
+    const {x, guide, marks, tickLabels, stride, width} = plot;
     guide.setAttribute("x1", x(chosen));
     guide.setAttribute("x2", x(chosen));
-    const near = 40;
     tickLabels.forEach((label, i) => {
-      const selected = i === index;
-      const regular = i % stride === 0 || i === times.length - 1;
-      const clear = Math.abs(x(times[i]) - x(chosen)) >= near;
-      label.setAttribute("visibility", selected || (regular && clear) ? "visible" : "hidden");
-      if (selected) label.setAttribute("style", "fill:var(--ink);font-weight:650");
+      if (i === index) label.setAttribute("style", "fill:var(--ink);font-weight:650");
       else label.removeAttribute("style");
     });
+    const shown = placeLabels(tickLabels.map((label, i) => ({label, at:x(times[i]),
+      end:i === times.length - 1 && times.length > 1})), index, stride, width);
+    tickLabels.forEach((label, i) => label.setAttribute("visibility", shown.has(i) ? "visible" : "hidden"));
     marks.forEach((byTime, i) => {
       for (const [t, mark] of byTime) {
         const on = t === chosen;
