@@ -1,0 +1,262 @@
+# Suggestions: make TrafficTwin a platform for dynamic resource scheduling research
+
+**Status: proposal for independent review, 17 December 2026. Nothing in this document is approved, scheduled or executed. It changes no code, no evidence state and no research hold.**
+
+Written against `main` at `7add19fe`. Prepared by Claude (Fable 5.2) from a read-only investigation of this repository and of public sources. Reviewer: check section 2 first. The plan in section 6 is only as good as those findings.
+
+## 1. The answer in short
+
+The owner's goal is that other researchers use TrafficTwin to do dynamic resource scheduling and management (DRS) research for intelligent transport. DRS here means deciding where a vehicle's computing task runs, and how roadside computing capacity is placed, shared and scaled, while the traffic moves.
+
+1. **This is feasible, and it does not require competing with SUMO.** SUMO moves vehicles. It has no tasks, roadside units, queues or deadlines. TrafficTwin should take mobility from SUMO and own the layer above it.
+2. **Today TrafficTwin is the analysis half of that layer.** The simulation half is not first-party code. The only simulator that produces research results is an external evaluator with closed inputs (section 2).
+3. **The field has no standard tool.** Several small simulators exist. None is widely adopted (section 3). The tools that did become standard in neighbouring fields share five traits: a small core, a standard interface, a permissive licence, shipped baselines and a paper to cite.
+4. **Recommendation:** add a small open simulation core with a standard policy interface, baselines and a benchmark command. Keep Studio as the inspection and statistics layer that every run opens in. Section 6 gives the stages and a "done when" check for each.
+5. **One decision gates the rest:** write a first-party core (recommended), or open the external evaluator together with its author (section 7, D2).
+
+## 2. What was checked in this repository
+
+| Finding | Evidence |
+| --- | --- |
+| There is no first-party stepwise environment for vehicular edge computing. No module offers `reset` and `step` over tasks and roadside units, and nothing depends on Gymnasium or PettingZoo. | Source search of `src/`, `gpu/` and `scripts/`. The only `step` methods are replay clocks and the bounded SUMO transport. `pyproject.toml` has no such dependency. |
+| The simulator behind the research results is the external `vec_env` evaluator. TrafficTwin runs it through a safe wrapper with closed inputs: two audited actors, a reviewed or preprocessed trace, a closed fleet preset, and two one-click presets. | [Evaluator runner](integration/vec_evaluator_runner.md), [one-click execution](integration/vec_one_click_execution.md) |
+| The external code is used under a recorded permission with citation. That is not a software licence, and complete repositories and checkpoints are excluded from publication. An outside researcher cannot obtain it from this project. | [Publication policy](integration/randy_publication_policy.md) |
+| The built-in generator does not simulate. It draws decisions, latencies and incomplete tasks from seeded formulas. The documentation says so. | `_decision`, `_latency_ms` and `_forced_incomplete` in [generator.py](../src/traffictwin/synthetic/generator.py); [synthetic data model](synthetic_data_model.md) |
+| The queue planner is a real but offline model. It replays a fixed list of requests whose target unit is an input. Each unit is one non-preemptive first-in-first-out server with a bounded waiting room and a fixed uplink rate. No policy acts during the run. | `_run` in [queue_lab.py](../src/traffictwin/synthetic/queue_lab.py) |
+| The interval model added on 17 December reuses that private `_run` function from another module. It allows at most three roadside units and 2,000 requests, and excludes radio contention, forwarding and background work. | [sumo_interval.py](../src/traffictwin/synthetic/sumo_interval.py) |
+| Live coupling to SUMO through TraCI exists. It accepts only the pinned synthetic-square scenario, returns aggregates only, and by design does not represent roadside computing capacity. | [Local SUMO transport design](platform/local_sumo_live_twin_transport_design.md) |
+| SUMO results can be imported and trajectories can be replayed. Turning an arbitrary trajectory file into an evaluator trace needs a local clone of the external repository. | [SUMO output adapter](integration/sumo_output_adapter.md), [FCD preprocessing](integration/vec_fcd_preprocessing.md) |
+| The placement and scaling strategies (`ingress_dla`, `per_task_dla`, `p2c_dla`; fixed, static, reactive, proactive) are named and specified. Executable first-party code for them was not found in `src/`. | [e3_strategy_semantics.py](../src/traffictwin/experiments/e3_strategy_semantics.py), [E3 product document](e3_dynamic_resource_v2_product.md) |
+| The project has no licence. | [README](../README.md) ("currently unspecified"); the GitHub API reports no licence |
+| The package is not on PyPI. The names `traffictwin` and `traffictwin-studio` both returned "not found" on 17 December 2026. | PyPI JSON endpoint |
+| The base install requires Streamlit, pydeck, ReportLab, PyArrow and pyproj. | `pyproject.toml` |
+| The codebase is large for one maintainer: 721 Python files and about 280,000 lines in `src/`, 612 Markdown files in `docs/`, and about 80 page modules in the interface. | File counts at `7add19fe` |
+
+The same reading confirmed strengths that the competing tools in section 3 do not have:
+
+- a typed task lifecycle that keeps offered, admitted, rejected, forwarded, compute-completed, returned and deadline-success as separate counts;
+- an open [run bundle format](run_bundle_spec.md) with units, checksums and provenance;
+- a deterministic metric engine with [custom metric plugins](custom_metric_plugins.md);
+- matched-seed statistics: [paired studies](statistical_studies.md), [ranking](n_way_ranking.md), [equivalence tests](equivalence_testing.md) and [power planning](power_analysis.md);
+- replay and trace-back from a headline number to one task and its source rows;
+- a rule that tasks are never treated as independent replicates.
+
+## 3. What already exists elsewhere
+
+Observed on 17 December 2026 from public repositories, their README files and paper abstracts. Star counts are a weak sign of use. They are given only to show scale.
+
+| Tool | What it is | Public state |
+| --- | --- | --- |
+| [VE-Sim](https://github.com/agnmmd/ve-sim) | SimPy plus SUMO through TraCI, a Gymnasium environment for task scheduling and a DQN agent. Presented as a poster at IEEE VNC 2025. | 5 stars, no licence detected, about 20 source files |
+| [VFC-Offloading-RL](https://github.com/Procedurally-Generated-Human/VFC-Offloading-RL) | Reinforcement-learning environment for offloading in vehicular fog computing. Its paper calls it the first open-source environment of its kind. | 27 stars, no licence detected |
+| [AirFogSim](https://github.com/ZhiweiWei-NAMI/AirFogSim) | Python platform for vehicular fog computing with drones. | 12 stars, Apache-2.0 |
+| [DriveNetSim](https://github.com/afzalbadshah/DriveNetSim) | Vehicular edge simulator for mobility-aware offloading and handover. | 3 stars, no licence detected |
+| VEC-Sim (Wu et al., *Computer Networks*, 2025) | Platform for service caching and offloading policies. | Paper only. No public repository was found. |
+| VecSim (NTU Singapore) | OMNeT++ based simulator for real-time vehicular edge applications. | Demonstration paper. Code availability was not found. |
+| [Veins-Gym](https://github.com/tkn-tub/veins-gym) | Gym interface for the Veins network simulator. It targets communication, not computing. | 63 stars, GPL-2.0, last push June 2022 |
+| [EdgeCloudSim](https://github.com/CagataySonmez/EdgeCloudSim), [iFogSim](https://github.com/Cloudslab/iFogSim), [EdgeSimPy](https://github.com/EdgeSimPy/EdgeSimPy) | General edge and fog simulators. Vehicle mobility from SUMO is not their focus. | 490, 200 and 111 stars |
+| [Veins](https://github.com/sommer/veins), [Simu5G](https://github.com/Unipisa/Simu5G) | Packet-level network simulation coupled to SUMO. Accurate radio, slow to run, hard to train policies against. | 331 and 242 stars |
+
+Tools that became the default in neighbouring fields:
+
+| Tool | Field | Public state |
+| --- | --- | --- |
+| [sumo-rl](https://github.com/LucasAlegre/sumo-rl) | Traffic signal control on SUMO, with Gymnasium and PettingZoo interfaces | 1,107 stars, MIT |
+| [Flow](https://github.com/flow-project/flow) and [CityFlow](https://github.com/cityflow-project/CityFlow) | Reinforcement learning for traffic control | 1,191 stars (MIT) and 1,037 stars (Apache-2.0) |
+| [JaxMARL](https://github.com/FLAIROx/JaxMARL) | Multi-agent environments and baselines on GPU. NeurIPS 2024 Datasets and Benchmarks. | 889 stars, Apache-2.0 |
+
+What this shows:
+
+- No tool that is specific to vehicular edge computing has passed about 30 stars. The place is open, and the bar is reachable.
+- The general edge simulators lack real vehicle mobility and a learning interface. The network simulators have both but cost too much time per run.
+- The winners did one thing in a small package, exposed a standard interface, used a permissive licence, shipped baselines, and published a paper.
+- None of the vehicular tools offers what TrafficTwin already has: lifecycle accounting, matched-seed statistics and trace-back. That is the difference to build on.
+
+## 4. What stops an outside researcher today, ranked
+
+1. **They cannot legally reuse it.** There is no licence.
+2. **They cannot simulate with it.** The real simulator is external and closed. The first-party models are a formula generator and an offline queue replay.
+3. **They cannot plug in their algorithm.** There is no policy interface. Policies are named synthetic profiles or pinned actors.
+4. **They have nothing to compare against.** No baseline runs as first-party code with published, regenerable numbers.
+5. **They cannot bring their own city.** Arbitrary networks need the external repository.
+6. **They have no reason to trust the model.** Nothing is validated against theory or a published result, and the documentation states that.
+7. **They cannot find the tool inside the project.** A newcomer meets 612 documents, internal review vocabulary and gates that refuse by default. Those gates protect the dissertation evidence. They also tell a visitor that nothing is allowed.
+8. **They cannot cite it.** There is no paper and no archived release with a DOI.
+
+Items 1 to 4 decide adoption. Items 5 to 8 decide whether adoption lasts.
+
+## 5. Recommended shape
+
+```mermaid
+flowchart LR
+    S["SUMO run or recorded trajectory file"] --> M["Mobility trace"]
+    M --> E["traffictwin.env: tasks, links, queues, capacity"]
+    P1["Vehicle policy: local, V2I or V2V"] --> E
+    P2["Infrastructure controller: placement, forwarding, scaling"] --> E
+    E --> B["Run bundle"]
+    B --> X["Metrics, matched-seed statistics, provenance"]
+    X --> U["Studio: compare, replay, trace back"]
+```
+
+Design choices behind the diagram:
+
+- **Mobility is an input.** In DRS research the computing decisions do not change how vehicles drive. A recorded trajectory is therefore a valid and fast input. Live coupling to a running SUMO matters only when a decision changes driving, such as rerouting. It is not on the critical path.
+- **Two policy slots.** The repository already separates the vehicle's mode choice from the infrastructure's unit selection. Keep that separation as two interfaces. The infrastructure controller is the DRS slot and the less crowded research area: most tools in section 3 study the vehicle's offloading choice only.
+- **One output.** Every run writes a normal run bundle. Studio, the metric engine and the statistics then work with no extra code. This is the feature the other tools cannot copy quickly.
+- **Two lanes for evidence.** An open exploratory lane accepts any scenario and any policy and labels its output as simulated and exploratory. The existing admission gates stay for anything called admitted evidence. Rigor becomes something a user opts into, not a wall at the door.
+- **A small core.** `traffictwin.env` must import nothing from the interface, the integrations or the reporting packages. A test should enforce that. A researcher should be able to read the core in an afternoon.
+
+The test of success is the **15-minute test**: a researcher who has never seen the project installs it, runs a baseline on a bundled scenario, replaces the controller with their own function, obtains a matched-seed comparison with an interval, and opens the result in Studio, all within 15 minutes and without help.
+
+An illustrative sketch of that session. The names are not a design.
+
+```python
+import traffictwin.env as tt
+
+def my_controller(observation):          # per-unit queue, backlog, active capacity
+    return tt.place_on_least_busy(observation)
+
+result = tt.bench(
+    scenario="grid-small",
+    controllers={"least_busy": tt.baselines.least_busy, "mine": my_controller},
+    seeds=range(10),                     # matched seeds, never tasks as replicates
+)
+result.save("my-first-benchmark")        # run bundles plus a result card
+```
+
+## 6. Plan in stages
+
+Stages are in dependency order. No time estimates are given because none were measured.
+
+### Stage 0. Make it legal and installable
+
+- Choose and add a licence (D1).
+- Publish to PyPI.
+- Split the install so that the core and environment do not require Streamlit. Offer the interface as `traffictwin[studio]`.
+- Archive a release with a DOI and put it in `CITATION.cff`.
+
+Done when: `pip install traffictwin` works on a clean Python 3.11 and 3.12; `import traffictwin.env` succeeds with no interface package installed; the licence is in the repository, the package metadata and the README.
+
+### Stage 1. A first-party simulation core
+
+- Inputs: mobility trace, roadside unit layout, workload specification, capacity specification, seeds.
+- A `reset` and `step` loop over the existing lifecycle states. No closed presets and no fixed limit on units or requests.
+- Separate random streams for task arrivals, task sizes, links and policy noise, so that two policies face the same demand under the same seed.
+- Integer event times, as the queue planner already uses.
+- Start from the queue planner's semantics and make that model public instead of calling a private function across modules.
+
+Done when:
+- conservation holds in property tests over random scenarios (offered equals admitted plus rejected, and so on down the lifecycle);
+- the same seed and version give a byte-identical run bundle;
+- with a single server per unit, targets fixed in the input and no controller, the core reproduces the current queue planner results exactly on the demo workloads;
+- one simulated hour with 10 roadside units completes, and the measured time is recorded as the first performance baseline.
+
+### Stage 2. A standard policy interface
+
+- Infrastructure controller as a Gymnasium environment. This is the simplest entry point for DRS work.
+- Vehicles as a PettingZoo parallel environment.
+- A plain Python callable for rule-based policies.
+- Observation age as a parameter, so that stale state is a first-class experimental factor. The E3 design already defines it.
+- Gymnasium and PettingZoo as optional extras.
+
+Done when: the environments pass `gymnasium.utils.env_checker.check_env` and `pettingzoo.test.parallel_api_test`; an unmodified third-party library trains on the controller environment in a short example; a rule-based controller fits in about ten lines.
+
+### Stage 3. Baselines and a benchmark command
+
+- Infrastructure baselines: strongest-link ingress, per-task least busy, power of two choices; fixed, static over-provisioned, reactive and proactive scaling.
+- Vehicle baselines: always local, always V2I, random, greedy by estimated deadline.
+- Learned baselines as examples outside the core install.
+- `traffictwin bench`: matched seeds, paired interval, ranking, optional equivalence test and power planning, using the statistics that already exist. It refuses to treat tasks as replicates. It writes a result card with seeds, versions and hashes.
+
+Done when: a two-policy benchmark over at least five seeds on a bundled scenario regenerates byte-identically in CI; the baseline table in the documentation is generated by that command and not typed by hand.
+
+Benchmark runs are new research workloads. They need the owner's explicit authorisation (D3). The existing E3 hold is not touched by this proposal.
+
+### Stage 4. Scenarios people can use
+
+- Build a scenario from the user's own SUMO network and routes, or from a recorded trajectory file, with no external clone.
+- A helper to place roadside units.
+- A small bundled synthetic grid.
+- Public city scenarios fetched on demand with a scenario card that records source, licence and hash. [LuST](https://github.com/lcodeca/LuSTScenario) is MIT. [MoST](https://github.com/lcodeca/MoSTScenario) and [InTAS](https://github.com/silaslobo/InTAS) are GPL-3.0 and must not be bundled in the package. [DLR sumo-scenarios](https://github.com/DLR-TS/sumo-scenarios) is EPL-2.0.
+
+Done when: a user who has only SUMO installed goes from their own network to a benchmark result without editing TrafficTwin code.
+
+### Stage 5. Validation
+
+- **Against theory.** With Poisson arrivals, the core reproduces the mean waiting time of M/M/1, M/D/1 and M/M/c queues within a stated tolerance.
+- **Against the model's own documentation.** Every equation for link rate, service time and energy appears in one model document with its source. Start with a simple distance-based link model and label it as such. Make the link model replaceable.
+- **Against another implementation (optional, owner-gated).** Compare with the external evaluator on a pinned trace and publish only what the publication policy allows.
+- **Against the literature.** Reproduce the main curve of one published offloading paper that uses an openly specified model, and record every difference.
+
+Done when: CI generates a validation report, and the [limitations document](limitations_and_future_work.md) is updated to say what is and is not validated.
+
+### Stage 6. Studio as the inspection layer
+
+- Any environment run opens in Studio with no conversion step.
+- The task timeline shows the controller's decision and the state it observed at that moment, including its age.
+- Output from the exploratory lane carries a visible label.
+
+Done when: after a benchmark, `traffictwin start` lists the runs, and a missed deadline can be followed back to the decision record that caused it.
+
+### Stage 7. Paper, documentation and first users
+
+- A documentation site of about ten pages: install, first benchmark, write a controller, bring a scenario, model, validation, statistics, Studio, reference, contributing.
+- A tutorial notebook.
+- A software paper. The Journal of Open Source Software requires an OSI licence and an AI-usage disclosure section. Vehicular venues are also suitable: IEEE VNC published both VE-Sim and Veins-Gym, and SUMO has a user conference.
+- Move dissertation, correspondence, handoff and review material out of the default documentation tree into an archive (D4).
+
+Done when: one person from outside the project passes the 15-minute test unaided, and the first outside issue or pull request has been answered.
+
+### Later
+
+- A vectorised backend (for example JAX) that is tested step by step against the reference core. The reference core stays the definition of correct behaviour.
+- Live co-simulation with arbitrary SUMO scenarios, for research where decisions change driving.
+- One adapter that turns another simulator's output into a run bundle, so that Studio is useful to people who keep their own simulator. VE-Sim is a candidate. Its output format was not checked.
+
+**Smallest release an outsider can use:** stages 0 to 3, the synthetic grid from stage 4, and the theory checks from stage 5.
+
+## 7. Decisions for the owner
+
+| | Decision | Recommendation and reason |
+| --- | --- | --- |
+| D1 | Licence | Apache-2.0. It is permissive, includes a patent grant, and matches JaxMARL and CityFlow. Run a licence inventory of bundled files first. The SUMO fixture keeps its EPL-2.0 notices. Confirm that no university or third-party terms restrict the choice. This is not legal advice. |
+| D2 | Where the core comes from | Write a first-party core (route A). Opening the external evaluator with its author (route B) could be faster and brings a trained actor, but the project would depend on another person's code and consent. Design the interface so that route B can be added later as a second backend. |
+| D3 | Benchmark runs | Authorise them explicitly as new, separately labelled research workloads on open scenarios, or defer stage 3's published numbers. |
+| D4 | Public face | Decide which internal documents leave the default tree. |
+| D5 | Package layout | Confirm the PyPI name and the core/studio split. The split changes what a plain install provides. |
+
+## 8. What not to build
+
+- A vehicle movement model. SUMO does this.
+- Packet-level radio. Veins and Simu5G do this. Offer simple, cited link models and accept measured link traces as input.
+- More Studio pages before the core exists. The features added on 17 December improve inspection, and the interval model is a useful seed for stage 1. They do not remove any of the eight blockers in section 4.
+- More wrappers around the external evaluator.
+- Cloud or cluster orchestration.
+
+## 9. Risks
+
+- **Scope.** One maintainer already carries about 280,000 lines. The core must stay small and independent, or it will not be maintained.
+- **Credibility.** A new simulator with no validation is one more custom simulator. Stage 5 is what separates this from the tools in section 3. Do not skip it to ship sooner.
+- **Two cultures in one repository.** Fail-closed admission and open exploration pull in different directions. The two-lane design only works if the labels are enforced in code.
+- **Determinism across backends.** A second backend can drift from the first. Keep one reference and test the other against it.
+- **Perception.** Much of this code was written with AI assistance. Venues such as JOSS now ask for disclosure and evidence of human review. Plan for that review.
+
+## 10. Not verified
+
+- No test was run and the application was not started. Findings come from reading source and documentation, and from the CI status of `7add19fe`.
+- The external `vec_env` source is not in this repository and was not read. Its description comes from this repository's integration documents.
+- Competing tools were assessed from README files, abstracts and repository metadata. They were not installed. "No repository found" for VEC-Sim and VecSim does not prove that none exists.
+- No performance was measured.
+- Licence and intellectual-property questions were not checked with anyone qualified.
+- The JOSS requirements were read from a summary of its policy page. Read the current page before a submission.
+
+## 11. Sources
+
+- Memedi et al., [VE-Sim poster, IEEE VNC 2025](https://www.tkn.tu-berlin.de/bib/memedi2025simulator/)
+- Wu et al., [VEC-Sim](https://arxiv.org/abs/2410.06934), *Computer Networks* 257, 2025
+- [Deep Reinforcement Learning for Delay-Optimized Task Offloading in Vehicular Fog Computing](https://arxiv.org/abs/2410.03472)
+- Schettler et al., [Veins-Gym](https://www.tkn.tu-berlin.de/software/veins-gym/), IEEE VNC 2020
+- Rutherford et al., [JaxMARL](https://arxiv.org/abs/2311.10090), NeurIPS 2024 Datasets and Benchmarks
+- [A Survey on Open-Source Edge Computing Simulators and Emulators](https://arxiv.org/abs/2505.09995)
+- [JOSS policies](https://joss.readthedocs.io/en/latest/policies.html)
+- Repository metadata from the GitHub API and the PyPI JSON endpoint, 17 December 2026
