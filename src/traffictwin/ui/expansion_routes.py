@@ -85,7 +85,7 @@ NAVIGATION_OVERLAP_NOTE = (
     "Research Registry is additive in Evidence & reports. "
     "Both concern research but are separate: the Explorer is traffic/VEC "
     "deterministic scheduling (admitted or synthetic study JSON), the Registry "
-    "is the typed future-generic E2 study family. Neither duplicates the other. "
+    "is the typed study registry with synthetic examples. Neither duplicates the other. "
     "Manchester Operations (Overview, additive) vs Manchester Source Operations "
     "(Source evidence, expansion) — the former is live Manchester Operations; "
     "the latter is the typed source-operations catalogue (secret-free, offline). "

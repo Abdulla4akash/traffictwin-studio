@@ -57,10 +57,10 @@
     "honesty_label": "IMPLEMENTATION-VERIFIED FACT"
   },
   "outputs": {
-    "current_view_artifact": "docs/closure/v08_alignment/manchester_demo/current_view_artifact.json",
-    "scenario_or_analysis": "docs/closure/v08_alignment/manchester_demo/scenario_or_analysis.json",
-    "quality_report": "docs/closure/v08_alignment/manchester_demo/quality_report.json",
-    "reproducibility_receipt": "docs/closure/v08_alignment/manchester_demo/reproducibility_receipt.json",
+    "current_view_artifact": "examples/manchester_demo/current_view_artifact.json",
+    "scenario_or_analysis": "examples/manchester_demo/scenario_or_analysis.json",
+    "quality_report": "examples/manchester_demo/quality_report.json",
+    "reproducibility_receipt": "examples/manchester_demo/reproducibility_receipt.json",
     "honesty_labels_per_output": "every output distinguishes SOURCE-DERIVED FACT / IMPLEMENTATION-VERIFIED FACT / RESEARCH-EVIDENCE FACT / INFERENCE / PROVISIONAL WORDING / EXTERNAL DECISION REQUIRED"
   },
   "provenance_contract": {
@@ -91,7 +91,7 @@
     "no_promotion": "No source is relabelled fresher than its implementation truth; BODS bus-only never general road traffic; DfT/WebTRIS historical never live/near_live; National Highways strategic-road never Manchester",
     "honesty_label": "IMPLEMENTATION-VERIFIED FACT"
   },
-  "quality_contract_ref": "docs/closure/v08_alignment/manchester_demo/quality_report.json",
+  "quality_contract_ref": "examples/manchester_demo/quality_report.json",
   "red_lines": [
     "Must not claim live city-wide twin is available",
     "Must not claim measured general road traffic from BODS is available (BODS is bus-only REAL MANCHESTER DATA, offline replay committed receipt e60ee7... is bus-only)",

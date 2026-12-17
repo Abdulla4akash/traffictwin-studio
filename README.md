@@ -67,6 +67,7 @@ These deterministic examples demonstrate the software. Several inputs change tog
 | Check whether a plan handles closer arrivals | [Compare seven arrival paces](docs/queue_planner.md#test-arrival-pace) |
 | Follow individual vehicles through an incident | [Replay example](examples/README.md#replay-a-congestion-incident) |
 | Test offloading and roadside capacity | [Compare matched tasks under a budget](docs/queue_planner.md#plan-under-a-budget) |
+| Run and reproduce a paired benchmark | [Benchmarks in Studio](docs/user_guide.md#compare-scheduling-policies) |
 | Compare my own scheduling policy with baselines | [Open simulation core](docs/open_core.md) |
 | Select vehicles on a SUMO lane map | [Replay network and floating car data](docs/queue_planner.md#replay-sumo-trajectories) |
 | Create a new synthetic run | [Scenario Builder](examples/README.md#create-your-own-run) |

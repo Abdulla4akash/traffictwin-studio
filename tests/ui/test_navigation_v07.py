@@ -340,7 +340,7 @@ def test_every_direct_page_script_smoke_renders_with_shared_state(spec: V07PageS
 
 
 def test_expansion_routes_are_additive_and_coherent() -> None:
-    # Expansion specs are additive only — outside the 34-page normative inventory.
+    # Expansion specs are additive only — outside the 50-page normative inventory.
     assert len(EXPANSION_PAGE_SPECS) == 4
     assert {s.title for s in EXPANSION_PAGE_SPECS} == {
         "Manchester Twin",
@@ -377,9 +377,6 @@ def test_expansion_routes_are_additive_and_coherent() -> None:
     assert len(nav["Evidence & reports"]) == 10, (
         f"expected 10 Evidence & reports pages, got {len(nav['Evidence & reports'])}"
     )
-    # Total pages: normative 54 + additive 15 + expansion 4 = 73 plus hidden root = 74.
-    # Normative 54 + 15 existing additive + 4 expansion + hidden root
-    # validated via validate_v07_page_specs().
     validate_v07_page_specs()
     # Resource Strategy untouched.
     assert any(s.page.value == "Resource Strategy Explorer" for s in V07_PAGE_SPECS)
@@ -389,7 +386,7 @@ def test_expansion_routes_are_additive_and_coherent() -> None:
 
 
 def test_expansion_routes_preserve_normative_inventory_and_validation() -> None:
-    # Normative inventory remains exactly the counted 34-page set; expansion does not replace.
+    # Normative inventory remains exactly the counted 50-page set; expansion does not replace.
     from traffictwin.ui.navigation_v07 import V07_PAGE_SPECS as V07_SPECS_IMPORTED  # noqa: N811
 
     assert len(V07_SPECS_IMPORTED) == len(UiPage)

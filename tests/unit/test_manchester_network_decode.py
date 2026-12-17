@@ -577,8 +577,7 @@ class TestNoRawArtifactIsTracked:
         oversized = [
             (name, (repository / name).stat().st_size)
             for name in files
-            if (repository / name).is_file()
-            and (repository / name).stat().st_size > 8_000_000
+            if (repository / name).is_file() and (repository / name).stat().st_size > 8_000_000
         ]
         assert not oversized, f"unexpectedly large tracked files: {oversized}"
 

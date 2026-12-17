@@ -18,7 +18,7 @@ historical record does not become live evidence.
 | DfT raw counts, count points, AADF | Historical | Retrieval time cannot make survey/statistical evidence live; raw-count local-hour timezone remains blocked by `GA-DFT-1` |
 | WebTRIS daily observations | Historical, or stale when a cached snapshot is used during a forced service outage | Not live Manchester city-road traffic; source time remains blocked by `GA-WT-1` |
 | TfGM signals | Traffic freshness is not applicable | A versioned infrastructure reference is not an observation stream |
-| Randy/TOS | Wall-clock freshness is not applicable | Simulation time is not silently aligned to UTC |
+| External simulation | Wall-clock freshness is not applicable | Simulation time is not silently aligned to UTC |
 | Synthetic | Synthetic | No observed-Manchester claim |
 
 No v1 source may emit `near_live`. Every output fixes

@@ -41,12 +41,12 @@ def _admission_validator(record: ScenarioRecord, payload: dict[str, str]) -> boo
 
 def _record() -> ScenarioRecord:
     return scenario_record_from_draft(
-        draft_design_json='{"experiment_id": "vec-whatif-inc-cap0p75"}',
+        draft_design_json='{"experiment_id": "synthetic-whatif-steady-cap0p75"}',
         predeclaration_markdown="# draft predeclaration",
-        trace="inc",
-        actor="ukfleettrain_mappo_model_c_17",
+        trace="steady",
+        actor="full-service",
         capacity=0.75,
-        fleet_preset="uk2030",
+        fleet_preset="synthetic",
         seed_proposal=(30, 31, 32),
         prediction_digest="a" * 64,
         prediction_available=True,

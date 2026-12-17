@@ -187,8 +187,8 @@
           "bytes": 538
         },
         "square.net.xml": {
-          "sha256": "9dba208715f894606119533ab3c6d3d95133cabe32a910eecc96fd1a47d52126",
-          "bytes": 1048
+          "sha256": "51dfd371aa523b5d8f1769dc770ea0b236967edb6dfbff507b65c3ef33cc11fb",
+          "bytes": 1057
         },
         "square.rou.xml": {
           "sha256": "377e955571566c625c82ee43b5c2e63e55a595960a46491dfbb14d540b6ec4a1",
@@ -265,7 +265,7 @@
     ]
   },
   "provenance_chain": "Every REAL/EXTERNAL/SYNTHETIC/SIMULATION source carries provenance_sha256 or committed_evidence_sha256 that validator recomputes from current exact tree; unavailable DESIGN-ONLY sources carry null with explicit unavailable_reason.",
-  "quality_summary_ref": "docs/closure/v08_alignment/manchester_demo/quality_report.json",
+  "quality_summary_ref": "examples/manchester_demo/quality_report.json",
   "s_035_handling": {
     "campaign_key": "S-035 / SANDRA-DIRECT-BODY-2026-08-04",
     "staged_path": ".harness/context/sources/S-035__sandra-direct-email.md",

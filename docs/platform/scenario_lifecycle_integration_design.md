@@ -1,5 +1,7 @@
 # Design — Scenario lifecycle integration
 
+> December 2026 update. This document records the earlier design. See the [current architecture](../architecture_current_release.md) for Studio. First-party benchmarks replace the external evaluator and historic results pages. The original research materials and terms remain at the preservation tag. The E3 execution hold remains in force.
+
 **Status: IMPLEMENTED IN PHASE 174 as a local-only, artifact-importing integration over the
 Phase-149/161 append-only registry. Maximum policy ceiling: `owner_approved_candidate`. This
 service records links; it creates no approval, execution, analysis, admission or scientific

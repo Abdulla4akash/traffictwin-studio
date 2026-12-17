@@ -11,6 +11,7 @@ TrafficTwin lets you compare two runs, inspect the inputs behind a change and tr
 | Open the app for the first time | [Install and start](demo_quickstart.md) | [Walk through the app](user_guide.md) |
 | Explore without a server | [Python example](../examples/first_comparison.py) | [Offline HTML demonstration](deployment.md) |
 | Create a variation | [What-If Studio](user_guide.md#what-if-studio) | [Synthetic model and assumptions](synthetic_data_model.md) |
+| Compare schedulers on matched workloads | [Run Benchmarks](user_guide.md#compare-scheduling-policies) | [Reproduce a comparison](open_core.md) |
 | Test my own scheduling policy | [Open simulation core](open_core.md) | [First policy example](../examples/my_first_policy.py) |
 | Investigate a deadline | [Read a task](queue_planner.md#read-a-task-record) | [Test changes under a budget](queue_planner.md#plan-under-a-budget) |
 | Follow vehicles on a lane map | [SUMO recording viewer](queue_planner.md#replay-sumo-trajectories) | [Model assumptions](queue_planner.md#model-and-limits) |
@@ -31,4 +32,4 @@ TrafficTwin lets you compare two runs, inspect the inputs behind a change and tr
 
 The starter examples are deterministic simulations. A Manchester workspace carries separate evidence and permissions. Bus positions describe buses, signal locations describe infrastructure, and strategic-road incidents cover only the relevant roads.
 
-The [release record](quality/final_release_status_20260815.md) distinguishes software availability from scientific evidence. The E3 design has no research results. The [full catalogue](reference-index.md) includes specialist tools, decision records, evaluation material and archived drafts. [Earlier development handoffs](history/handoffs/README.md) preserve their original context.
+The [release record](quality/final_release_status_20260815.md) distinguishes software availability from scientific evidence. The E3 design has no research results. The [full catalogue](reference-index.md) includes specialist tools, decision records and a link to the preservation tag. [Earlier development handoffs](history/handoffs/README.md) preserve their original context.

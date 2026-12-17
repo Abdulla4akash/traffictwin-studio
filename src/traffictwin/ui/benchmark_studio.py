@@ -243,7 +243,7 @@ class BenchmarkConfig(BaseModel):
 
 
 def default_policy_sets() -> tuple[PolicySetConfig, ...]:
-    """The same three policy sets the ``traffictwin env run`` command uses by default."""
+    """The same three policy sets the ``traffictwin bench run`` command uses by default."""
 
     return (
         PolicySetConfig(name="ingress", vehicle="always-offload", placement="ingress"),
@@ -343,14 +343,14 @@ def check_budget(config: BenchmarkConfig) -> None:
         raise BenchmarkInputError(
             f"one run would create about {per_run:,.0f} tasks; the page limit is "
             f"{MAX_EXPECTED_TASKS_PER_RUN:,}. Lower vehicles, duration or arrival rate, or use "
-            "the `traffictwin env run` command for larger studies."
+            "the `traffictwin bench run` command for larger studies."
         )
     total = per_run * config.run_count
     if total > MAX_EXPECTED_TASK_RUNS:
         raise BenchmarkInputError(
             f"{config.run_count} runs of about {per_run:,.0f} tasks each exceed the page limit of "
             f"{MAX_EXPECTED_TASK_RUNS:,} simulated tasks. Use fewer seeds or policy sets, or the "
-            "`traffictwin env run` command for larger studies."
+            "`traffictwin bench run` command for larger studies."
         )
 
 
@@ -668,7 +668,10 @@ def load_export(data: bytes) -> tuple[BenchmarkConfig, dict[str, Any]]:
         raise BenchmarkInputError("the file is larger than a page export can be")
     try:
         payload = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        # Reject non-finite numbers, unpaired surrogates and excessive nesting before
+        # displaying any imported values or starting simulation.
+        _digest(payload)
+    except (ValueError, RecursionError, OverflowError) as exc:
         raise BenchmarkInputError(f"the file is not valid UTF-8 JSON: {exc}") from exc
     if not isinstance(payload, dict) or payload.get("schema") != EXPORT_SCHEMA:
         raise BenchmarkInputError(
@@ -685,6 +688,13 @@ def load_export(data: bytes) -> tuple[BenchmarkConfig, dict[str, Any]]:
     report = payload.get("report")
     if not isinstance(report, dict) or payload.get("report_sha256") != _digest(report):
         raise BenchmarkInputError("the report does not match its recorded SHA-256")
+    software = payload.get("software")
+    if not isinstance(software, dict) or not all(
+        isinstance(software.get(k), str) for k in ("traffictwin", "model_version")
+    ):
+        raise BenchmarkInputError("the export has invalid software metadata")
+    if payload.get("evidence") != EVIDENCE_LABEL or payload.get("scope") != SCOPE_STATEMENT:
+        raise BenchmarkInputError("the evidence label or simulation scope was changed")
     return config, payload
 
 
@@ -693,11 +703,19 @@ def _diff(expected: Any, actual: Any, path: str, out: list[str], limit: int = 20
         return
     if isinstance(expected, dict) and isinstance(actual, dict):
         for key in sorted(set(expected) | set(actual)):
-            _diff(expected.get(key), actual.get(key), f"{path}.{key}" if path else key, out)
+            if len(out) >= limit:
+                return
+            location = f"{path}.{key}" if path else key
+            if key not in actual or key not in expected:
+                out.append(
+                    f"{location}: missing from " + ("export" if key not in expected else "re-run")
+                )
+            else:
+                _diff(expected[key], actual[key], location, out)
     elif isinstance(expected, list) and isinstance(actual, list) and len(expected) == len(actual):
         for index, (left, right) in enumerate(zip(expected, actual, strict=True)):
             _diff(left, right, f"{path}[{index}]", out)
-    elif expected != actual:
+    elif _digest(expected) != _digest(actual):
         out.append(f"{path}: exported {expected!r}, now {actual!r}")
 
 
@@ -713,9 +731,13 @@ def verify_export(
     outcome = execute_benchmark(config, progress=progress)
     if isinstance(outcome, BenchmarkFailure):
         return outcome
-    expected = payload["report"]
+    # Coverage includes the extra counts and interpretation fields displayed by
+    # Studio, even though the engine's own digest covers only its report.
+    expected = {k: v for k, v in payload.items() if k != "software"}
+    actual = outcome.export_payload()
+    del actual["software"]
     differences: list[str] = []
-    _diff(expected, outcome.report, "", differences)
+    _diff(expected, actual, "", differences)
     software = payload.get("software") or {}
     note = None
     if software.get("traffictwin") != __version__ or software.get("model_version") != MODEL_VERSION:
@@ -725,7 +747,7 @@ def verify_export(
             f"{MODEL_VERSION}."
         )
     return VerificationResult(
-        matches=payload["report_sha256"] == outcome.report_sha256,
+        matches=_digest(expected) == _digest(actual),
         expected_sha256=str(payload["report_sha256"]),
         actual_sha256=outcome.report_sha256,
         differences=tuple(differences),

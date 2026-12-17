@@ -1,5 +1,7 @@
 # Design — Post-v1 Platform Console
 
+> December 2026 update. This document records the earlier design. See the [current architecture](../architecture_current_release.md) for Studio. First-party benchmarks replace the external evaluator and historic results pages. The original research materials and terms remain at the preservation tag. The E3 execution hold remains in force.
+
 **Status: IMPLEMENTED IN PHASE 175. Four additive read-only Streamlit views over already
 implemented post-v1 backends. Maximum policy ceiling: `owner_approved_candidate`. The console
 performs no acquisition, analysis, approval, execution, admission or external request.**

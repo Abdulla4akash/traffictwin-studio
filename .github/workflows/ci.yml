@@ -40,13 +40,13 @@ jobs:
         name: Install
         run: |
           python -m pip install uv
-          uv sync --locked --extra dev --extra vec-runner
+          uv sync --locked --extra dev
 
       - name: Dependency lock consistency
         run: uv lock --check
 
-      - name: Immutable research archive integrity
-        run: uv run --locked python scripts/verify_research_archives.py
+      - name: Product independence and scientific hold
+        run: uv run --locked python scripts/verify_distribution.py
 
       - name: Ruff format check
         run: uv run --locked ruff format --check .
@@ -83,6 +83,7 @@ jobs:
 
       - name: Build package
         run: uv run --locked python -m build
+          uv run --locked python scripts/verify_distribution.py dist/*.whl
 
       - name: Verify a clean wheel install outside the checkout
         run: |

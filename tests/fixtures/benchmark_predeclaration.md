@@ -4,7 +4,7 @@ This predeclaration creates no evidence, signature, cloud authority or execution
 
 Protocol digest: `0e3d83190a7cf349d8a09cab803e80dee38d6c3e34ac2e544f964a0285f5f843`
 Design reference: docs/platform/capacity_aware_benchmark_design.md
-Citation requirements: docs/producer_citation_requirements.md
+Citation requirements: CITATION.cff
 
 ## Research questions
 

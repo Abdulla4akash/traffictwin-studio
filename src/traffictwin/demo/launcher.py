@@ -94,7 +94,12 @@ def launch_workspace(
 def run_launch_plan(plan: LaunchPlan) -> None:
     """Start Streamlit after the CLI has printed its instructions."""
 
-    env = {**os.environ, **plan.environment}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not (k.startswith("TRAFFICTWIN_") and k.endswith("_DATA_PATH"))
+    }
+    env.update(plan.environment)
     # An example must never activate a source configured in the parent shell.
     for key in ("BODS_API_KEY", "NATIONAL_HIGHWAYS_API_KEY"):
         env.pop(key, None)

@@ -149,7 +149,15 @@ def test_licence_is_stated_once_and_consistently() -> None:
     # Every excepted location named in the notices must still exist.
     exceptions = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
     locations = re.findall(r"`((?:src|tests|docs)/[^`]+)`", exceptions)
-    assert len(locations) >= 15
+    assert {
+        "src/traffictwin/integration/manchester/boundary_data/",
+        "tests/fixtures/sumo/square_public/",
+        "tests/fixtures/manchester/dft/",
+        "tests/fixtures/manchester/tfgm/",
+        "tests/fixtures/manchester/webtris/",
+        "docs/integration/evidence/",
+        "src/traffictwin/resources/examples/sumo/tripinfo.xml",
+    } <= set(locations)
     for location in locations:
         assert (ROOT / location).exists(), location
 

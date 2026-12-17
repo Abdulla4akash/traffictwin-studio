@@ -288,7 +288,7 @@ def test_workload_budget_is_enforced_before_any_run(monkeypatch: pytest.MonkeyPa
         policy_sets=[{"name": f"p{i}"} for i in range(6)],
     )
     failure = execute_benchmark(many)
-    assert isinstance(failure, BenchmarkFailure) and "traffictwin env run" in failure.message
+    assert isinstance(failure, BenchmarkFailure) and "traffictwin bench run" in failure.message
     assert called == []
 
 
@@ -371,3 +371,17 @@ def test_unreadable_exports_are_refused() -> None:
     for data in (b"\xff\xfe", b"{not json", b"[]", b"x" * (studio.MAX_EXPORT_BYTES + 1)):
         with pytest.raises(BenchmarkInputError):
             load_export(data)
+
+
+def test_verification_covers_studio_counts_and_malformed_metadata(
+    outcome: BenchmarkOutcome,
+) -> None:
+    payload = json.loads(outcome.export_json())
+    payload["counts"] = {}
+    result = verify_export(json.dumps(payload).encode())
+    assert not isinstance(result, BenchmarkFailure)
+    assert not result.matches and any("counts" in line for line in result.differences)
+    payload["software"] = "unexpected"
+    assert isinstance(verify_export(json.dumps(payload).encode()), BenchmarkFailure)
+    for data in (b"[" * 2000, b'{"value":NaN}', b'{"value":"\\ud800"}'):
+        assert isinstance(verify_export(data), BenchmarkFailure)

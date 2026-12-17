@@ -20,7 +20,7 @@ seconds inside this exact UTC analysis window?** Only a documented UTC instant c
 | `local_clock_hour` | DfT date plus 0–23 hour label | Unavailable while `GA-DFT-1` is open |
 | `source_string_undeclared` | Verbatim WebTRIS date/time strings | Unavailable while `GA-WT-1` is open |
 | `date_only` | DfT/TfGM calendar date/version | Never promoted to midnight |
-| `simulation_clock` | Randy/TOS relative time | Never mixed with wall-clock evidence |
+| `simulation_clock` | External simulation relative time | Never mixed with wall-clock evidence |
 
 The refused values remain valid typed source evidence. A projection refusal does not discard or
 rewrite them.

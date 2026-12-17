@@ -251,7 +251,7 @@ Related documents:
 - [Synthetic data model](synthetic_data_model.md)
 - [Report export](report_export.md)
 - [LaTeX research tables and static figures](latex_research_exports.md)
-- [Integration decision](integration/phase6_decision.md)
+- [External sources](integration/external_source_contract.md)
 - [SUMO output adapter](integration/sumo_output_adapter.md)
 - [Security and privacy](security_and_privacy.md)
 - [Chunked and streaming canonicalisation](integration/streaming_canonicalisation.md)

@@ -72,7 +72,7 @@ The picker looks in `generated/<scenario>` and `bundles/whatif-<name>-<id>` in t
 
 Open **Guided Demo** and choose **Start Synthetic Demo** for a first visit. Pause to inspect the changed settings or use **Next** to advance. On the final step, choose **Open this comparison** or **Replay stressed demand** to continue with the same pair. The live bus and historical tours need an appropriate source and show what is missing when it is unavailable. Bus locations describe the vehicles in that feed, not general traffic.
 
-The manual guided workflow offers two evidence tracks.
+The manual workflow uses the standalone synthetic track.
 
 - **Standalone synthetic** follows experiment planning, bundle validation, metrics, a new
   **Build a what-if experiment** (What-If Studio), comparison, historical replay, diagnostics,
@@ -83,10 +83,8 @@ The manual guided workflow offers two evidence tracks.
   skipping it and using the committed demo fixtures via **Bundle Import** keeps **Compare**
   reachable, so the older synthetic guided workflow remains functional. What-If Studio
   generates a deterministic synthetic pair locally; **Platform → What-If Composer** (Platform
-  group) predicts from a bounded surrogate fit and drafts unsigned campaigns and cannot
+  group) predicts from a synthetic service curve and drafts unsigned campaigns and cannot
   approve or execute research — the two surfaces are not interchangeable.
-- **Randy/TOS imported simulation** follows package inspection, evaluation results, historical
-  mobility/RSU replay, and training/reproducibility audit.
 
 Select **Start guided workflow** once. TrafficTwin opens the real page for the first task and keeps
 a compact guide above each subsequent page. A successful experiment-plan registration or report
@@ -100,9 +98,7 @@ interpretation boundary. The guide does not calculate metrics, evaluate rules, c
 settings, launch a simulator, or manufacture evidence. It advances from accepted application
 actions or explicit researcher review, never from a timer.
 
-The standalone context reports workspace scenario, run, and comparison counts. When a local TOS
-package is configured, the imported track reports its validated artifact inventory and package
-fingerprint. An absent package remains an explicit unavailable state.
+The standalone context reports workspace scenario, run and comparison counts.
 
 ## Experiment Planner
 
@@ -143,7 +139,7 @@ Enter comma-separated scalar values for each enabled axis, select response metri
 mode, choose an exact output directory, and select **Build Parameter Sweep**. Review every point's
 assignments, seed, bundle fingerprint or execution state, then download the typed JSON and CSV.
 The hard limit is 256 complete points. Broad/protected or symbolic-link destinations are refused,
-and replacement requires explicit confirmation. No mode launches Randy, VEC/TOS, SUMO, or training. See the
+and replacement requires explicit confirmation. No mode launches SUMO, or training. See the
 [parameter sweep guide](parameter_sweeps.md) for the CLI and full contract.
 
 ## Scenario Mutations
@@ -188,7 +184,7 @@ Build two deterministic local runs and compare their outputs. The studio uses Tr
 
 Home lists pairs created in the default folder under [Saved runs](#reopen-saved-work). An identical request reuses the verified pair. An incomplete pair or a conflicting destination produces an error. Choose a new name or inspect the existing files before retrying. The studio stages both outputs before publication and protects unrelated files.
 
-**What-If Composer** is a separate tool. It uses a bounded surrogate fit to produce predictions and unsigned campaign drafts. Generating a draft grants no research approval.
+**What-If Composer** is a separate tool. It uses a synthetic service curve to produce predictions and unsigned campaign drafts. Generating a draft grants no research approval.
 
 ### Export an interactive comparison
 
@@ -315,7 +311,7 @@ evidence-quality acceptance or scientific approval.
 
 ## Discover And Inspect External Sources
 
-Before using a SUMO or TOS-specific workflow, the OPS-05 CLI can identify the reviewed adapter and
+Before using a SUMO workflow, the OPS-05 CLI can identify the reviewed adapter and
 show its exact evidence boundary:
 
 ```bash
@@ -326,8 +322,7 @@ traffictwin integration external inspect path/to/source --deep --format json
 Proceed only from `one_match`. A no-match remains unknown, an ambiguous mixed-marker package needs
 an explicit human-owned adapter choice, and symbolic-link markers are blocked. In the inspection,
 read validation and `accepted_for_declared_import` together with the exact conversion outputs,
-unknown provenance, and blockers. A matched/accepted TOS aggregate summary is still not a canonical
-task bundle; a matched/accepted SUMO package still does not provide FCD or canonical traffic flow.
+unknown provenance and blockers. Accepted SUMO trips do not establish canonical traffic flow.
 See the [general external-source contract](integration/external_source_contract.md).
 
 ## SUMO Output Import
@@ -360,103 +355,21 @@ Place one to three hypothetical RSUs and set their coverage and service assumpti
 
 **Run the controlled SUMO example** is optional. It requires a supported local SUMO 1.27.x executable, a new output directory and explicit confirmation. Only the `synthetic_square_smoke` preset is available. The [controlled run guide](integration/sumo_controlled_execution.md) explains the input checks, execution and receipt. Importing completed files never starts the simulator.
 
-## TOS Data Import
+## Compare scheduling policies
 
-The `TOS Data Import` page is an optional, read-only workflow for the separately checked-out result
-package supplied by Randy. Install the optional dependency first:
+Open **Benchmarks** from the sidebar. This tool runs the first-party `traffictwin.env` simulator locally. It needs no external files or credentials.
 
-```bash
-python -m pip install -e ".[dev,tos]"
-```
+1. Choose **grid-small** for a first comparison. Leave the three policy sets in place and select **Run benchmark**. The first policy set is the baseline.
+2. Inspect the on-time count alongside late, dropped and unfinished tasks. Check the denominator shown for each rate. A request can finish after its deadline.
+3. Pick a metric to see the paired difference from the baseline. Each seed supplies the same workload to all policies. The interval describes variation across matched seeds. Individual tasks are not independent replications.
+4. To explore congestion, change the scenario to **grid-rush** or adjust waiting spaces while keeping compute units fixed. Run again after changing settings. Previously displayed results retain their original settings.
+5. Download JSON for reproduction, CSV for analysis or Markdown for a summary. Under **Reproduce an exported benchmark**, upload the JSON and choose **Re-run and compare**. The tool repeats the simulation and reports differing fields. **Load its settings into the form** lets you start a new comparison.
 
-Then:
+Results are exploratory simulations. They establish neither Manchester traffic conditions nor equivalence with archived studies. For Python policies and individual run bundles, use the [simulation core guide](open_core.md).
 
-1. Open `TOS Data Import` and enter the local package directory.
-2. Select **Inspect Package** for a structural inventory or **Deep Validate NPZ Contracts** for
-   archive key/shape checks and JSON-summary reconciliation.
-3. Review the package commit, fingerprint, engine version, findings, and capability boundary.
-4. Expand **vec_env source contract** to see confirmed units, field meanings, the semantics commit,
-   and why direct launch remains disabled.
-5. Optionally import evaluation summaries into a separate SQLite registry. Repeated import is
-   idempotent.
-6. Filter the evaluation table, select a run, and inspect source-provided completion, latency, and
-   action-share metrics.
-7. For matched showcase runs, inspect a historical replay frame, load bounded RSU pressure
-   history, or inspect a bounded per-arrival task/action sample.
-8. Download the partial EvidencePack, DiagnosticReport, or aggregate provenance trace.
+## Inspect data from other tools
 
-The import page is the validation gate. After inspection, use the focused pages:
-
-### TOS Results
-
-1. Choose an evaluation fleet and one source-analysis measure.
-2. Read the campaign-by-cell heatmap; each cell is a fleet-seed mean and hover text reports `n`.
-3. Choose a variation campaign for an exact common-fleet-seed comparison against baseline.
-4. Read deltas as `variation - baseline`; the UI does not label them causal improvements.
-5. Inspect the in-domain/held-out/unknown matrix. Unknown means the package does not establish the
-   relationship.
-
-### TOS Mobility & RSU Replay
-
-1. Select an instrumented run.
-2. Use play, pause, restart, step, speed, and jump controls on the logical source timeline.
-3. Load a spatial frame deliberately when a source coordinate snapshot is needed.
-4. Expand the processed mobility profile for active-slot speed over simulation time.
-5. Expand the RSU explorer for in-flight concurrency pressure and remaining compute backlog.
-6. For one of six per-task showcases, build the exact task-class/decision outcome summary or load
-   a bounded source sample.
-
-Warning: processed FCD is simulation mobility state, not a live map or trip output. Vehicle slots
-are recycled, and RSU pressure is not CPU utilisation.
-
-### TOS Training & Audit
-
-1. Filter and select a source training history.
-2. Inspect training-distribution completion and decision-share curves. Warm-up `nan` values appear
-   as unavailable.
-3. Keep the greedy evaluation separate from Manchester evaluation results.
-4. Review reproducibility checks and blocked artifacts.
-5. Deliberately prepare and download the Markdown report, standalone HTML report, or static atlas.
-
-Warning: confirm source-data permission before publicly hosting or sharing Randy-provided aggregate
-results. TrafficTwin does not deploy the atlas automatically.
-
-Important limitations:
-
-- `completion` is presented as source-defined deadline success per arrival, not eventual physical
-  completion.
-- source mean latency includes deadline-missing arrivals and may include backlog delay.
-- `rsu_load` is confirmed as in-flight task count, `rsu_busy_ms` as remaining compute backlog, and
-  `rsu_max_concurrent` as the concurrency bound. Their ratio is displayed as source-specific
-  concurrency pressure, not TrafficTwin queue length or CPU utilisation.
-- vehicle entries are time-indexed array slots, not persistent canonical vehicle IDs.
-- positions are SUMO network metres, speed is metres per second, and time is simulation seconds.
-- no trip, raw SUMO XML/config, per-vehicle tier, action-target, or link-quality evidence is
-  invented.
-- this is imported historical simulation output, not live data.
-
-The page does not convert the package to a standard TrafficTwin run bundle. See
-[integration/tos_data_adapter.md](integration/tos_data_adapter.md) for the exact supported boundary.
-The analysis and export workflow is documented in
-[integration/tos_results_workbench.md](integration/tos_results_workbench.md).
-
-## VEC Reproduction Workbench
-
-The Workflow section's **VEC Reproduction Workbench** drives the capability-gated Randy/VEC
-services. Section 1 inspects both pinned external repositories. Section 2 is the one-click
-controlled execution: pick one closed preset (`smoke_two_step` or `full_reproduction`), keep the
-audited input root, enter a new output directory and the active registry path (pre-filled from
-the configured registry), confirm the long run when required, and press **Validate, Run and
-Import**. TrafficTwin then preflights, executes the exact audited evaluator in the foreground,
-revalidates every published byte, verifies both external repositories and the raw trace are
-unchanged, and imports one immutable structural record idempotently. Failed or mutated runs
-import nothing. Sections 3-5 keep the typed request/receipt, inspection, comparison, and export
-workflows. Expand **Imported VEC execution records** in section 2 to inspect persisted imports;
-Experiment Manager also lists their `vec:exec:...` run rows. Run Overview remains limited to
-canonical bundles and therefore does not invent metric cards for these structural records.
-Scientific admission remains explicitly unavailable for local executions. See the
-[one-click guide](integration/vec_one_click_execution.md) for click-by-click detail, CLI
-equivalents, idempotency, and limitations.
+**Campaigns** and **RSU Monitor** each provide a synthetic example and accept their own validated CSV format. Use the example headers and units. These views describe supplied records. Importing rows does not establish permission, experimental validity or scientific admission.
 
 ## Reading Validation Findings
 
@@ -523,8 +436,8 @@ Run Overview displays metric cards and charts for accepted bundles:
 Unavailable metrics are shown as unavailable with reason codes. They are never shown as zero.
 The **Energy Evidence** cards also show eligible-row coverage and the semantic-contract
 fingerprint. Missing energy values are excluded, negative values reject the bundle, and runs with
-different fingerprints are not compared. SUMO and TOS imports currently keep this canonical
-family unavailable; the TOS per-arrival aggregate is intentionally separate.
+different fingerprints are not compared. SUMO imports currently keep this canonical
+family unavailable.
 
 ## Temporal Metrics
 
@@ -615,7 +528,7 @@ The fixed v1.0 admission policy requires at least two groups, two eligible obser
 observed group, and complete coverage. Missing/unstable vehicle tiers or incomplete RSU capacity
 and active-task evidence therefore show **Unavailable** with a reason rather than zero. Vehicle
 tier means an operational resource category only. A small gap or high Jain index does not prove
-good performance, protected-attribute fairness, or causality. Current SUMO and TOS imports do not
+good performance, protected-attribute fairness, or causality. Current SUMO imports do not
 satisfy this family and remain visibly unavailable.
 
 The same page includes **R7 Operational Outcome Disparity**. Select exactly one vehicle-tier or
@@ -637,7 +550,7 @@ outcomes require a non-empty exact target for every V2I task and an in-scope mat
 RSU. Grid outputs require a named metre-based source frame, fixed cell geometry, and finite x/y for
 every vehicle observation. Missing target/coordinate evidence makes the family unavailable;
 missing latency or speed support remains partial/null. Do not interpret cells as a geographic map,
-assign tasks to the nearest RSU, or treat target grouping as causal attribution. Current SUMO/TOS
+assign tasks to the nearest RSU, or treat target grouping as causal attribution. Current SUMO
 contracts remain unavailable.
 
 ## Comparison
@@ -1270,15 +1183,6 @@ traffictwin release stage-demo-site .traffictwin-demo --output public
 
 Open `public/index.html`. The offline explorer displays the baseline and five synthetic variations with time-series controls, recorded metrics, diagnostic statuses and report links. See [deployment](deployment.md) for the staged files and verification process.
 
-## Private TOS Supervisor Pack
-
-On `TOS Training & Audit`, select a comparison campaign and press `Prepare private research
-exports`. Download the supervisor ZIP to obtain reports, checksums, evaluation notes, and current
-integration gates.
-
-Keep this ZIP private until permission to share Randy-derived aggregate results is recorded. The
-public TOS atlas command is intentionally separate and permission-gated.
-
 Related documents:
 
 - [Standalone demo](standalone_demo.md)
@@ -1286,7 +1190,6 @@ Related documents:
 - [Demo checklist](demo_checklist.md)
 - [CLI reference](cli_reference.md)
 - [Deployment](deployment.md)
-- [Supervisor and viva pack](supervisor_pack.md)
 - [Provenance Explorer](provenance_explorer.md)
 - [Accepted-row difference provenance](difference_provenance.md)
 - [Bounded provenance graph exports](provenance_graph_exports.md)

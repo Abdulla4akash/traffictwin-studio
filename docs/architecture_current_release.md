@@ -1,14 +1,20 @@
 # TrafficTwin Current Release Architecture
 
-**Authoritative release:** `337f1624e5ffe188393554b1110a35ababcce8e1`  
-**Date:** 15 August 2026  
-**Status:** CURRENT ARCHITECTURE OVERLAY
+Studio uses the current head of `main`. The [August release record](quality/final_release_status_20260815.md) documents the historical baseline. The December independence change separates the application from the research archive.
 
-This file is the current high-level architecture overlay for the integrated release. `docs/architecture.md` and versioned v0.5/v0.6/v0.7/v0.8 documents retain detailed historical/module-level architecture and design evolution.
+### Scheduling benchmarks
+
+**Benchmarks** validates scenario overrides, policy sets and workload limits before calling `traffictwin.env.run_benchmark`. The CLI exposes the same engine under `traffictwin bench`. Every policy sees the same workload within each seed. The UI presents lifecycle counts, denominators, paired contrasts and a reproducible report. JSON replays use the recorded settings and compare the recomputed report. These simulations do not reproduce the archived experiments.
+
+**What-If Studio** generates synthetic run pairs. **What-If Composer** uses an illustrative synthetic service curve and drafts unsigned scenarios. **Campaigns** and **RSU Monitor** read validated CSV. External adapter discovery supports completed SUMO outputs. The ordinary bundle importer separately accepts manifest-declared CSV, gzip CSV and Parquet.
+
+### Preservation
+
+The tag `archive/with-producer-material-2026-12-17` identifies the original research tree at `7203061c1b91f716371d0fbf181629e465b6331c`. Consult that revision for the historical notices and immutable archive verifier. The maintained [release receipt](quality/hold/e3_release_receipt.json) and [traceability record](quality/hold/e3_product_traceability.json) retain the execution hold. The product verifier checks these records and the distribution boundary.
 
 ## 1. Architectural position
 
-TrafficTwin is a Python research-software platform with tested service/library layers, a thin Streamlit product interface, CLI surfaces, deterministic provenance/validation/reporting, Manchester evidence/context integrations, scenario/comparison tooling, and VEC/resource-management research-product surfaces.
+TrafficTwin is a Python research-software platform with tested service/library layers, a thin Streamlit product interface, CLI surfaces, deterministic provenance/validation/reporting, Manchester evidence/context integrations, scenario/comparison tooling, and local scheduling benchmarks.
 
 The platform is evidence-first and fail-closed. User-interface availability does not itself establish scientific, provider, human, or operational authority.
 
@@ -61,7 +67,7 @@ Manchester-related evidence remains source-separated:
 
 There is no architecture-level claim of continuous general-road city-wide live telemetry.
 
-## 5. VEC dynamic-resource architecture
+## 5. Historical dynamic-resource contract
 
 ```mermaid
 flowchart LR
@@ -93,7 +99,7 @@ The preferred neutral implementation phrase for deterministic target management 
 
 ## 6. Research/evidence availability architecture
 
-The integrated E3 product intentionally supports a truthful zero-result state. The current immutable policy is:
+The archived E3 design has no research results. The current immutable policy is:
 
 ```text
 LANE_09 = BLOCKED_BY_RESEARCHER_EXECUTION_HOLD
@@ -116,7 +122,7 @@ Binding remediation       c96b407bc9cb3915e2e3908a20b9a122b5e61f11
 Dynamic freeze             32f8b05be58ca8be00d48566003f8d12d45a3f79
 Mypy/pin remediation       cebe0c05d959af99cac3a9f98f3dbc30ab948966
 Final Dynamic freeze       d9e9944e4258578c4743a524c9de6ddce1bd7dde
-Integrated release/main    337f1624e5ffe188393554b1110a35ababcce8e1
+August baseline            337f1624e5ffe188393554b1110a35ababcce8e1
 ```
 
 Historical reviewed branches/receipts remain evidence; new work starts from current `main` unless explicitly stated otherwise.

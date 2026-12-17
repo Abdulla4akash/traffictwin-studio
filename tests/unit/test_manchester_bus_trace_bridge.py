@@ -2,7 +2,7 @@
 
 Every fixture is a synthetic derivation built in memory. Nothing here reads a
 quarantine member, a session artifact, a snapshot, or a trace file, and no part
-of VEC-06 is executed — the bridge is construction only, and its tests must not
+of bus motion is executed — the bridge is construction only, and its tests must not
 be able to imply otherwise.
 """
 
@@ -11,26 +11,26 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from traffictwin.integration.manchester.bus_trace_bridge import (
+    BRIDGED_TRACE_KEYS,
+    BUS_TRACE_KEYS,
+    MAX_VEHICLES_PER_TIMESTEP,
+    OCCUPANCY_HEADER,
+    STANDING_BRIDGE_LIMITATIONS,
+    UNBRIDGED_TRACE_KEYS,
+    BusTraceBridgeError,
+    BusTraceBridgeResult,
+    BusTracePlacement,
+    BusTracePreprocessRequest,
+    BusTraceRequestDraft,
+    build_bus_trace_inputs,
+    reconcile_spans_with_mask,
+)
 from traffictwin.integration.manchester.bus_trajectory import (
     BusTraceDerivation,
     BusTraceReport,
     TracePoint,
     VehicleTrack,
-)
-from traffictwin.integration.manchester.bus_vec_bridge import (
-    BRIDGED_TRACE_KEYS,
-    MAX_VEHICLES_PER_TIMESTEP,
-    OCCUPANCY_HEADER,
-    STANDING_BRIDGE_LIMITATIONS,
-    UNBRIDGED_TRACE_KEYS,
-    VEC06_TRACE_KEYS,
-    BusTracePlacement,
-    BusTracePreprocessRequest,
-    BusVecBridgeError,
-    BusVecBridgeResult,
-    BusVecRequestDraft,
-    build_vec06_inputs,
-    reconcile_spans_with_mask,
 )
 
 SHA_A = "a" * 64
@@ -94,8 +94,10 @@ def _derivation(*tracks: VehicleTrack, trace_label: str = "b1-synthetic") -> Bus
     return BusTraceDerivation(report=_report(trace_label), tracks=tuple(tracks))
 
 
-def _build(*tracks: VehicleTrack, placement: BusTracePlacement | None = None) -> BusVecBridgeResult:
-    return build_vec06_inputs(
+def _build(
+    *tracks: VehicleTrack, placement: BusTracePlacement | None = None
+) -> BusTraceBridgeResult:
+    return build_bus_trace_inputs(
         _derivation(*tracks),
         input_id=INPUT_ID,
         scenario_day=SCENARIO_DAY,
@@ -106,7 +108,7 @@ def _build(*tracks: VehicleTrack, placement: BusTracePlacement | None = None) ->
 
 
 # --------------------------------------------------------------------------- #
-# Shape: the arrays VEC-06 expects
+# Shape: the arrays bus motion expects
 # --------------------------------------------------------------------------- #
 
 
@@ -134,7 +136,7 @@ def test_npz_mapping_emits_the_motion_keys_and_omits_placement() -> None:
     mapping = result.arrays.as_npz_mapping()
 
     assert set(mapping) == set(BRIDGED_TRACE_KEYS)
-    assert set(BRIDGED_TRACE_KEYS) | set(UNBRIDGED_TRACE_KEYS) == set(VEC06_TRACE_KEYS)
+    assert set(BRIDGED_TRACE_KEYS) | set(UNBRIDGED_TRACE_KEYS) == set(BUS_TRACE_KEYS)
     assert not set(mapping) & set(UNBRIDGED_TRACE_KEYS)
     assert float(mapping["dt"]) == 1.0
     assert int(mapping["T"]) == 3
@@ -310,7 +312,7 @@ def test_reconciliation_rejects_an_active_cell_without_an_identity() -> None:
     result = _build(_track("token-a", (0, 3)), _track("token-b", (0, 3)))
     dropped = tuple(span for span in result.spans if span.sumo_vehicle_id != "token-b")
 
-    with pytest.raises(BusVecBridgeError, match="active cells without an identity"):
+    with pytest.raises(BusTraceBridgeError, match="active cells without an identity"):
         reconcile_spans_with_mask(dropped, result.arrays.mask)
 
 
@@ -318,7 +320,7 @@ def test_reconciliation_rejects_an_identity_on_an_inactive_cell() -> None:
     result = _build(_track("token-a", (0, 2), (10, 2)))
     stretched = (type(result.spans[0])(sumo_vehicle_id="token-a", slot=0, t_enter=0, t_exit=11),)
 
-    with pytest.raises(BusVecBridgeError, match="identities on inactive cells"):
+    with pytest.raises(BusTraceBridgeError, match="identities on inactive cells"):
         reconcile_spans_with_mask(stretched, result.arrays.mask)
 
 
@@ -326,7 +328,7 @@ def test_reconciliation_rejects_two_spans_claiming_one_slot_second() -> None:
     result = _build(_track("token-a", (0, 3)))
     span = result.spans[0]
 
-    with pytest.raises(BusVecBridgeError, match="more than one span"):
+    with pytest.raises(BusTraceBridgeError, match="more than one span"):
         reconcile_spans_with_mask((span, span), result.arrays.mask)
 
 
@@ -352,7 +354,7 @@ def test_session_tokens_are_the_vehicle_ids() -> None:
 def test_the_draft_carries_the_construction_only_literals() -> None:
     draft = _build(_track("token-a", (0, 3))).request_draft
 
-    assert draft.vec06_admitted is False
+    assert draft.trace_admitted is False
     assert draft.derived_scenario is True
     assert draft.observed_fcd is False
     assert draft.buses_only is True
@@ -363,10 +365,10 @@ def test_the_draft_carries_the_construction_only_literals() -> None:
 def test_the_admission_literal_cannot_be_set_true() -> None:
     result = _build(_track("token-a", (0, 3)))
 
-    assert result.vec06_admitted is False
-    with pytest.raises(ValueError, match="vec06_admitted"):
-        BusVecRequestDraft(
-            vec06_admitted=True,  # type: ignore[arg-type]
+    assert result.trace_admitted is False
+    with pytest.raises(ValueError, match="trace_admitted"):
+        BusTraceRequestDraft(
+            trace_admitted=True,  # type: ignore[arg-type]
             input_id="x",
             scenario_day="2026-07-20",
             window_label="w",
@@ -407,7 +409,7 @@ def test_the_draft_composes_the_accepted_request_only_with_caller_digests() -> N
     )
 
     assert isinstance(request, BusTracePreprocessRequest)
-    assert request.capability_id == "VEC-06"
+    assert request.capability_id == "bus-motion-v1"
     assert request.input_id == draft.input_id
     assert request.sumo_seed == draft.sumo_seed
     assert request.fcd_sha256 == SHA_A
@@ -432,9 +434,9 @@ def test_placement_defaults_to_the_accepted_models_own_default() -> None:
 
 
 def test_an_empty_derivation_is_refused_rather_than_yielding_an_empty_trace() -> None:
-    with pytest.raises(BusVecBridgeError, match="no derived seconds"):
+    with pytest.raises(BusTraceBridgeError, match="no derived seconds"):
         _build()
-    with pytest.raises(BusVecBridgeError, match="no derived seconds"):
+    with pytest.raises(BusTraceBridgeError, match="no derived seconds"):
         _build(VehicleTrack(vehicle_key="token-empty", points=()))
 
 
@@ -442,21 +444,21 @@ def test_duplicate_seconds_for_one_vehicle_are_refused() -> None:
     repeat = TracePoint(time_s=1, x_m=9.0, y_m=9.0, speed_mps=1.0, observed=True)
     duplicated = VehicleTrack(vehicle_key="token-a", points=(*_points(0, 2), repeat))
 
-    with pytest.raises(BusVecBridgeError, match="two derived points at the same second"):
+    with pytest.raises(BusTraceBridgeError, match="two derived points at the same second"):
         _build(duplicated)
 
 
 def test_an_oversized_fleet_is_refused_before_any_array_is_allocated() -> None:
     crowd = [_track(f"token-{index:05d}", (0, 1)) for index in range(MAX_VEHICLES_PER_TIMESTEP + 1)]
 
-    with pytest.raises(BusVecBridgeError, match="concurrent slots"):
+    with pytest.raises(BusTraceBridgeError, match="concurrent slots"):
         _build(*crowd)
 
 
 def test_bridge_has_no_external_preprocessing_dependency() -> None:
     import inspect
 
-    import traffictwin.integration.manchester.bus_vec_bridge as bridge
+    import traffictwin.integration.manchester.bus_trace_bridge as bridge
 
     source = inspect.getsource(bridge)
     assert "integration.vec_" not in source
@@ -467,4 +469,4 @@ def test_bridge_has_no_external_preprocessing_dependency() -> None:
         network_sha256=SHA_B,
     )
     assert "source_commit" not in request.model_dump()
-    assert request.vec06_admitted is False
+    assert request.trace_admitted is False

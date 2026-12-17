@@ -27,7 +27,7 @@ Manchester Operations does not change the normative 34-page migration inventory 
 
 Only the five explicit source families described below may call DfT, WebTRIS, TfGM, BODS, or the
 three fixed National Highways operational products. The page
-never calls Randy, SUMO, or an arbitrary URL. Ordinary Streamlit reruns and **Refresh local
+never calls SUMO, or an arbitrary URL. Ordinary Streamlit reruns and **Refresh local
 evidence** perform no acquisition. For the selected mode the page reads one fixed, bounded local
 artifact:
 

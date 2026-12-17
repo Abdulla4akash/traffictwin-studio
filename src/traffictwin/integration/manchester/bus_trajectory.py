@@ -4,7 +4,7 @@
 any trajectory has been derived, exactly how observed bus position fixes become
 a one-second trace: path-following interpolation, a gap ceiling that drops
 rather than invents, dwell handling, a matched-share floor, an implied-speed
-screen, and VEC-06's one-second resolution. §5 adds the viability checks —
+screen, and bus motion's one-second resolution. §5 adds the viability checks —
 monotone per-vehicle timestamps and a published interpolated-versus-observed
 share per vehicle.
 
@@ -192,7 +192,7 @@ class VehicleTrack:
 
 @dataclass(frozen=True)
 class FcdVehicleRow:
-    """One vehicle's row inside one VEC-06 timestep."""
+    """One vehicle's row inside one bus motion timestep."""
 
     vehicle_key: str
     x_m: float
@@ -202,7 +202,7 @@ class FcdVehicleRow:
 
 @dataclass(frozen=True)
 class FcdTimestep:
-    """One VEC-06 timestep: an exact second and the vehicles present in it."""
+    """One bus motion timestep: an exact second and the vehicles present in it."""
 
     time_s: int
     vehicles: tuple[FcdVehicleRow, ...]
@@ -402,9 +402,9 @@ def derive_bus_trace(
 
 
 def iter_fcd_timesteps(derivation: BusTraceDerivation) -> Iterator[FcdTimestep]:
-    """Yield the derivation as VEC-06's one-second timestep sequence.
+    """Yield the derivation as bus motion's one-second timestep sequence.
 
-    VEC-06 requires finite, strictly increasing, **exact one-second** timesteps,
+    bus motion requires finite, strictly increasing, **exact one-second** timesteps,
     so every second between the first and last derived second is emitted — a
     second in which the gap ceiling left no vehicle is an empty timestep, never
     a missing one and never a filled-in position.

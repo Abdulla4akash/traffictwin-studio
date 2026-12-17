@@ -444,12 +444,6 @@ def _render_legacy_home(config: UiConfig) -> None:
         "observation, not a live traffic forecast, and does not run SUMO, VEC, a "
         "provider feed, or an admitted research campaign."
     )
-    navigation_button(
-        st.button,
-        "Open Benchmarks",
-        UiPage.BENCHMARKS,
-        width="stretch",
-    )
 
     with st.container(border=True):
         st.markdown(

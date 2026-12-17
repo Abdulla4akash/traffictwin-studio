@@ -65,8 +65,7 @@ All items remain as in final audit and frozen baseline §F; this demo does not c
 1. Final supervisor-approved direction including whether TT-REQ-008 comparison becomes `MUST` — needs Sandra original 4 August Outlook thread with headers (not present).
 2. Whether data-engineering/what-if extension TT-REQ-014 is lifted above `MAY`.
 3. Any TfGM/NTIS measured-traffic feed: provider response, access, schema, quota, licence. TfGM full archive remains workspace-only private.
-4. Randy artifact permission for any private code/data beyond already-cited Q&A (S-007).
-5. Calibration/uncertainty and held-out design for Manchester observation-to-SUMO baseline (`MAN-09`/`MAN-10`) — out of scope, carried as blocker.
+4. Calibration/uncertainty and held-out design for Manchester observation-to-SUMO baseline (`MAN-09`/`MAN-10`) — out of scope, carried as blocker.
 
 ## 7. Reproducibility
 

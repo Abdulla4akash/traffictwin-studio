@@ -15,7 +15,7 @@ git switch -c my-change
 [Install uv](https://docs.astral.sh/uv/getting-started/installation/) and run the following commands from the repository root.
 
 ```bash
-uv sync --locked --python 3.12 --extra dev --extra vec-runner
+uv sync --locked --python 3.12 --extra dev
 uv run --locked traffictwin start --prepare-only
 uv run --locked python examples/first_comparison.py
 ```
@@ -44,7 +44,7 @@ Before integration, use the checks in [CI](.github/workflows/ci.yml). The main l
 
 ```bash
 uv lock --check
-uv run --locked python scripts/verify_research_archives.py
+uv run --locked python scripts/verify_distribution.py
 uv run --locked ruff format --check .
 uv run --locked ruff check .
 uv run --locked mypy
@@ -65,4 +65,4 @@ uv pip install --python "$TEST_ENV/bin/python" dist/*.whl
 
 Describe the user-visible change, the exact revision you tested, the checks you ran and any remaining limitations. Do not report a skipped test as passed. Keep experimental claims separate from software checks. Follow the [repository instructions](AGENTS.md) for independent review and the current research execution boundaries.
 
-[Architecture](docs/architecture_current_release.md) · [Developer guide](docs/developer_guide.md) · [Research archive policy](scripts/verify_research_archives.py) · [Documentation](docs/index.md)
+[Architecture](docs/architecture_current_release.md) · [Developer guide](docs/developer_guide.md) · [Distribution checks](scripts/verify_distribution.py) · [Documentation](docs/index.md)

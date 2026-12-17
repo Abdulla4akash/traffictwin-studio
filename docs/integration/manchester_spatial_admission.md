@@ -22,7 +22,7 @@ resolve a geographic boundary, or change `MAN-07` from `planned`.
 | National Highways closures | Source GML line vertices labelled `ESPG::4326`/`EPSG::4326` | Fingerprint of the caller-declared broad study envelope | One actual in-envelope source vertex is rendered as a closure position; full geometry stays in the immutable raw snapshot |
 | National Highways temporary restrictions | Source GML line vertices labelled `ESPG::4326`/`EPSG::4326` | Fingerprint of the caller-declared broad study envelope | One actual in-envelope source vertex is rendered as an imposed-limit position, not measured speed |
 | National Highways digital VMS | Source WGS84 point | Fingerprint of the caller-declared broad study envelope | Admitted as a variable-message-sign position on the Strategic Road Network |
-| Randy/TOS | No geographic projection in the accepted sanitised pack | Unavailable | Excluded from the geographic map |
+| External simulation | No geographic projection in the accepted sanitised pack | Unavailable | Excluded from the geographic map |
 | SUMO/VEC and analysis RSUs | Source-local/generated coordinates without a reviewed network projection binding | Unavailable | Excluded from the geographic map |
 | Synthetic | Explicit WGS84 fixture contract and synthetic label | Synthetic scope artifact | Admitted only as clearly labelled synthetic evidence |
 
@@ -81,7 +81,7 @@ synthetic fixture from an official source remains both, for example `source="dft
   state.
 - DfT/WebTRIS/TfGM/BODS/National Highways admission does not make their data mutually comparable or temporally
   aligned.
-- Randy, SUMO, VEC, and analysis-site coordinates remain usable in clearly non-geographic views
+- SUMO, VEC, and analysis-site coordinates remain usable in clearly non-geographic views
   where their own contracts permit it; this gate does not reinterpret them as latitude/longitude.
 - Source scopes are not inferred from a loose Manchester bounding box. A future boundary layer is
   a separately versioned reference artifact.

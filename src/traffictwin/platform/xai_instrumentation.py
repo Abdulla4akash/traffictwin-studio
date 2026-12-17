@@ -857,9 +857,7 @@ def _source_support(
             source_ref="docs/xai_provenance.md",
             source_digest=provenance_digest,
             binding_kind="exact_repository_bytes",
-            support_scope=(
-                "Defines the identity requirements for policies and checkpoints."
-            ),
+            support_scope=("Defines the identity requirements for policies and checkpoints."),
             limitation=(
                 "Provides provenance requirements, not model access or explanation validity."
             ),

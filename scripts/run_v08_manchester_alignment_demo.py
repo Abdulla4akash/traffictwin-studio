@@ -66,7 +66,7 @@ SIMULATION_ID = "synthetic_square_sumo"
 
 PINNED_SQUARE_SHAS: dict[str, str] = {
     "square.sumocfg": "f63508af4ac0aa9c83baaab4670cb46e6ea2f7757f523d6378f87cdf465c8a1d",
-    "square.net.xml": "9dba208715f894606119533ab3c6d3d95133cabe32a910eecc96fd1a47d52126",
+    "square.net.xml": "51dfd371aa523b5d8f1769dc770ea0b236967edb6dfbff507b65c3ef33cc11fb",
     "square.rou.xml": "377e955571566c625c82ee43b5c2e63e55a595960a46491dfbb14d540b6ec4a1",
 }
 
@@ -747,6 +747,10 @@ def _check_all() -> None:
     _validate_quality_report()
     _validate_current_view()
     _validate_scenario()
+    square = REPO_ROOT / "src/traffictwin/integration/sumo_execution/scenario_synthetic_square"
+    for filename, expected in PINNED_SQUARE_SHAS.items():
+        if _sha256_of_file(square / filename) != expected:
+            _fail(f"synthetic square input changed: {filename}")
     _validate_reproducibility()
     _validate_limitations()
     _validate_no_blocked_contradiction()

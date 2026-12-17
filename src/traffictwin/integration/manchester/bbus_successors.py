@@ -4,7 +4,7 @@ This module consumes only the already-derived dense bus motion arrays. It does
 not acquire, parse, match, route or interpolate BODS observations. Corridor
 scope and sparse-site selection are deliberately separate methods because the
 former requires full coverage while the latter explicitly permits uncovered
-vehicle-seconds and is outside VEC-06.
+vehicle-seconds and is outside bus motion.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from traffictwin.integration.manchester.bus_vec_bridge import (
+from traffictwin.integration.manchester.bus_trace_bridge import (
     OccupancySpan,
     reconcile_spans_with_mask,
 )

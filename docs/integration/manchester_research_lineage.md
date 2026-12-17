@@ -9,7 +9,7 @@ metric, approve a contract, publish a pack, or change capability truth.
 
 The graph answers one bounded provenance question: *which exact artifact from each accepted stage
 is declared to feed the next stage?* It does not answer whether the simulation is realistic,
-whether a Randy policy is valid for Manchester, whether any difference is causal, or whether any
+whether a external policy is valid for Manchester, whether any difference is causal, or whether any
 artifact may be publicly hosted.
 
 ## Fixed chain
@@ -64,7 +64,7 @@ For observed-source chains, labels change without changing the source truth:
 - source, projection, and mapping are `observed_manchester_evidence`;
 - calibration is `manchester_calibration_candidate`;
 - SUMO and FCD stages are `manchester_calibrated_simulation`; and
-- VEC stages are `randy_policy_on_manchester_calibrated_simulation`.
+- VEC stages are `external_policy_on_manchester_calibrated_simulation`.
 
 For fixture-only chains, every available stage remains `synthetic_development`. Mixed synthetic
 and observed declarations are refused.
@@ -93,13 +93,13 @@ Even a complete 12-stage graph fixes all of these fields to `False`:
 - `capability_acceptance_performed`;
 - `domain_validity_established`;
 - `causal_claim_available`;
-- `randy_policy_validated_for_manchester`; and
+- `external_policy_validated_for_manchester`; and
 - `generated_analysis_sites_are_canonical_infrastructure`.
 
 The fixed interpretation is:
 
 > A complete lineage proves that named artifacts form the declared Manchester-to-VEC software
-> chain; it does not prove Manchester realism, Randy-policy domain validity, causality,
+> chain; it does not prove Manchester realism, external policy domain validity, causality,
 > public-hosting permission, or capability acceptance.
 
 ## Example
@@ -143,5 +143,5 @@ This candidate does **not** complete `MAN-11`. Gate E still needs an accepted Ma
 reviewed network and calibration, a matching one-second FCD/network pair, real controlled SUMO and
 VEC receipts through VEC-12, permission-aware packaging, and the predeclared research/usability
 evaluation. The current MAN-09 production calibration registry and MAN-10 production comparison
-registry are empty, and a Manchester-calibrated trace still cannot establish Randy-policy domain
+registry are empty, and a Manchester-calibrated trace still cannot establish external policy domain
 validity by itself.

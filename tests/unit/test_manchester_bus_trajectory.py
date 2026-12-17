@@ -408,7 +408,7 @@ def test_a_non_finite_fix_is_refused() -> None:
 
 
 def test_the_fcd_view_is_contiguous_one_second_timesteps() -> None:
-    """VEC-06 requires exact one-second steps, so a dropped gap is an empty step."""
+    """bus motion requires exact one-second steps, so a dropped gap is an empty step."""
 
     gapped = VehicleObservation(
         vehicle_key="bus-a",

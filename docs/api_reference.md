@@ -16,7 +16,7 @@ from traffictwin.domain.scenario import ScenarioSeed
 
 Role: versioned what-if scenario seed. Important sections include demand, workload, fleet, infrastructure, allowed decisions, policy, evaluation, and provenance.
 
-Limitations: supports schema version `1.0`; rejects unknown fields; does not prove that Randy/SUMO can execute any setting.
+Limitations: supports schema version `1.0`; rejects unknown fields; does not prove that SUMO can execute any setting.
 
 ### `SeedDocument`
 
@@ -168,15 +168,14 @@ from traffictwin.integration.external import (
 - `inspect_external_source(path, adapter_id=None, deep=False) -> ExternalSourceInspection`
 
 `ExternalSourceAdapter` is runtime-checkable and defines `discover`, `contract`, `validate`, and
-`inspect`. The v1 registry is closed to `sumo_results_v1` and `tos_data_read_only` and performs no
+`inspect`. The v1 registry is closed to `sumo_results_v1` and performs no
 dynamic module loading. `ExternalAdapterContract` binds exact safe markers, field semantics,
 complete capability truth, provenance requirements, a non-ordinal conversion profile, typed
 blockers, and interpretation limits.
 
 Discovery returns one match, no match, ambiguity, or blocked state. Inspection calls the existing
 source-specific validator and emits a deterministic path-free portable summary without source,
-registry, or simulator mutation. SUMO exposes partial canonical trips; TOS exposes aggregate
-summary/source-specific artifacts with no canonical-row claim. See the
+registry or simulator mutation. SUMO exposes partial canonical trips. See the
 [general external-source contract](integration/external_source_contract.md).
 
 ## Seed IO
@@ -558,8 +557,7 @@ from traffictwin.ingestion.bundle import validate_bundle, inspect_bundle, import
 
 Limitations: the standard run-bundle path supports explicitly declared plain CSV, gzip-CSV, and
 flat scalar Parquet driven by its manifest. Public SUMO
-results use the separate, bounded `traffictwin.integration.sumo` contract; Randy/VEC conversion is
-not inferred through either path.
+results use the separate, bounded `traffictwin.integration.sumo` contract.
 
 ### Batch Bundle Functions
 
@@ -1156,124 +1154,6 @@ Adapter v1 supports SUMO 1.27.x tripinfo and summary XML. It excludes FCD, perso
 canonicalisation, traffic-count relabelling, and all launch behavior. See the
 [SUMO output adapter guide](integration/sumo_output_adapter.md).
 
-## TOS Data Result Interfaces
+## First-party simulation
 
-The optional read-only integration is exported from `traffictwin.integration.tos`. NPZ operations
-require the `tos` dependency extra.
-
-```python
-from traffictwin.integration.tos import (
-    build_tos_evidence_pack,
-    build_evaluation_matrix,
-    build_generalisation_matrix,
-    build_static_results_atlas,
-    build_tos_research_report,
-    build_tos_metric_trace,
-    build_tos_rule_trace,
-    compare_campaigns,
-    audit_tos_package,
-    import_evaluation_summaries,
-    inspect_tos_package,
-    load_replay_frame,
-    load_rsu_replay_series,
-    load_task_sample,
-    load_training_run,
-    list_training_runs,
-    metric_collection_from_evaluation,
-    read_evaluation_runs,
-    tos_source_contract,
-    summarise_rsu_run,
-    summarise_task_outcomes,
-    summarise_trace,
-    write_tos_results_pack,
-    tos_metric_catalogue,
-    validate_tos_package,
-)
-```
-
-Principal models:
-
-- `TosEvaluationRun`: one strictly parsed evaluation-master row with stable TrafficTwin run and
-  experiment references.
-- `TosValidationReport`: package inventory, stable findings, source commit/fingerprint, engine
-  versions, import gate, and explicit capability boundary.
-- `TosReplayFrame`: one bounded, time-indexed historical frame with source vehicle slots and raw RSU
-  state carrying confirmed source meanings and units.
-- `TosRsuReplayPoint`: one RSU/time point with active tasks, compute backlog, concurrency bound,
-  and source-specific pressure.
-- `TosTaskSample`: bounded per-arrival observations retaining NPZ indices, joined decision,
-  simulation time, and deadline-success semantics.
-- `TosImportSummary`: created/existing registry counts for an idempotent summary import.
-- `TosSourceContract`: versioned field, unit, control, execution, and limitation evidence derived
-  from the inspected `vec_env` source.
-- `TosEvaluationMatrix`: source measure definition plus campaign/cell aggregates and fleet-seed
-  values.
-- `TosCampaignComparisonReport`: exact common-fleet-seed observations and descriptive deltas.
-- `TosGeneralisationMatrix`: explicit in-domain, held-out, or unknown provenance labels.
-- `TosTrainingRun`: bounded source training points and optional greedy summary.
-- `TosTraceSummary`, `TosRsuRunSummary`, and `TosTaskOutcomeSummary`: read-only descriptive views
-  over evidenced NPZ arrays.
-- `TosReproducibilityAudit`: artifact coverage and blocked reproducibility checks.
-- `TosIntegrationReadinessReport`: versioned gates and capability decisions for deeper integration.
-- `TosSupervisorPackManifest`: checksummed private-pack inventory and publication boundary.
-- `SyntheticStaticSiteManifest`: synthetic/live/external flags and page hashes for static staging.
-
-Key functions:
-
-- `inspect_tos_package(path, deep=False) -> TosValidationReport`
-- `validate_tos_package(path, deep=True) -> TosValidationReport`
-- `read_evaluation_runs(path) -> list[TosEvaluationRun]`
-- `metric_collection_from_evaluation(run, package_fingerprint, clock=...) -> MetricCollection`
-- `tos_metric_catalogue() -> dict[str, MetricDefinition]`
-- `build_tos_evidence_pack(run, report, metrics, clock=...) -> EvidencePack`
-- `import_evaluation_summaries(path, registry_path, validation_report=None, clock=...) -> TosImportSummary`
-- `load_replay_frame(path, run_key, index, max_vehicles=25) -> TosReplayFrame`
-- `load_rsu_replay_series(path, run_key, stride=1) -> list[TosRsuReplayPoint]`
-- `load_task_sample(path, run_key, limit=25) -> TosTaskSample`
-- `tos_source_contract() -> TosSourceContract`
-- `build_tos_metric_trace(...) -> ProvenanceTrace`
-- `build_tos_rule_trace(...) -> ProvenanceTrace`
-- `build_evaluation_matrix(rows, path, measure_key=..., evaluation_fleet=..., clock=...) -> TosEvaluationMatrix`
-- `compare_campaigns(rows, path, baseline, variation, ...) -> TosCampaignComparisonReport`
-- `build_generalisation_matrix(rows, path) -> TosGeneralisationMatrix`
-- `list_training_runs(path) -> list[TosTrainingRunSummary]`
-- `load_training_run(path, training_id, max_points=800) -> TosTrainingRun`
-- `summarise_trace(path, trace_name, max_profile_points=600) -> TosTraceSummary`
-- `summarise_rsu_run(path, run_key) -> TosRsuRunSummary`
-- `summarise_task_outcomes(path, run_key) -> TosTaskOutcomeSummary`
-- `audit_tos_package(path, clock=...) -> TosReproducibilityAudit`
-- `build_tos_research_report(path, variation_campaign=..., clock=...) -> ResearchReport`
-- `build_static_results_atlas(path, clock=...) -> str`
-- `write_tos_results_pack(path, output, variation_campaign=..., clock=...) -> TosResultsPack`
-- `build_tos_integration_readiness(path, ..., clock=...) -> TosIntegrationReadinessReport`
-- `write_tos_supervisor_pack(path, output, ..., clock=...) -> TosSupervisorPack`
-- `build_tos_supervisor_pack_zip(path, ..., clock=...) -> bytes`
-- `stage_public_tos_atlas(path, output, publication_permission_confirmed=...) -> Path`
-- `stage_synthetic_demo_site(workspace, output, overwrite=False, clock=...) -> SyntheticStaticSiteManifest`
-
-The metric builder wraps source-provided aggregates using distinct implementation/version metadata;
-it does not invoke Phase 3 calculators over absent canonical rows. Source deadline success has its
-own definitions, `tos.task.deadline_success.rate` and
-`tos.task.deadline_success.rate_by_class`; it is not relabelled as TrafficTwin physical completion.
-The EvidencePack is intentionally partial, so existing rules cannot treat unavailable completion,
-infrastructure, tier, trip, or temporal evidence as present. Source paths in registry records and
-exported traces are package-relative references.
-
-The [TOS adapter](integration/tos_data_adapter.md) does not provide full canonical conversion,
-canonical RSU utilisation or queue mapping, persistent vehicle identity, SUMO trip data or
-simulator launch. The [controlled VEC evaluator](integration/vec_one_click_execution.md)
-uses a separate request and checks the runtime and pinned inputs before execution.
-The focused analysis behavior is documented in
-[integration/tos_results_workbench.md](integration/tos_results_workbench.md).
-
-Related documents:
-
-- [Developer guide](developer_guide.md)
-- [Data contract](data_contract.md)
-- [EvidencePack specification](evidence_pack_spec.md)
-- [Provenance model](provenance_model.md)
-- [Diagnostic report specification](diagnostic_report_spec.md)
-- [Standalone demo](standalone_demo.md)
-- [Report export](report_export.md)
-- [Deployment](deployment.md)
-- [Supervisor and viva pack](supervisor_pack.md)
+Use `traffictwin.env.run_benchmark` to compare policy sets on common seeds. The [worked example](open_core.md) shows how to define a policy, inspect the report and export individual run bundles.

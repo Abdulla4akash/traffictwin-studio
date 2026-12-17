@@ -93,7 +93,8 @@ def render() -> None:
         st.write(LIMITATIONS)
         st.caption(
             "Only the packaged baseline policies can be chosen here. To benchmark your own "
-            "policy code, use `traffictwin env run --policy name=module:Class/...` on your "
+            "policy code, run `traffictwin bench run --policy name=always-offload/module:Class` "
+            "on your "
             "own machine."
         )
 
@@ -460,6 +461,11 @@ def _apply_export_settings() -> None:
     except BenchmarkInputError as exc:
         st.session_state[VERIFY_KEY] = BenchmarkFailure(str(exc))
         return
+    if config.confidence not in CONFIDENCE_LEVELS:
+        st.session_state[VERIFY_KEY] = BenchmarkFailure(
+            "This confidence level cannot be loaded into the form. Use Re-run and compare."
+        )
+        return
     scenario = config.scenario
     preset = scenario.preset
     state = st.session_state
@@ -484,7 +490,7 @@ def _apply_export_settings() -> None:
         state[_key(f"ps_scaling_{index}")] = item.scaling
     state[_key("first_seed")] = config.first_seed
     state[_key("seed_count")] = config.seed_count
-    state[_key("confidence")] = min(CONFIDENCE_LEVELS, key=lambda c: abs(c - config.confidence))
+    state[_key("confidence")] = config.confidence
     state[_key("repetitions")] = config.repetitions
     state[_key("resampling_seed")] = config.resampling_seed
     state[VERIFY_KEY] = "loaded"
@@ -497,7 +503,13 @@ def _reproduce() -> None:
         "the recorded settings and compares the new report with the exported one, field by "
         "field. Nothing is written to disk."
     )
-    uploaded = st.file_uploader("Exported benchmark JSON", type=["json"], key=_key("verify_upload"))
+
+    def clear_verdict() -> None:
+        st.session_state.pop(VERIFY_KEY, None)
+
+    uploaded = st.file_uploader(
+        "Exported benchmark JSON", type=["json"], key=_key("verify_upload"), on_change=clear_verdict
+    )
     left, right = st.columns(2)
     left.button(
         "Load its settings into the form", key=_key("load"), on_click=_apply_export_settings
@@ -529,7 +541,8 @@ def _reproduce() -> None:
         st.success(f"Exact match: the re-run report has SHA-256 `{result.actual_sha256}`.")
     else:
         st.warning(
-            f"The re-run differs from the export (exported `{result.expected_sha256[:16]}…`, "
+            "The re-run differs from the export. "
+            f"Report hashes (exported `{result.expected_sha256[:16]}…`, "
             f"now `{result.actual_sha256[:16]}…`)."
         )
         if result.differences:

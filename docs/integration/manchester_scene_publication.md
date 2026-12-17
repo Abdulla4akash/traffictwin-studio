@@ -65,7 +65,7 @@ synthetic scene demonstrates the software path; it is not real Manchester eviden
 ## Current limit
 
 This completes the deterministic local publication path for historical and latest scenes, but it
-does not by itself accept any real source. Real DfT, WebTRIS, TfGM, Randy, or BODS content must first
+does not by itself accept any real source. Real DfT, WebTRIS, TfGM, or BODS content must first
 pass its own acquisition/replay, parser, projection, freshness, spatial, licence, and Gate B
 requirements. `MAN-08` therefore remains planned until those end-to-end acceptance gates and the
 remaining browser/accessibility checks pass.

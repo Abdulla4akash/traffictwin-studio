@@ -48,7 +48,7 @@
     "private_raw_distinguished_from_committed_receipt_sha256": true,
     "pinned_synthetic_square": {
       "square.sumocfg": "f63508af4ac0aa9c83baaab4670cb46e6ea2f7757f523d6378f87cdf465c8a1d",
-      "square.net.xml": "9dba208715f894606119533ab3c6d3d95133cabe32a910eecc96fd1a47d52126",
+      "square.net.xml": "51dfd371aa523b5d8f1769dc770ea0b236967edb6dfbff507b65c3ef33cc11fb",
       "square.rou.xml": "377e955571566c625c82ee43b5c2e63e55a595960a46491dfbb14d540b6ec4a1"
     },
     "ons_boundary_shas": {
@@ -90,8 +90,8 @@
     "provenance_integrity": "Every REAL/EXTERNAL/SYNTHETIC/SIMULATION source has SHA-256 / ledger SHA / pinned SHA that validator recomputes; decorated pseudo-digests and wrong-but-valid-64hex are rejected; removal causes failure",
     "honesty_label": "IMPLEMENTATION-VERIFIED FACT + INFERENCE"
   },
-  "limitations_ref": "docs/closure/v08_alignment/manchester_demo/limitations.md",
-  "reproducibility_ref": "docs/closure/v08_alignment/manchester_demo/reproducibility_receipt.json",
+  "limitations_ref": "examples/manchester_demo/limitations.md",
+  "reproducibility_ref": "examples/manchester_demo/reproducibility_receipt.json",
   "overall_assessment": "Quality is bounded by source ceiling, not by UI rendering. ONS static boundaries and DfT historical (two receipts) plus BODS bus-only offline replay form REAL MANCHESTER DATA via committed receipts. National Highways/WebTRIS are REAL EXTERNAL strategic-road. Synthetic incident (canonical SHA a0deb68b) and synthetic-square simulation provide labelled synthetic content. TfGM full archive honestly unavailable (workspace-only private). No prohibited claim present; validator recomputes all committed SHAs.",
   "honesty_labels_used": [
     "SOURCE-DERIVED FACT",

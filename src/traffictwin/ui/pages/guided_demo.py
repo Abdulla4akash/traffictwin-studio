@@ -5,7 +5,7 @@ each a scripted presentation over evidence that already exists. Every mode
 keeps its evidence class visible and fails closed: an unavailable mode stays
 unavailable and never substitutes another evidence class. The ~4-second
 autoplay cadence is presentation time only, never simulation time and never
-a provider timestep. The manual research workflow and the E2/E3 research
+a provider timestep. The manual research workflow and benchmark
 entries stay available below the launcher.
 """
 

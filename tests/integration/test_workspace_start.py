@@ -177,7 +177,16 @@ def test_directory_contains_every_registered_route_once() -> None:
         pages = v07_navigation_pages()
     tools = tool_directory(pages)
     assert len(tools) == sum(len(routes) for group, routes in pages.items() if group)
-    assert len(tools) >= 79
+    assert len(tools) == 74
+    assert "benchmarks" in tools
+    assert not {
+        "vec",
+        "experimental-results",
+        "tos-import",
+        "tos-results",
+        "tos-replay",
+        "tos-training",
+    }.intersection(tools)
     assert all(path in tools for paths in SHORTCUTS.values() for path in paths)
     assert "research-registry" in tools and "manchester-twin" in tools
     assert "" not in tools

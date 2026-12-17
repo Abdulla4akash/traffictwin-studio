@@ -1,5 +1,7 @@
 # TrafficTwin Implementation Status
 
+> December 2026 update. This document records the earlier design. See the [current architecture](architecture_current_release.md) for Studio. First-party benchmarks replace the external evaluator and historic results pages. The original research materials and terms remain at the preservation tag. The E3 execution hold remains in force.
+
 Canonical design status: v0.7 is the approved future design target for Manchester historical and
 latest-available road evidence, live transit positions, infrastructure overlays,
 observed-to-SUMO calibration, SUMO-to-VEC lineage, and a task-oriented product interface. Every

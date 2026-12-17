@@ -107,39 +107,35 @@ Expected status:
 - `custom_metric_plugin_api: true` for explicit reviewed in-process registration; this does not
   enable uploaded code, arbitrary module loading, or sandboxed execution
 
-- `temporal_degradation_diagnosis: true` for compatible generic canonical bundles; SUMO and TOS
+- `temporal_degradation_diagnosis: true` for compatible generic canonical bundles; SUMO
   source-specific contracts remain `false`
 - `declarative_rule_authoring: true` for the closed trusted-local static YAML grammar; this does
   not enable arbitrary code, uploaded rules, or a sandbox
-- `fairness_disparity_diagnosis: true` for compatible generic operational group evidence; SUMO
-  and TOS source-specific contracts remain `false`
+- `fairness_disparity_diagnosis: true` for compatible generic operational group evidence; SUMO source-specific contracts remain `false`
 - `energy_anomaly_diagnosis: true` for exact compatible generic completed-task energy evidence;
-  SUMO and TOS source-specific contracts remain `false`
-- `nearest_flip_analysis: true` for eligible generic R5/R7/R8 EvidencePacks; SUMO and TOS
+  SUMO source-specific contracts remain `false`
+- `nearest_flip_analysis: true` for eligible generic R5/R7/R8 EvidencePacks; SUMO
   source-specific contracts remain `false`
-- `threshold_sensitivity_sweep: true` for the bounded generic R5/R7/R8 library/UI grid; SUMO and
-  TOS source-specific contracts remain `false`
+- `threshold_sensitivity_sweep: true` for the bounded generic R5/R7/R8 library/UI grid; SUMO source-specific contracts remain `false`
 - `cross_rule_reasoning: true` for bounded generic/synthetic R0/R1/R2/R4 RuleResult
-  relationships; SUMO and TOS source-specific contracts remain `false`
+  relationships; SUMO source-specific contracts remain `false`
 - `paired_statistical_study: true` for compatible registered generic/synthetic common-seed
-  experiments; SUMO and TOS source-specific contracts remain `false`
+  experiments; SUMO source-specific contracts remain `false`
 - `n_way_policy_ranking: true` for compatible registered generic/synthetic repeated-policy
-  experiments; SUMO and TOS source-specific contracts remain `false`
+  experiments; SUMO source-specific contracts remain `false`
 - `parameter_sweep_composer: true` for bounded generic seed and local synthetic composition; this
   does not enable external simulator launch
 - `measurement_noise_dropout_models: true` only for the bounded generated-observation EXP-03
-  synthetic fixture; SUMO and TOS source-specific contracts remain `false`
+  synthetic fixture; SUMO source-specific contracts remain `false`
 - `full_text_registry_search: true` for the local read-only generic registry/report projection;
-  SUMO and TOS source-specific contracts remain `false`
-- `registry_schema_migrations: true` for the local generic SQLite registry; SUMO and TOS
+  SUMO source-specific contracts remain `false`
+- `registry_schema_migrations: true` for the local generic SQLite registry; SUMO
   source-specific contracts remain `false`
-- `environment_doctor: true` for the generic runtime; source-specific SUMO/TOS manifests remain
+- `environment_doctor: true` for the generic runtime; source-specific SUMO manifests remain
   `false` because the doctor is a global operational service rather than an adapter capability
-- `ro_crate_archival_export: true` for accepted ordinary generic bundles; source-specific SUMO/TOS
+- `ro_crate_archival_export: true` for accepted ordinary generic bundles; source-specific SUMO
   manifests remain `false` for the complete OPS-04 v1 artifact pipeline
-- `generalised_external_source_contract: true` for generic capability discovery and both reviewed
-  SUMO/TOS reference contracts; this does not make their data or metrics equivalent
-- unconfirmed Randy/SUMO controls: `unknown`
+- `generalised_external_source_contract: true` for read-only discovery and inspection of completed SUMO outputs.
 
 ## Doctor Command
 
@@ -1088,8 +1084,7 @@ repairing, converting, or registering the source.
 
 ### `traffictwin integration external contract [--adapter ID] [--format text|json]`
 
-Print the shared interface policy and both reference contracts, or select
-`sumo_results_v1`/`tos_data_read_only`. The JSON includes field semantics, complete capability
+Print the shared interface policy and the `sumo_results_v1` contract. The JSON includes field semantics, complete capability
 truth, provenance requirements, conversion outputs, blockers, and limits.
 
 ### `traffictwin integration external discover PATH [--format text|json]`
@@ -1145,182 +1140,15 @@ traffictwin integration sumo import tests/fixtures/sumo/square_public \
 
 See [Eclipse SUMO Output Adapter](integration/sumo_output_adapter.md).
 
-## TOS Data Integration Commands
-
-These commands require the optional NumPy dependency:
+## Scheduling benchmarks
 
 ```bash
-python -m pip install -e ".[dev,tos]"
+traffictwin bench scenarios
+traffictwin bench policies
+traffictwin bench run --output my-first-benchmark
 ```
 
-They read a separately supplied TOS Data package. They do not launch the source environment,
-promote source-specific RSU fields to canonical metrics, or create a standard run bundle.
-
-### `traffictwin integration tos contract [--format text|json]`
-
-Purpose: show the versioned, source-evidenced field/unit/control contract, evaluator command
-template, unavailable outputs, and direct-launch blockers. The command needs no data-package path
-and never executes the evaluator.
-
-### `traffictwin integration tos inspect PATH [--deep|--shallow] [--format text|json]`
-
-Purpose: inventory the package, compute its fingerprint, check the evaluation master, and report
-the evidenced capability boundary without registry mutation. `--deep` additionally checks NPZ
-contracts and reconciles JSON summaries. The command reports a rejected status in output but use
-`validate` when an exit code is required.
-
-### `traffictwin integration tos validate PATH [--format text|json]`
-
-Purpose: perform deep package validation. Exit code is non-zero when evaluation-summary import is
-unsafe. The report distinguishes confirmed source semantics from canonical metric availability.
-
-### `traffictwin integration tos runs PATH [--limit N]`
-
-Purpose: list source evaluation runs and whether a matching instrumented run is available. When
-available, the output includes the instrumented key accepted by `replay`, `rsu-series`, and
-`task-sample`.
-
-### `traffictwin integration tos import PATH --registry REGISTRY`
-
-Purpose: idempotently register experiments, runs, source-summary metric collections, and partial
-EvidencePacks. It stores no canonical task/infrastructure rows and no absolute source path.
-
-### `traffictwin integration tos metrics PATH RUN_ID [--format text|json]`
-
-Purpose: show source-provided deadline success, class deadline success, mean latency, action shares,
-and offload share for one evaluation row. TrafficTwin physical-completion metrics and other
-unsupported catalogue metrics remain present as unavailable.
-
-### `traffictwin integration tos replay PATH RUN_KEY [--index N] [--max-vehicles N] [--format text|json]`
-
-Purpose: inspect one deterministic historical frame from matched per-step and trace arrays. Vehicle
-references are time-indexed source slots; positions use metres and speed uses metres per second.
-RSU state includes active in-flight tasks, remaining compute backlog, and concurrency pressure.
-
-### `traffictwin integration tos rsu-series PATH RUN_KEY [--stride N] [--limit N] [--format text|json]`
-
-Purpose: inspect a bounded source-specific RSU history. Each row reports active in-flight tasks,
-remaining compute backlog in milliseconds, maximum concurrent tasks, and concurrency pressure.
-The command explicitly labels pressure as not CPU utilisation.
-
-### `traffictwin integration tos task-sample PATH RUN_KEY [--limit N] [--format text|json]`
-
-Purpose: inspect a bounded sample from an available per-arrival NPZ. The output preserves source
-indices, simulation arrival time, joined local/V2I/V2V decision, task class, latency, and
-deadline-success status; it does not create canonical task IDs.
-
-### `traffictwin integration tos diagnose PATH RUN_ID [--format text|json]`
-
-Purpose: evaluate the existing R0-R8 engine over the partial source-summary EvidencePack. Missing
-canonical evidence produces insufficient results rather than guessed hypotheses.
-
-### `traffictwin integration tos provenance PATH RUN_ID [--root-type metric|rule] [--root-id ID] [--format text|json|markdown]`
-
-Purpose: export aggregate provenance to the evaluation-master row, package commit/fingerprint, run,
-experiment grouping, actor, and engine version. Canonical/source-row links that cannot be supported
-are explicit unavailable nodes.
-
-### `traffictwin integration tos matrix PATH [--measure KEY] [--fleet FLEET] [--format text|json]`
-
-Purpose: aggregate one registered source-analysis measure by campaign and scenario cell. Output
-includes fleet-seed values, `n`, mean, sample SD, minimum, maximum, and P50.
-
-### `traffictwin integration tos compare-campaigns PATH BASELINE VARIATION [--measure KEY] [--fleet FLEET] [--format text|json]`
-
-Purpose: compute variation-minus-baseline observations paired by common cell and fleet seed. It
-reports unmatched seeds and compatibility findings and never emits infinity for zero baselines.
-
-### `traffictwin integration tos generalisation PATH [--format text|json]`
-
-Purpose: show source-evidenced `in_domain`, `held_out`, and `unknown` campaign/cell labels. The
-command does not infer labels from performance values.
-
-### `traffictwin integration tos training-runs PATH [--limit N] [--format text|json]`
-
-Purpose: list training CSV histories, warm-up unavailable counts, final source completion, and
-available greedy/machine-record references. Machine-record contents are not printed.
-
-### `traffictwin integration tos training PATH TRAINING_ID [--max-points N] [--format text|json]`
-
-Purpose: load one deterministically downsampled training curve and optional greedy summary. Source
-`nan` warm-up fields become JSON `null`.
-
-### `traffictwin integration tos trace-summary PATH TRACE [--format text|json]`
-
-Purpose: summarise processed FCD active-slot counts, speeds, bounds, and a bounded time profile. It
-does not calculate trip or journey-time metrics.
-
-### `traffictwin integration tos rsu-summary PATH RUN_KEY [--format text|json]`
-
-Purpose: calculate exact descriptive summaries of source in-flight count, concurrency pressure,
-and remaining compute backlog by RSU. These remain source inspection values.
-
-### `traffictwin integration tos task-summary PATH RUN_KEY [--format text|json]`
-
-Purpose: aggregate all active entries in one supplied per-task showcase by class and joined
-decision, subject to an uncompressed-size safety limit.
-
-### `traffictwin integration tos audit PATH [--format text|json]`
-
-Purpose: report artifact coverage, actor/training-history matching, package provenance, and blocked
-reproducibility dependencies. This is an engineering audit, not scientific validation.
-
-### `traffictwin integration tos report PATH --output FILE [--variation CAMPAIGN]`
-
-Purpose: write deterministic Markdown or standalone HTML using existing report renderers.
-
-### `traffictwin integration tos atlas PATH --output FILE`
-
-Purpose: write a standalone interactive HTML atlas with precomputed aggregate values, no remote
-assets, no absolute source paths, and an explicit publication-permission notice.
-
-### `traffictwin integration tos results-pack PATH --output DIRECTORY [--variation CAMPAIGN]`
-
-Purpose: write report, matrix, paired comparison, audit, and atlas artifacts. The destination must
-be empty; refusal to overwrite returns exit code `1`.
-
-### `traffictwin integration tos readiness PATH [--format text|json]`
-
-Purpose: report the exact evidence and permission gates for canonical conversion, R1/R2 use,
-journey-time integration, direct launch, fixtures, and public TOS publication. Optional
-`--confirm-fixture-permission` and `--confirm-publication-permission` flags are explicit human
-attestations; they do not satisfy unrelated technical gates.
-
-### `traffictwin integration tos supervisor-pack PATH --output DIRECTORY [--variation CAMPAIGN]`
-
-Purpose: create a checksummed private pack containing reports, atlas, matrix, comparison, audit,
-readiness JSON, evaluation plan, viva notes, and screenshot checklist. The destination must be empty.
-
-### `traffictwin integration tos stage-public-atlas PATH --output DIRECTORY --confirm-publication-permission`
-
-Purpose: stage `index.html` for public hosting. Without the confirmation flag the command exits `1`
-and writes nothing. The flag must not be used without actual source-data permission.
-
-Example:
-
-```bash
-traffictwin integration tos validate ../external/tos-data
-traffictwin integration tos contract --format json
-traffictwin integration tos runs ../external/tos-data --limit 5
-traffictwin integration tos import ../external/tos-data \
-  --registry data/registry/traffictwin-tos.sqlite
-traffictwin integration tos metrics ../external/tos-data \
-  tos:baseline:wd_am:uk2030:fs0 --format json
-traffictwin integration tos rsu-series ../external/tos-data \
-  baseline_uk2030_wd_am_fs0 --stride 10 --limit 100
-traffictwin integration tos provenance ../external/tos-data \
-  tos:baseline:wd_am:uk2030:fs0 \
-  --root-id tos.task.deadline_success.rate --format markdown
-traffictwin integration tos matrix ../external/tos-data
-traffictwin integration tos compare-campaigns ../external/tos-data \
-  baseline ukfleettrain_mappo
-traffictwin integration tos audit ../external/tos-data
-traffictwin integration tos readiness ../external/tos-data --format json
-traffictwin integration tos results-pack ../external/tos-data \
-  --output /tmp/traffictwin-tos-results
-traffictwin integration tos supervisor-pack ../external/tos-data \
-  --output /tmp/traffictwin-supervisor-pack
-```
+Compare policy sets on matched seeds and inspect the resulting Markdown, JSON and run bundles. See the [simulation core](open_core.md) for scenario options and custom policies.
 
 ## Standalone Synthetic Commands
 
@@ -1348,7 +1176,7 @@ traffictwin synthetic generate-config \
 ```
 
 The command refuses invalid models and existing destinations without explicit overwrite. It never
-launches SUMO, Randy/VEC/TOS, training, or another simulator.
+launches SUMO, training, or another simulator.
 
 ### `traffictwin synthetic generate-preset NAME --output PATH [--seed N] [--overwrite]`
 

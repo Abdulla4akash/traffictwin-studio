@@ -38,7 +38,7 @@ SCRIPT = REPO_ROOT / "scripts/run_v08_manchester_alignment_demo.py"
 
 PINNED_SHAS = {
     "square.sumocfg": "f63508af4ac0aa9c83baaab4670cb46e6ea2f7757f523d6378f87cdf465c8a1d",
-    "square.net.xml": "9dba208715f894606119533ab3c6d3d95133cabe32a910eecc96fd1a47d52126",
+    "square.net.xml": "51dfd371aa523b5d8f1769dc770ea0b236967edb6dfbff507b65c3ef33cc11fb",
     "square.rou.xml": "377e955571566c625c82ee43b5c2e63e55a595960a46491dfbb14d540b6ec4a1",
 }
 # Real committed SHAs

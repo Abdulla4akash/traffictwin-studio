@@ -24,9 +24,7 @@ METHOD_VERSION: Literal["benchmark-protocol-2.0"] = "benchmark-protocol-2.0"
 DESIGN_REFERENCE: Literal["docs/platform/capacity_aware_benchmark_design.md"] = (
     "docs/platform/capacity_aware_benchmark_design.md"
 )
-CITATION_REFERENCE: Literal["docs/producer_citation_requirements.md"] = (
-    "docs/producer_citation_requirements.md"
-)
+CITATION_REFERENCE: Literal["CITATION.cff"] = "CITATION.cff"
 
 AlgorithmFamily = Literal[
     "mappo",

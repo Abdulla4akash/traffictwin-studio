@@ -23,19 +23,14 @@ Open:
 4. What evidence is needed before R2 can evaluate temporal overlap between saturation windows and task misses?
 5. What matched capacity, routing, and spatial evidence is required to calibrate R4?
 6. What matched training/validation protocol and threshold should be used to calibrate R5?
-7. Which files from Randy's `TOS Data` package may be committed as small sanitised fixtures?
-8. After Randy supplies producer/writer/checkpoint evidence and fixture permission, should the next
-   increment trial one sanitised source-specific conversion?
 9. Should future persisted metric results materialise contribution-ledger references, or is the
    implemented on-demand complete accepted-row ledger sufficient?
-10. May aggregate values from Randy's package be included in a publicly hosted static atlas, or
-   only in private supervisor/dissertation materials?
 
 ### v0.7 Manchester source and product decisions
 
 1. Is the primary study boundary Manchester local authority or all ten Greater Manchester
    boroughs?
-2. Is an authorised TfGM or Randy live city-road count/speed feed available, and what credentials,
+2. Is an authorised TfGM live city-road count/speed feed available, and what credentials,
    retention, attribution, and publication conditions apply?
 3. Which exact DfT, WebTRIS, TfGM, and BODS endpoint/schema versions and rate limits should v0.7
    Gate A freeze?
@@ -522,40 +517,6 @@ Resolved during the Advanced Research Tools increment:
 6. Confirm whether the earlier XITS note to wait for `MATERIALS COMPLETE` is also superseded for dissertation planning, not only for implementation.
 7. Confirm whether Manchester is only the first case study or should constrain the implementation choices more strongly.
 8. Confirm whether the digital-twin term should be qualified as replay-and-scenario digital twin in the dissertation.
-
-## Questions For Randy
-
-Randy answered the five source-integration questions on 21 July 2026:
-
-1. `vec_env` commit `068b4ea…` contains the trace and instrumented-output writers.
-2. Updated `tos-data` contains frozen baseline and `ukfleettrain-MAPPO` actors plus an exact
-   dictionary command intended to run from clones of both repositories.
-3. The updated artifacts are reported to include completion summaries, exact occupancy-based
-   `sumo_vehicle_id` spans, tier/EV fields, chosen RSU/V2V targets, and four scenario-day
-   `tripinfo` sets.
-4. Arbitrary one-second SUMO FCD plus its network file is reported to use the same pipeline and can
-   emit exact occupancy tables.
-5. Sanitised samples and aggregates may be used in the repository/dissertation when both
-   repositories, engine `v2_post_nrsus_fix`, and any `_s102` best-of-seeds selection are disclosed.
-
-The `VEC-01` audit now confirms both remote refs and inspects the pinned files without changing the
-older clean worktrees. It resolves the first three source questions:
-
-1. Per-task rows expose deadline success only; no eventual physical-completion field exists.
-2. Target fields are best eligible decision-time targets and `-1` means none eligible. A policy can
-   still select V2I/V2V with `-1`, so an action is not unconditional proof of transfer.
-3. No compatible per-task energy field exists; only aggregate run energy is available.
-
-Two scoped questions remain for later publication/reproduction decisions, not for v0.6 Gate A:
-
-1. What exact redistribution basis applies to full checkpoints, raw occupancy/trip files, and
-   third-party SUMO assets beyond the written sanitized-sample/aggregate permission?
-2. VEC-08 now freezes and accepts a narrow JAX/JAXLIB 0.4.30 CPU tolerance for one full weekend
-   protocol-seed case. What additional tolerance, if any, is justified on other CPU/GPU hardware?
-
-The complete source evidence is in
-[the VEC-01 audit](integration/randy-source-snapshot-audit-v0_6.md); the implementation plan is in
-[the v0.6 design](traffictwin-design-v0_6.md).
 
 ## Implementation Blockers
 

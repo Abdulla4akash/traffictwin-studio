@@ -1,5 +1,7 @@
 # System Overview
 
+> December 2026 update. This document records the earlier design. See the [current architecture](architecture_current_release.md) for Studio. First-party benchmarks replace the external evaluator and historic results pages. The original research materials and terms remain at the preservation tag. The E3 execution hold remains in force.
+
 TrafficTwin is a modular what-if experimentation and decision-support prototype for urban traffic
 and vehicular edge-computing research. The repository implements the protected vertical slice,
 synthetic fixtures, imported CSV/gzip/Parquet bundles, confirmation-gated generic CSV mapping, and bounded public

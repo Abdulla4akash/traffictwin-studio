@@ -1,0 +1,44 @@
+"""Exercise both the source boundary and deliberately contaminated wheel members."""
+
+from pathlib import Path
+from zipfile import ZipFile
+
+import pytest
+from scripts.verify_distribution import RECORDS, ROOT, check_member, check_tree, check_wheel
+
+
+def test_product_tree_and_scientific_hold() -> None:
+    check_tree(ROOT)
+
+
+@pytest.mark.parametrize(
+    "name,data",
+    [
+        ("traffictwin/integration/vec_runner/models.py", b""),
+        ("traffictwin/resources/new.json", b'{"source":"VEC_ENV"}'),
+        ("traffictwin/new.py", b"from traffictwin.integration.tos import read"),
+        ("traffictwin/new.bin", b"PK\x03\x04"),
+        ("traffictwin.dist-info/METADATA", b"Provides-Extra: vec-runner\n"),
+        (RECORDS, b"tampered"),
+    ],
+)
+def test_reject_retired_or_unreviewed_members(name: str, data: bytes) -> None:
+    with pytest.raises(ValueError):
+        check_member(name, data)
+
+
+def test_scan_every_member_of_built_wheel(tmp_path: Path) -> None:
+    path = tmp_path / "probe.whl"
+    with ZipFile(path, "w") as wheel:
+        for name in (
+            RECORDS,
+            "traffictwin/env/__init__.py",
+            "traffictwin/ui/pages/benchmarks.py",
+            "traffictwin/integration/external/__init__.py",
+        ):
+            wheel.write(ROOT / "src" / name, name)
+    check_wheel(path)
+    with ZipFile(path, "a") as wheel:
+        wheel.writestr("unexpected/renamed.txt", b"import vec_jax")
+    with pytest.raises(ValueError, match="renamed.txt"):
+        check_wheel(path)

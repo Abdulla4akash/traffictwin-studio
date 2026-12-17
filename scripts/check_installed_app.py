@@ -52,6 +52,11 @@ def check_routes(script: str, count: int) -> None:
         if route in reference_pages:
             assert page.dataframe, route
             assert any(SOURCE_BASE in str(block.value) for block in page.markdown), route
+        if route == "benchmarks":
+            page.button(key="bench_run").click().run(timeout=90)
+            assert not page.exception and not page.error
+            assert page.get("plotly_chart") and len(page.get("download_button")) == 3
+            assert (page.dataframe[0].value["Tasks (all seeds)"] > 0).all()
         if route == "platform-inventory":
             assert page.dataframe and len(page.dataframe[0].value) >= 2, route
         if route == "platform-composer":
@@ -116,6 +121,7 @@ def main() -> None:
             "sumo": "SUMO Output Import",
             "bundle-import": "Bundle Import & Validation",
             "whatif-studio": "What-If Studio",
+            "benchmarks": "Benchmarks",
         }.items():
             ui = AppTest.from_file(str(package / "ui/workbench/app.py")).run(timeout=90)
             ui.selectbox(key="_tt_tool").select(page).run(timeout=60)
@@ -171,7 +177,7 @@ def main() -> None:
         threshold.set_value(0.9).run()
         assert not energy.exception and energy.title[0].value == "Energy Evidence"
         assert any("badge[triggered]" in str(item.value) for item in energy.markdown)
-        print("Installed starter, offline export, seven app pages and a deep link verified.")
+        print("Installed starter, offline export, eight app pages and a deep link verified.")
         if args.all_pages:
             check_routes(plan.command[4], tool_count)
 

@@ -1,5 +1,7 @@
 # Design — Platform dashboard section (platform P-3)
 
+> December 2026 update. This document records the earlier design. See the [current architecture](../architecture_current_release.md) for Studio. First-party benchmarks replace the external evaluator and historic results pages. The original research materials and terms remain at the preservation tag. The E3 execution hold remains in force.
+
 **Status: IMPLEMENTED in Phase 145 (`45ed8fb`) as three additive Streamlit pages at the
 `owner_approved_candidate` ceiling; Phase 170 (`7a661e8`) activated the bounded DeepSeek
 scenario-entry panel; Phase 175 added four read-only post-v1 console pages. Nothing existing was

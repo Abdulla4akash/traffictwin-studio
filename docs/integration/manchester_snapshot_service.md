@@ -118,7 +118,7 @@ canonical-JSON (sorted keys, compact separators, no NaN) and SHA-256 conventions
 - No CSV schema interpretation or source-specific XML interpretation exists yet.
 - No freshness/truth-label computation (`MAN-07`) and no `ManchesterTimeBasis` promotion
   ([ADR-055](../decisions/ADR-055-manchester-time-basis.md) is enforced upstream).
-- No source-specific schema knowledge, no Randy/TOS access, and no publication-rights decision:
+- No source-specific schema knowledge, no External simulation access, and no publication-rights decision:
   `publication_class` is recorded and preserved, never inferred.
 - No capability-state change: `MAN-01` becomes implemented only when Codex reconciles transport,
   parsers, real-source acceptance evidence, generated contracts, project records, and full

@@ -10,11 +10,11 @@
     "note": "non-observational deterministic fixture, not an observed generation time; no generation receipt invented"
   },
   "declared_inputs": {
-    "source_receipt": "docs/closure/v08_alignment/manchester_demo/source_receipt.json",
-    "data_contract": "docs/closure/v08_alignment/manchester_demo/data_contract.json",
-    "current_view_artifact": "docs/closure/v08_alignment/manchester_demo/current_view_artifact.json",
-    "scenario_or_analysis": "docs/closure/v08_alignment/manchester_demo/scenario_or_analysis.json",
-    "limitations": "docs/closure/v08_alignment/manchester_demo/limitations.md",
+    "source_receipt": "examples/manchester_demo/source_receipt.json",
+    "data_contract": "examples/manchester_demo/data_contract.json",
+    "current_view_artifact": "examples/manchester_demo/current_view_artifact.json",
+    "scenario_or_analysis": "examples/manchester_demo/scenario_or_analysis.json",
+    "limitations": "examples/manchester_demo/limitations.md",
     "source_hashes": {
       "FINAL_AUDIT": "0da517b76817fd653a6afee4ab0a9dca986e60f299ec54b662066c7d14d5dbb9",
       "NEGOTIATED_V1_WHOLE_FILE": "732075260bcea1bcb404f97fb47709d4217455459e46801befe90b2103e2afe2",
@@ -22,7 +22,7 @@
       "S-035_SANDRA_DIRECT_BODY": "08e0fedfedb44c7e9e48ba5a5faf8c6e467d670fdc9d966b7ec11c00c00492ed",
       "synthetic_square_pins": {
         "square.sumocfg": "f63508af4ac0aa9c83baaab4670cb46e6ea2f7757f523d6378f87cdf465c8a1d",
-        "square.net.xml": "9dba208715f894606119533ab3c6d3d95133cabe32a910eecc96fd1a47d52126",
+        "square.net.xml": "51dfd371aa523b5d8f1769dc770ea0b236967edb6dfbff507b65c3ef33cc11fb",
         "square.rou.xml": "377e955571566c625c82ee43b5c2e63e55a595960a46491dfbb14d540b6ec4a1"
       },
       "ons_boundary": {
@@ -71,7 +71,7 @@
   "provenance_removal_is_failure": "Removing any provenance_sha256 or committed_evidence_sha256 or pinned SHA from source_receipt.json must cause validation to fail; validator recomputes from tree so wrong 64-hex also fails.",
   "relabel_is_failure": "Relabelling SYNTHETIC DATA or bus-only REAL MANCHESTER DATA as measured general-road Manchester (DESIGN-ONLY CAPABILITY) must cause validation to fail; discriminating tests cover this mutation plus placeholder counting.",
   "credentials_sensitivity": "No credential or raw private data enters Git; reproducibility requires no secret; private raw bytes distinguished from committed receipt SHAs.",
-  "limits_ref": "docs/closure/v08_alignment/manchester_demo/limitations.md",
+  "limits_ref": "examples/manchester_demo/limitations.md",
   "honesty_labels_used": [
     "SOURCE-DERIVED FACT",
     "IMPLEMENTATION-VERIFIED FACT",

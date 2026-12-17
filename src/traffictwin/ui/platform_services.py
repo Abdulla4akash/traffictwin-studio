@@ -29,11 +29,10 @@ from traffictwin.platform.bus_prediction import (
 
 #: The committed schedule the freshness view reconciles against.
 SCHEDULE_RELATIVE_PATH = Path("docs") / "platform" / "bods_schedule.json"
-#: The committed outcome-predictor fit artifact the composer consumes.
-FIT_ARTIFACT_RELATIVE_PATH = Path("docs") / "platform" / "outcome_predictor_fit.json"
 _SCHEDULED_RELATIVE = Path("manchester") / "scheduled"
 _AGGREGATES_RELATIVE = Path("manchester") / "aggregates"
 _PRIVATE_MARKERS = ("/Users/", "/home/", "\\Users\\")
+
 
 class PlatformServiceError(RuntimeError):
     """Typed service refusal; the dashboard fails closed, never silently."""

@@ -1,17 +1,6 @@
 # TrafficTwin Architecture
 
-> This document covers v0.6. See the [current architecture](architecture_current_release.md) for the integrated release and the [first comparison](demo_quickstart.md) for installation.
-
-This document describes the architecture implemented through the immutable v0.6 release, including
-the standalone platform, Provenance Explorer, evidence-gated TOS/VEC integration, request-specific
-foreground VEC execution, and controlled synthetic SUMO execution. It is grounded in the current
-repository and the canonical future design at
-[docs/traffictwin-design-v0_7.md](traffictwin-design-v0_7.md). The
-[v0.6 specification](traffictwin-design-v0_6.md) records the implemented release boundary and the
-[v0.5 specification](traffictwin-design-v0_5.md) records its import-first expansion baseline. The
-implemented system does not yet claim Manchester source adapters, a live city-road feed,
-observation-to-SUMO calibration, or the v0.7 product redesign. The generic bundle adapter admits
-explicitly declared CSV, gzip-CSV, and flat scalar Parquet inputs.
+See the [current architecture](architecture_current_release.md) for the application boundaries and [first comparison](demo_quickstart.md) for installation. This document details the underlying services. Scheduling benchmarks run in `traffictwin.env`. A separate bridge accepts completed SUMO results. Generic bundles support declared CSV, gzip CSV and flat scalar Parquet inputs.
 
 The full v0.5 comparison/statistics group is implemented: STA-01 paired study, STA-02 N-way policy
 ranking, STA-03 paired equivalence, STA-04 regression gates, and STA-05 prospective paired power
@@ -28,7 +17,7 @@ OPS-02 provides a content-addressed, fail-closed Parquet cache for accepted ordi
 canonical tables. OPS-03 adds an always-read-only typed environment/workspace/registry/cache
 doctor with explicit optional and blocked capability states. OPS-04 adds permission-aware,
 deterministic attached RO-Crate publication over the complete ordinary generic artifact pipeline.
-OPS-05 adds a closed runtime-checkable external-source interface whose public SUMO and TOS
+OPS-05 adds a closed runtime-checkable external-source interface whose public SUMO
 reference adapters retain distinct discovery, semantics, provenance, conversion, and blocker
 truth. The bounded
 declarative rule layer, its R7 reference rule, and the contract-gated R8 energy candidate are
@@ -84,7 +73,6 @@ flowchart TD
         Reporting[reporting: typed reports + REP-01 projections and renderers]
         Storage[storage: SQLite metadata registry + ordered migrations]
         Doctor[doctor: read-only runtime and selected-target diagnosis]
-        TosIntegration[integration.tos: evidenced source-result boundary]
     end
 
     CLI --> CoreLibrary
@@ -126,9 +114,6 @@ flowchart TD
     Ingestion --> Storage
     Metrics --> Storage
     Evidence --> Storage
-    TosIntegration --> Metrics
-    TosIntegration --> Evidence
-    TosIntegration --> Storage
     Doctor --> Config
     Doctor --> Ingestion
     Doctor --> Storage
@@ -142,7 +127,7 @@ flowchart TD
 | Domain | `src/traffictwin/domain/` | `ScenarioSeed`, `Experiment`, `Run`, strict validation, and versioned energy/fairness semantic policies. |
 | Experiment research | `src/traffictwin/experiments/` | Validated plans, protocol export/matching, manual slot tracking, compatibility-checked experiment EvidencePacks and winner maps, transparent portfolio/held-out evaluation, STA-01 paired studies, STA-02 per-family common-seed N-way rankings, STA-03 paired TOST, STA-04 golden-contract regression gates, and STA-05 prospective paired common-seed power planning. |
 | Ingestion | `src/traffictwin/ingestion/` | Bundle loading, manifest parsing, fingerprints, validation orchestration, and OPS-02 content-addressed canonical-table caching outside raw bundles. |
-| Adapters | `src/traffictwin/adapters/`, `src/traffictwin/integration/external/` | Raw source interpretation at boundaries. The generic adapter supports manifest-declared CSV, gzip-CSV, and flat scalar Parquet. OPS-05 publishes a closed read-only discovery/contract/validation/inspection protocol over the separate SUMO and TOS reference adapters. |
+| Adapters | `src/traffictwin/adapters/`, `src/traffictwin/integration/external/` | Raw source interpretation at boundaries. The generic adapter supports manifest-declared CSV, gzip-CSV, and flat scalar Parquet. OPS-05 publishes a closed read-only discovery/contract/validation/inspection protocol over the separate SUMO reference adapters. |
 | Canonical | `src/traffictwin/canonical/` | In-memory canonical record models and table container. |
 | Validation | `src/traffictwin/validation/` | Stable codes, findings, reports, and reconciliation helpers. |
 | Metrics | `src/traffictwin/metrics/` | Deterministic whole-run and fixed-window metric definitions/calculators, comparison, aggregation, and explicit trusted local plugin admission/execution. |
@@ -163,7 +148,7 @@ flowchart TD
 | Research objects | `src/traffictwin/research_object.py` | OPS-04 strict request/policy/inventory models, deterministic RO-Crate/CFF/checksum renderers, bounded offline verification, and atomic ZIP publication over existing typed artifacts. |
 | UI | `src/traffictwin/ui/` | Streamlit presentation and UI services over library calls. |
 | Product UX | `src/traffictwin/ui/pages/` and `src/traffictwin/ui/components/` | Scenario Builder, Experiment Manager, Reports, Search, Settings, About, replay controls, and reusable presentation helpers. |
-| TOS integration | `src/traffictwin/integration/tos/` | Versioned source contract, read-only validation/import, evaluation/training analysis, unit-aware replay, source task/RSU summaries, audit, aggregate exports, partial evidence, and provenance. |
+| Benchmarks | `src/traffictwin/env/` | Deterministic scenarios, policies, matched-seed comparisons and bundle export. |
 
 ## Dependency Direction
 
@@ -574,9 +559,7 @@ Canonical records are Pydantic models in [src/traffictwin/canonical/records.py](
 Every record preserves `source_file` and `source_row`. For generic tabular inputs, `source_row` is
 the one-based data-record ordinal plus the historical header offset, so the first record is `2`
 for CSV, gzip-CSV, and Parquet. Missing optional source fields remain absent
-or null. Full canonical rows are not stored in SQLite. The TOS source-summary path does not create
-canonical records because source task counts, task identities, RSU semantics, and units are not yet
-sufficiently evidenced; it records that boundary explicitly instead.
+or null. Full canonical rows are not stored in SQLite.
 
 ## Validation
 
@@ -657,8 +640,7 @@ flowchart LR
 
 Generated synthetic bundles declare this contract because their generator owns the modelled
 field semantics. Existing fixtures without the declaration remain unavailable. The current SUMO
-and TOS source boundaries do not satisfy it: the TOS per-arrival aggregate remains a distinct
-source-specific metric. See [ADR-018](decisions/ADR-018-contract-gated-task-energy-metrics.md).
+adapter lacks these fields. See [ADR-018](decisions/ADR-018-contract-gated-task-energy-metrics.md).
 
 ### Evidence-gated operational fairness
 
@@ -681,7 +663,7 @@ flowchart LR
 
 Vehicle tier is an operational compute/resource label, not a protected or demographic attribute.
 Equal load or completion rates do not establish good outcomes or causal fairness. The current SUMO
-and TOS boundaries do not provide a compatible contract and remain unavailable. See
+boundaries do not provide a compatible contract and remain unavailable. See
 [ADR-019](decisions/ADR-019-evidence-gated-operational-fairness.md).
 
 ### Contract-gated spatial and per-RSU breakdowns
@@ -707,7 +689,7 @@ flowchart TD
 
 Fixed windows filter task, infrastructure, and vehicle tables independently before these gates.
 No task position, nearest RSU, route, CRS, geographic area, or causal attribution is inferred.
-Current SUMO/TOS source boundaries do not satisfy the contracts. See
+Current SUMO source boundaries do not satisfy the contracts. See
 [ADR-020](decisions/ADR-020-contract-gated-spatial-and-rsu-breakdowns.md).
 
 ### Trusted local metric extensions
@@ -997,7 +979,7 @@ A verified hit reconstructs the exact accepted cold `BundleValidationResult`; ex
 evidence, diagnostic, report, and provenance engines receive no cache-specific scientific path.
 Raw, mapping, adapter, validator, canonical-schema, or format changes cannot reuse the prior key.
 Bad entries are classified and bypassed; they are never silently repaired, deleted, or overwritten.
-SUMO/TOS source paths, rejected results, and streaming summaries remain outside OPS-02. See
+SUMO source paths, rejected results, and streaming summaries remain outside OPS-02. See
 [ADR-045](decisions/ADR-045-content-addressed-canonical-table-cache.md).
 
 ## OPS-03 Read-only Doctor Boundary
@@ -1006,7 +988,7 @@ SUMO/TOS source paths, rejected results, and streaming summaries remain outside 
 flowchart LR
     Runtime["Python + package metadata"] --> Doctor["Typed OPS-03 checks"]
     Commands["Optional command path lookup"] --> Doctor
-    Capabilities["Generic / SUMO / TOS manifests"] --> Doctor
+    Capabilities["Generic / SUMO manifests"] --> Doctor
     Workspace["Bounded workspace marker + paths"] --> Doctor
     Registry["OPS-01 immutable SQLite inspection"] --> Doctor
     Cache["OPS-02 read-only cache probe"] --> Doctor
@@ -1022,7 +1004,7 @@ JSON/text rendering, and applies the published exit policy.
 
 Default diagnosis never executes an external command. Workspace inspection does not initialise or
 regenerate content; registry inspection never calls the migration path; cache inspection never
-publishes or repairs an entry. Expected unsupported launch/TOS states and missing optional tools
+publishes or repairs an entry. Expected unsupported launch states and missing optional tools
 remain explicit without making the core generic import path unhealthy. Requested corrupt,
 unreadable, unsafe, or incomplete targets block. See
 [ADR-046](decisions/ADR-046-read-only-environment-doctor.md).
@@ -1053,7 +1035,7 @@ The source is reopened safely, validated, bounded, fingerprinted, and re-read be
 Derived paths are redacted; raw bytes are copied unchanged only for `embed`; reference mode keeps
 relative identity metadata without bytes; exclusion keeps only an aggregate count/reason. Imported
 public embed/reference is permission- and licence-gated. Sorted stored ZIP members use fixed
-timestamps and modes, and the complete archive is verified before atomic publication. SUMO/TOS
+timestamps and modes, and the complete archive is verified before atomic publication. SUMO
 are explicitly false until a later source-specific contract provides the complete artifact chain.
 See [ADR-047](decisions/ADR-047-permission-aware-deterministic-ro-crate.md).
 
@@ -1068,20 +1050,17 @@ flowchart LR
     Validator --> Inspection["Portable validation + provenance"]
     Contract["Semantics + capabilities + conversion + blockers"] --> Inspection
     Inspection --> Sumo["SUMO: partial canonical trips"]
-    Inspection --> Tos["TOS: aggregate summary / source views"]
     Select -. "never" .-> Mutate["Launch / repair / registry mutation / automatic conversion"]
 ```
 
 `integration/external/` owns strict portable models, the runtime-checkable four-operation protocol,
 the closed two-adapter registry, exact marker selection, the source-neutral catalogue, and path-free
-inspection fingerprints. It calls the existing SUMO or TOS validator rather than duplicating source
+inspection fingerprints. It calls the existing SUMO validator rather than duplicating source
 parsing. A discovery match says only that required markers exist; it does not establish validity,
 permission, realism, canonical completeness, or cross-source compatibility.
 
 The conversion profile is explicitly non-ordinal. SUMO lists only its compatible canonical
-`TripRecord` projection and keeps summary/FCD gaps visible. TOS lists source-summary, registry, and
-replay outputs with no canonical rows. Unknown TOS licence and public redistribution permission stay
-unknown. Generic bundles keep the ordinary first-party bundle path. See
+`TripRecord` projection and keeps summary/FCD gaps visible. Generic bundles use the ordinary first-party bundle path. See
 [ADR-048](decisions/ADR-048-generalised-external-source-contract.md) and the
 [external-source guide](integration/external_source_contract.md).
 
@@ -1132,186 +1111,9 @@ All calculations come from library services. UI modules prepare chart/table data
 
 ## E. External-Adapter Boundary
 
-```mermaid
-flowchart LR
-    TOS[TOS Data result package] --> TOSReader[integration.tos readers and validation]
-    VecSource[vec_env source evidence] --> SourceContract[Versioned source contract]
-    SourceContract --> TOSReader
-    TOSReader --> Summary[Source-summary MetricCollection]
-    TOSReader --> Views[Bounded replay, task/action, and RSU-state views]
-    TOSReader --> Workbench[Source analysis and reproducibility audit]
-    Workbench --> Matrix[Evaluation/generalisation matrices]
-    Workbench --> Paired[Paired campaign comparison]
-    Workbench --> Exports[Report and static atlas]
-    Summary --> PartialEvidence[Partial EvidencePack]
-    PartialEvidence --> ExistingRules["Existing R0-R8 rules; R6, R7, and R8 require typed evidence"]
-    Summary --> AggregateTrace[Aggregate provenance]
-    Summary --> Registry[(SQLite registry)]
+The [external-source contract](integration/external_source_contract.md) separates marker discovery from validation and explicitly identifies gaps in canonical conversion.
 
-    SUMO[SUMO result directory] --> SUMOContract[sumo-source.yaml contract]
-    SUMOContract --> SUMOValidation[Checksum and safe XML validation]
-    SUMOValidation --> CanonicalTrips[Canonical completed/incomplete trips]
-    SUMOValidation --> SummarySteps[Source-specific summary steps]
-    CanonicalTrips --> TripMetrics[Existing deterministic trip metrics]
-    TripMetrics --> Registry
-
-    Other[Future Randy/SUMO/sensor sources] --> FutureAdapter[Future evidenced adapter]
-    FutureAdapter --> StandardBundle[Standard TrafficTwin run bundle]
-    StandardBundle --> ExistingPipeline[Existing validation and canonical pipeline]
-```
-
-Phase 6 discovery inspected Randy's external `TOS Data` and `vec_env` repositories. TrafficTwin
-has a conservative, package-specific read-only integration for contracts established from the
-data and source evidence:
-
-- evaluation-master rows become versioned source-summary metric collections;
-- source JSON summaries are reconciled against matching evaluation rows;
-- NPZ archives are inspected with bounded, non-pickle loading and explicit key/shape checks;
-- matched arrays support historical replay, task/action inspection, and RSU active-task/backlog
-  inspection using confirmed source units and meanings;
-- `analysis.py` groups source measures into deterministic campaign/cell matrices and pairs only
-  common fleet seeds for comparison;
-- `training.py` represents non-finite warm-up fields as unavailable and exposes bounded curves;
-- `audit.py` reports artifact coverage and blocked dependencies without reading private machine
-  metadata;
-- `exports.py` reuses analysis objects to produce deterministic reports and a self-contained,
-  aggregate-only static atlas;
-- registry import stores run metadata, source-summary metrics, and partial EvidencePacks
-  idempotently;
-- diagnostics continue to use the existing EvidencePack-only rules and therefore remain
-  insufficient where canonical evidence is absent;
-- provenance reaches the exact evaluation CSV row, package commit, package fingerprint, run,
-  experiment grouping, actor, engine version, and separate semantics evidence commit.
-
-The package is not a standard TrafficTwin run bundle. The previously inspected source confirms
-`rsu_load` as in-flight
-task count, `rsu_busy_ms` as remaining compute backlog, and `rsu_max_concurrent` as a concurrency
-bound. Their ratio is exposed only as source-specific concurrency pressure, not relabelled as
-canonical queue length or CPU utilisation. Vehicle-array slots are time-indexed references rather
-than persistent identifiers. The integration does not fabricate seed snapshots, physical
-completion, trip records, action targets, link quality, or raw SUMO data.
-
-The evaluator boundary is exposed only through a typed, conditional product interface. `VEC-01`
-reads the exact updated remote commits as immutable Git objects and verifies the actors, writer,
-occupancy/target/trip evidence, FCD builder, dictionary command, hashes, and scoped permission while
-leaving both older external worktrees clean and unchanged. VEC-06 separately executes only the two
-audited preprocessing blobs on an admitted FCD/network pair. VEC-07 stages the exact evaluator,
-environment, actor, and trace under a controlled CPU-only runtime, validates all outputs, and
-publishes an immutable typed receipt. VEC-08 passes for its pinned full weekend protocol-seed CPU
-case, and VEC-10 now exposes foreground execution only after the exact VEC-07 preflight passes.
-Default generic/SUMO direct launch remains false.
-
-### Evidence-gated v0.6 Randy/VEC boundary
-
-The approved v0.6 architecture adds a future layer without weakening the current read-only path:
-
-```mermaid
-flowchart LR
-    Snapshots["Pinned clean vec_env and tos-data snapshots"] --> Audit["VEC-01/VEC-02 audit and contract"]
-    Audit --> Imports["VEC-03 to VEC-05 read-only joins"]
-    Audit --> FCD["VEC-06 FCD/network preprocessing"]
-    FCD --> Runner["VEC-07 safe local evaluator"]
-    Runner --> Verify["VEC-08 reproduction report"]
-    Imports --> Science["VEC-09 admitted metrics/rules"]
-    Verify --> Science
-    Science --> Interfaces["VEC-10 thin CLI/UI"]
-    Interfaces --> Pack["VEC-11 sanitised dissertation pack"]
-    Pack --> Reconcile["VEC-12 deterministic offline research artifact"]
-```
-
-`VEC-01`–`VEC-12` are accepted with scoped scientific and publication blockers. VEC-02 is closed by
-the exact observed contract plus the VEC-11 permission-manifested real sanitised pack. VEC-11
-atomically publishes only three rounded pseudonymous task/trip rows, the 26
-admitted/unavailable VEC-09 metric states, and a strict manifest. VEC-12 binds that pack to every
-accepted upstream contract/report in a deterministic 27-member ZIP with an offline verifier.
-The machine audit is generated by `scripts/audit_vec_source_snapshot.py` and records one SHA-256
-digest per admitted external or permission-evidence file. External repositories remain read-only,
-generated outputs use isolated workspaces, and the runner accepts only a closed typed request—never
-a shell command or arbitrary script. See the
-[source-snapshot audit](integration/randy-source-snapshot-audit-v0_6.md) and canonical v0.6 design
-for the evidence and remaining acceptance catalogue.
-
-VEC-06 is a narrow library boundary under `integration.vec_preprocessing`. Its read-only preflight
-admits only hashed regular XML files beneath an explicit input root, verifies exact one-second FCD
-spacing and bounded coordinates against network metadata, checks optional dependency versions, and
-requires the external source worktree to remain clean at the audited remote ref. Execution stages
-exact Git blobs in a private workspace, uses fixed argv without a shell, validates the complete NPZ,
-occupancy, and placement result, re-hashes source and inputs, then atomically publishes a new
-directory of read-only artifacts with a deterministic receipt. The analysis-site coordinates are
-not real-RSU evidence, and coordinate-envelope consistency is not cryptographic network-pair
-provenance. See the
-[VEC-06 guide](integration/vec_fcd_preprocessing.md).
-
-VEC-07 is a separate library boundary under `integration.vec_runner`. It repeats source/input
-admission, stages only exact Git blobs, neutralises the evaluator's fixed import path with a
-namespace-only controlled `PYTHONPATH`, and constructs one allowlisted argv. It captures bounded
-logs and terminal receipts, validates outputs through VEC-02, rechecks immutability, and atomically
-publishes only success. VEC-10 now provides the thin conditional CLI/UI wiring, while VEC-08
-separately verifies one complete
-protocol-seed case against exact pinned source artifacts.
-See the [VEC-07 guide](integration/vec_evaluator_runner.md).
-
-VEC-08 is a read-only verification boundary under `integration.vec_reproduction`. It fixes one
-full weekend case, loads the master/JSON/per-step expectations as exact audited Git blobs, verifies
-the VEC-07 receipt and all hashes, then compares schemas, counts, aggregates, and arrays. The method
-freezes two float32-reduction tolerances from a calibration run and requires an independent
-acceptance repeat with exact scientific arrays. It excludes wall time and records the absent
-expected per-task artifact explicitly. See the
-[VEC-08 guide](integration/vec_reproduction_verification.md).
-
-The VEC-02 foundation under `integration.tos.contract_v2` serializes all audited schemas and
-fail-closed semantic blockers. It is the contract source for the VEC-03–VEC-05 joins;
-the existing v0.5 TOS adapter remains the read-only aggregate/replay implementation. ADR-049 fixes
-inclusive occupancy identity, deadline-success terminology, eligible-target meaning, operational
-slot attributes, and no-fill trip exclusions. ADR-050 fixes the isolation and allowlisting rules
-for the VEC-07 runner. Only VEC-10 exposes the runner conditionally; these decisions do not enable
-generic launch or canonical conversion.
-
-VEC-03 is a read-only identity boundary under `integration.vec_identity`. It validates the exact
-VEC-02 trace first, reconstructs its active mask from inclusive occupancy spans, refuses overlap,
-gaps, inactive assignments, and out-of-range spans, then binds the accepted span index to a hash of
-every trace array. Identity lookup never crosses a span boundary or treats a recycled slot as one
-vehicle. Mobility joins stream only admitted active cells; task/action consumers must use the same
-resolver and remain governed by VEC-04. The real acceptance record reconciles all 17,210,508 active
-cells across all five audited scenario pairs without copying raw vehicle IDs into documentation.
-
-VEC-04 under `integration.vec_task_join` consumes that bound identity plus exact per-step and
-per-task artifacts. It reconciles every task/count/deadline/latency stream before yielding rows and
-models target `-1` as availability evidence, not failure. Its accepted six-run report contains only
-hashes and aggregates; action remains distinct from transfer confirmation.
-
-VEC-05 under `integration.vec_trip_join` binds raw gzip/XML hashes to the same identity snapshot,
-joins exact IDs without aligning incompatible clocks, and separates complete, boundary-censored,
-and missing-before-boundary cohorts. Only matched duration statistics reuse compatible existing
-definitions; completion metrics over a different denominator remain unavailable.
-
-VEC-09 under `integration.vec_science` is a fail-closed semantic adapter over accepted VEC-03–VEC-05
-and VEC-08 reports. It recomputes the task join before producing an ordinary `EvidencePack`, reuses
-only compatible existing metric definitions, and isolates source-specific deadline-success,
-operational slot-tier, and no-target quantities under `tos.*` keys. Unsupported families are
-materialised as unavailable `MetricValue` objects rather than omitted or filled. Rule readiness is
-separate from rule execution: R1/R2/R7 remain blocked and R6 remains conditional, with threshold
-evaluation and finding emission fixed false. See the
-[VEC-09 guide](integration/vec_scientific_admission.md).
-
-VEC-10 under `integration.vec_interface` is a thin orchestration boundary. The CLI and Streamlit
-workbench load typed requests, call the same preflight/execution services, and render typed results;
-they do not build evaluator argv, preprocess data, join records, calculate metrics, or decide
-scientific availability. Execution is foreground current-process only and conditional on accepted
-preflight. Artifact inspection is closed to VEC-06–VEC-09 types, comparison admits only compatible
-available scalars, and exports perform no recomputation. See the
-[VEC-10 guide](integration/vec_interface.md).
-
-The one-click layer under `integration.vec_orchestration` composes those accepted services in
-a fixed order — registry admission, VEC-07 preflight, VEC-07 execution, byte-exact
-receipt/output revalidation, external-repository and raw-input immutability verification, and
-one idempotent `register_bundle_import` registration — without duplicating any calculation or
-adding SQLite schema. Requests come only from two closed presets; imported records are
-immutable, fingerprint-bound, and literal about unavailable scientific admission. See
-[ADR-052](decisions/ADR-052-one-click-vec-execute-and-import.md) and the
-[one-click guide](integration/vec_one_click_execution.md).
-
-The sibling layer under `integration.sumo_execution` applies the same pattern to SUMO:
+The controlled launcher under `integration.sumo_execution` supports
 controlled PATH discovery resolving normal package-manager links to a regular supported 1.27.x
 binary, runtime name/version/digest re-verification immediately before execution, read-only
 preflight over one pinned synthetic preset, a fixed-argv foreground run in a private staged
@@ -1321,28 +1123,6 @@ metric engine, keeps generic `direct_launch` false, and reports the exact missin
 when no SUMO binary exists. See
 [ADR-053](decisions/ADR-053-controlled-one-click-sumo-execution.md) and the
 [controlled SUMO guide](integration/sumo_controlled_execution.md).
-
-VEC-12 under `integration.vec_research` is the final reconciliation boundary. It copies no raw
-external or execution payloads: it admits only audit/software metadata, generated contracts,
-accepted reports, citations, limitations, and the VEC-11 sanitised sample/aggregates. The manifest
-binds source commits, request/receipt/output hashes, runtime, joins, metric availability,
-diagnostic readiness, permissions, exclusions, and all VEC-01–VEC-11 lineage. The VEC-08
-protocol-seed case remains explicitly distinct from the VEC-09/VEC-11 `_s102` result. Creation is
-atomic/new-only and byte-deterministic; verification reads without extraction and enforces the
-closed member set, ZIP metadata/size bounds, checksums, inventory, artifact ID, sample count, and
-private-path exclusion. See [ADR-051](decisions/ADR-051-deterministic-vec-end-to-end-research-artifact.md)
-and the [VEC-12 guide](integration/vec_end_to_end_research_artifact.md).
-
-The candidate MAN-11 boundary under `integration.manchester.research_lineage` does not introduce a
-second executor or research-pack format. It assembles path-free references to already-verified
-Manchester and VEC artifacts into the fixed Gate-E sequence: MAN-01 snapshot, MAN-07 projection,
-MAN-09 mapping/calibration, controlled SUMO receipt, and VEC-06 through VEC-12. Only a contiguous
-prefix is representable; every downstream reference binds the exact immediate-parent fingerprint,
-and every absent downstream stage is materialised with a deterministic blocker. Synthetic state is
-preserved through the complete graph. Reload re-derives stages, edges, counts, labels, and graph
-identity. Even a complete graph fixes domain validity, causality, public export, capability
-acceptance, and canonical-infrastructure claims false. See the
-[MAN-11 lineage guide](integration/manchester_research_lineage.md).
 
 The candidate MAN-09 baseline-network boundary under `integration.manchester.network_scope`,
 `network_acquisition`, `network_build`, and `network_service` implements design Gate-D step 1
@@ -1398,11 +1178,6 @@ Future canonical adapters must:
 - produce standard TrafficTwin bundles or canonical records through existing validation;
 - keep unsupported capabilities `unknown` or `false`.
 
-The generic CSV adapter does not contain TOS-specific assumptions. The current boundary and
-remaining questions are documented in
-[integration/tos_data_adapter.md](integration/tos_data_adapter.md).
-The product workbench is documented in
-[integration/tos_results_workbench.md](integration/tos_results_workbench.md).
 
 The independent `integration.sumo` adapter is validated against the public Eclipse SUMO 1.27.1
 square scenario. It requires a checksummed `sumo-source.yaml`, maps only documented tripinfo
@@ -1530,15 +1305,13 @@ and provenance objects into Markdown, standalone HTML, or A4 PDF. Its REP-01 pat
 projects completed metric/comparison/statistical/diagnostic artifacts into escaped LaTeX table
 fragments and optional deterministic SVG/PDF figures.
 
-No standalone module introduces Randy/SUMO behavior, live data, new metrics, new rules, or simulator
+No standalone module introduces SUMO behavior, live data, new metrics, new rules, or simulator
 launch support.
 
 ## Security Considerations
 
 - Imported files are read as data, not executed.
 - ZIP loading rejects path traversal, absolute paths, and symlinks.
-- TOS NPZ inspection rejects unsafe archive members, disables pickle loading, limits decompressed
-  content, and loads only documented keys needed for bounded views.
 - SUMO result validation rejects symlinks, escaping paths, checksum drift, DTD/entity declarations,
   malformed roots, invalid values, duplicate trip IDs, and non-monotonic summary timestamps.
 - Manifest inference rejects symlinked/escaping CSVs, duplicate/empty headers, configured bounds,
@@ -1546,8 +1319,6 @@ launch support.
   missing units. Drafts contain no sampled source values and cannot enter analysis.
 - Raw source fixtures remain unchanged.
 - SQLite is local metadata storage, not a credential store.
-- Randy's external `TOS Data` package is kept outside `diss/`; raw external files should not be
-  copied into this repository until sanitised fixture permission is explicit.
 - Future live or user-study data would require a stronger privacy and threat model.
 
 See [security_and_privacy.md](security_and_privacy.md).
@@ -1562,10 +1333,8 @@ See [security_and_privacy.md](security_and_privacy.md).
 | New diagnostic rule | Add EvidencePack inputs, rule config, rule model output, tests, docs. |
 | Provenance trace root | Add builder/query support without recomputing metrics or reading unsafe paths. |
 | New Streamlit page | Add service-backed page; no duplicated formulas. |
-| Full TOS canonical adapter | Obtain eventual-completion semantics, persistent identifiers or an approved time-local model, exact producer provenance, and compatible canonical infrastructure fields. |
 | Additional SUMO output or version | Add an explicit source mapping, semantic/version evidence, immutable fixture, validation codes, tests, and an ADR update. |
 | Manifest inference alias or value pattern | Version the deterministic catalogue, retain bounded sampling, add ambiguity/golden tests, and never bypass explicit confirmation. |
-| TOS/SUMO launcher | Supply checkpoint/writer artifacts and verify a path-independent headless command; current capability remains unsupported. |
 
 ## Product Polish Layer
 
@@ -1624,7 +1393,7 @@ every `MAN-*`, `UX-*`, and `REL-01` capability remains planned until its accepta
 
 ```mermaid
 flowchart TD
-    Sources["Allowlisted DfT / WebTRIS / TfGM / BODS / National Highways operational / optional Randy sources"] --> Sync["Bounded source sync"]
+    Sources["Allowlisted DfT / WebTRIS / TfGM / BODS / National Highways operational"] --> Sync["Bounded source sync"]
     Sync --> Raw["Immutable raw source snapshot"]
     Raw --> SourceValidation["Source-specific validation"]
     SourceValidation --> Normalised["Source-specific typed artifact"]
@@ -1634,10 +1403,8 @@ flowchart TD
     Mapping --> Calibration["Reviewed deterministic calibration candidate"]
     Calibration --> ExistingSumo["Existing controlled SUMO service"]
     ExistingSumo --> Compare["Observed-versus-simulated comparison"]
-    ExistingSumo --> ExistingVec["Existing VEC-06 to VEC-12 gates"]
     Manchester --> Pages["Task-oriented Streamlit pages"]
     Compare --> Pages
-    ExistingVec --> Pages
 ```
 
 The acquisition boundary preserves response bytes, request/retrieval metadata, hashes, licence,
@@ -1653,8 +1420,7 @@ separate accepted area rechecks hashes, receipts, stored policy, exact inventory
 provenance field after source validation. These source-neutral services and their synthetic tests do not
 accept `MAN-01` or any source adapter. DfT counts remain historical surveys, WebTRIS remains
 strategic-road evidence, TfGM signals remain
-infrastructure, BODS remains live transit-vehicle evidence, and Randy artifacts retain the v0.6
-permission and science limits. The canonical `TrafficObservationRecord` remains unchanged;
+infrastructure and BODS remains transit-vehicle evidence. The canonical `TrafficObservationRecord` remains unchanged.
 source-specific records carry absolute observation time and `ManchesterTimeBasis` deterministically
 projects them onto `timestamp_s` from an explicit UTC analysis-window anchor.
 
@@ -1851,13 +1617,6 @@ versions of one site-day. Because accepted daily-quality evidence lacks reproduc
 scope, that entry point keeps availability unreported; requesting an availability threshold
 therefore excludes the site-day as `availability_unreported`.
 
-Randy/TOS evidence enters Manchester Operations through a separate non-geographic panel, not a
-`ManchesterMapLayerManifest`. The UI loads only an explicitly configured VEC-11 dissertation pack
-through the existing fail-closed MAN-06 bridge and displays its approved sanitised samples,
-aggregate availability states, citations, fingerprints, and limitations. The configured path is
-operational only and is not rendered or retained in the report. Because VEC-11 removed coordinates
-and clocks, this path cannot create a map point, freshness state, live claim, canonical Manchester
-observation, or public-hosting permission.
 
 The normal v0.7 router selects a focused Home renderer, while the explicit legacy compatibility
 route preserves the complete v0.6 Home. It derives the Manchester evidence state only from the
@@ -1933,22 +1692,14 @@ flowchart LR
     Existing --> Static[release.stage_synthetic_demo_site]
     Static --> Netlify[Static synthetic dashboard]
     Workspace --> Container[Standalone Streamlit container]
-    TOS[External TOS package] --> Private[Private supervisor pack]
-    TOS --> Permission{Publication permission attested?}
-    Permission -->|No or unknown| Blocked[Public staging blocked]
-    Permission -->|Yes| Atlas[Aggregate TOS atlas staging]
 ```
 
 The static dashboard reads existing standalone pipeline outputs and contains no external source
 data. The container initialises the same synthetic workspace and runs the ordinary Streamlit app.
-The TOS supervisor pack is private by default and includes machine-readable integration gates and
-checksums. Neither path changes metric formulas, diagnostic logic, canonical records, or adapter
-capabilities.
 
 ## Related Documents
 
 - [Canonical v0.7 Manchester evidence and product design](traffictwin-design-v0_7.md)
-- [Implemented v0.6 Randy/VEC integration design](traffictwin-design-v0_6.md)
 - [System overview](system_overview.md)
 - [Developer guide](developer_guide.md)
 - [Data contract](data_contract.md)
@@ -1983,4 +1734,3 @@ capabilities.
 - [Deployment](deployment.md)
 - [Supervisor and viva pack](supervisor_pack.md)
 - [Integration decision](integration/phase6_decision.md)
-- [TOS Results Workbench](integration/tos_results_workbench.md)
