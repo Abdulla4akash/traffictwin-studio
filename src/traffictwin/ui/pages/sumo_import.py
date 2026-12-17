@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import streamlit as st
 
+from traffictwin.integration.sumo import SumoSummaryStep, SumoTripObservation
 from traffictwin.integration.sumo_execution import (
     SumoExecutionPreset,
     SumoWorkflowRequest,
@@ -20,7 +22,7 @@ from traffictwin.resources import EXAMPLES
 from traffictwin.ui.components.badges import badge_markdown, badge_row
 from traffictwin.ui.components.cards import fingerprint_summary
 from traffictwin.ui.components.registry import clear_stale_result, registry_input
-from traffictwin.ui.components.sumo_inspector import render_network, render_trips
+from traffictwin.ui.components.sumo_inspector import _STATUS, render_network, render_trips
 from traffictwin.ui.components.sumo_recording import show_recording_viewer
 from traffictwin.ui.components.validation import render_validation_report
 from traffictwin.ui.labels import UiPage
@@ -229,6 +231,73 @@ def render(config: UiConfig) -> None:
         _render_results(source, registry, config)
 
 
+def _network_results(steps: Sequence[SumoSummaryStep], source_id: str) -> None:
+    """Keep the extra fields on the exact step picked by the network fragment."""
+    if len(steps) > 1:
+        st.markdown(
+            f"**Simulation time**  ·  {steps[0].time_s}–{steps[-1].time_s} s  ·  "
+            "The dotted line marks the selected summary step."
+        )
+    render_network(steps, source_id)
+    if not steps:
+        return
+    index = st.session_state.get(f"sumo_step_{source_id}", 1) - 1 if len(steps) > 1 else 0
+    step = steps[index]
+    with st.expander("More values at this step"):
+        st.caption(
+            f"Summary record {step.source_record:,} · {step.time_s} s · "
+            "A dash means SUMO did not report this field."
+        )
+        fields = (
+            ("Waiting vehicles", step.waiting),
+            ("Stopped vehicles", step.stopped),
+            ("Mean waiting time (s)", step.mean_waiting_time_s),
+            ("Mean travel time (s)", step.mean_travel_time_s),
+            ("Collisions", step.collisions),
+            ("Teleports", step.teleports),
+        )
+        st.dataframe(
+            [
+                {"Field": name, "Reported value": str(value) if value is not None else "—"}
+                for name, value in fields
+            ],
+            hide_index=True,
+            width="stretch",
+        )
+
+
+def _trip_results(trips: Sequence[SumoTripObservation], source_id: str) -> None:
+    """Read one matching row without horizontal scrolling or a second selector."""
+    render_trips(trips, source_id)
+    if not trips:
+        return
+    query = st.session_state[f"sumo_vehicle_{source_id}"].strip().casefold()
+    status = st.session_state[f"sumo_status_{source_id}"]
+    if not query:
+        return
+    matches = (
+        trip
+        for trip in trips
+        if query in trip.vehicle_id.casefold()
+        and (status == "All records" or _STATUS[trip.status] == status)
+    )
+    trip = next(matches, None)
+    if trip is None or next(matches, None) is not None:
+        return
+
+    def time_value(value: float | None) -> str:
+        return f"{value} s" if value is not None else "—"
+
+    st.text(f"Vehicle {trip.vehicle_id} · {_STATUS[trip.status]} · Record {trip.source_record:,}")
+    st.text(
+        f"Departure {time_value(trip.departure_time_s)}  ·  "
+        f"Reported arrival {time_value(trip.reported_arrival_time_s)}  ·  "
+        f"Reported duration {time_value(trip.reported_duration_s)}"
+    )
+    if trip.vaporized_reason:
+        st.text(f"Removal reason · {trip.vaporized_reason}")
+
+
 def _render_results(source: Path, registry: Path | None, config: UiConfig) -> None:
     if source == EXAMPLES / "sumo":
         st.caption(
@@ -255,7 +324,7 @@ def _render_results(source: Path, registry: Path | None, config: UiConfig) -> No
         ]
     )
     with st.container(key="tt_sumo_counts"):
-        counts = st.columns(4, border=True)
+        counts = st.columns(4)
     counts[0].metric("Tripinfo records", len(result.trip_observations))
     counts[1].metric("Canonical trips", len(result.canonical.trips))
     completed_metric = (
@@ -265,9 +334,7 @@ def _render_results(source: Path, registry: Path | None, config: UiConfig) -> No
         if completed_metric is not None and completed_metric.status is MetricStatus.AVAILABLE:
             st.metric("Completed trips", completed_metric.value)
         else:
-            with st.container(border=True):
-                st.caption("Completed trips")
-                st.markdown(badge_markdown("unavailable"))
+            st.metric("Completed trips", "Unavailable")
     counts[3].metric("Summary steps", len(result.summary_steps))
 
     if result.trip_observations:
@@ -283,11 +350,11 @@ def _render_results(source: Path, registry: Path | None, config: UiConfig) -> No
     with provenance:
         if result.manifest is not None:
             manifest = result.manifest
-            with st.container(border=True):
-                st.markdown(
-                    f"**Scenario:** {manifest.source.scenario_id} · "
-                    f"**SUMO version:** {manifest.source.sumo_version} · "
-                    f"**Licence:** {manifest.source.licence_spdx}"
+            with st.container():
+                st.text(
+                    f"Scenario {manifest.source.scenario_id} · "
+                    f"SUMO version {manifest.source.sumo_version} · "
+                    f"Licence {manifest.source.licence_spdx}"
                 )
                 st.markdown(
                     f"**Retrieved:** {manifest.source.retrieval_date.isoformat()} · "
@@ -315,44 +382,46 @@ def _render_results(source: Path, registry: Path | None, config: UiConfig) -> No
         )
     with summary:
         if result.report.may_import:
-            st.fragment(render_network)(result.summary_steps, result.fingerprint or "")
+            st.fragment(_network_results)(result.summary_steps, result.fingerprint or "")
         else:
             st.warning("This folder cannot be imported. Review the Validation tab.")
     with trips:
         if result.report.may_import:
-            st.fragment(render_trips)(result.trip_observations, result.fingerprint or "")
+            st.fragment(_trip_results)(result.trip_observations, result.fingerprint or "")
         else:
             st.warning("Trip records are unavailable. Review the Validation tab.")
 
         if analysis.metrics is not None:
-            st.subheader("Whole-run trip metrics")
-            st.caption("Filtering tripinfo records above leaves these metrics unchanged.")
-            keys = (
-                "trip.records.count",
-                "trip.completed.count",
-                "trip.incomplete.count",
-                "trip.completion.rate",
-                "trip.duration.mean_s",
-                "trip.duration.p95_s",
-            )
-            by_key = analysis.metrics.by_key()
-            metric_table_rows = [
-                {
-                    "metric_key": key,
-                    "status": by_key[key].status.value,
-                    "value": (
-                        by_key[key].value if by_key[key].status is MetricStatus.AVAILABLE else None
-                    ),
-                    "unit": by_key[key].unit,
-                }
-                for key in keys
-            ]
-            st.dataframe(
-                metric_table_rows,
-                hide_index=True,
-                width="stretch",
-                column_config=table_column_config(metric_table_rows),
-            )
+            with st.expander("Whole-run trip metrics"):
+                st.caption("Filtering tripinfo records above leaves these metrics unchanged.")
+                keys = (
+                    "trip.records.count",
+                    "trip.completed.count",
+                    "trip.incomplete.count",
+                    "trip.completion.rate",
+                    "trip.duration.mean_s",
+                    "trip.duration.p95_s",
+                )
+                by_key = analysis.metrics.by_key()
+                metric_table_rows = [
+                    {
+                        "metric_key": key,
+                        "status": by_key[key].status.value,
+                        "value": (
+                            by_key[key].value
+                            if by_key[key].status is MetricStatus.AVAILABLE
+                            else None
+                        ),
+                        "unit": by_key[key].unit,
+                    }
+                    for key in keys
+                ]
+                st.dataframe(
+                    metric_table_rows,
+                    hide_index=True,
+                    width="stretch",
+                    column_config=table_column_config(metric_table_rows),
+                )
     if not result.report.may_import:
         return
     if (
