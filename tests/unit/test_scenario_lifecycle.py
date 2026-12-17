@@ -42,7 +42,6 @@ from traffictwin.platform.whatif_composer import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-FIT_PATH = ROOT / "docs" / "platform" / "outcome_predictor_fit.json"
 NOW = "2026-08-02T10:00:00+00:00"
 LATER = "2026-08-02T10:05:00+00:00"
 
@@ -61,7 +60,7 @@ def _admission_authority(record: ScenarioAdmissionRecord, raw: bytes) -> bool:
 
 @pytest.fixture(scope="module")
 def loaded() -> LoadedFit:
-    return load_outcome_predictor_fit(FIT_PATH)
+    return load_outcome_predictor_fit()
 
 
 def _draft(
@@ -70,7 +69,7 @@ def _draft(
     capacity: float = 0.75,
     translation: NaturalLanguageTranslation | None = None,
 ) -> ComposerDraft:
-    form = ComposerForm(trace="inc", capacity=capacity, fleet_seeds=(30, 31, 32))
+    form = ComposerForm(trace="burst", capacity=capacity, fleet_seeds=(30, 31, 32))
     return compose_scenario(form, loaded, generated_at_utc=NOW, translation=translation)
 
 
@@ -267,9 +266,9 @@ def test_deepseek_registration_carries_only_the_translation_digests(
     loaded: LoadedFit, tmp_path: Path
 ) -> None:
     service, _, config = _service(tmp_path)
-    form = ComposerForm(trace="inc", capacity=0.75, fleet_seeds=(30, 31, 32))
+    form = ComposerForm(trace="burst", capacity=0.75, fleet_seeds=(30, 31, 32))
     hidden_input = "owner sentence that must never enter the lifecycle log"
-    hidden_response = '{"trace":"inc","capacity":0.75}'
+    hidden_response = '{"trace":"burst","capacity":0.75}'
     translation = NaturalLanguageTranslation(
         prompt_template_digest="1" * 64,
         input_digest=hashlib.sha256(hidden_input.encode()).hexdigest(),
@@ -572,5 +571,17 @@ def test_lifecycle_contracts_do_not_depend_on_external_evaluator_adapters() -> N
 
     for module in (contracts, lifecycle):
         source = inspect.getsource(module)
-        assert "integration.vec_" not in source
-        assert "integration.tos" not in source
+        assert "traffictwin.integration" not in source
+
+
+def test_registration_refuses_changed_trace_and_fit(loaded: LoadedFit, tmp_path: Path) -> None:
+    service, _, _ = _service(tmp_path)
+    draft = _draft(loaded)
+    downloaded = ComposerDraft.model_validate_json(draft.model_dump_json())
+    assert _register(service, downloaded) == _register(service, draft)
+    for altered in (
+        draft.model_copy(update={"fit_digest": "0" * 64}),
+        draft.model_copy(update={"design_draft": {**draft.design_draft, "trace_json": "{}"}}),
+    ):
+        with pytest.raises(ScenarioLifecycleError, match="DRAFT_PROVENANCE_INVALID"):
+            _register(service, altered)

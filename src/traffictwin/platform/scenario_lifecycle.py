@@ -21,6 +21,7 @@ from traffictwin.platform.campaign_contracts import (
     CampaignDesign,
     CampaignReceipt,
 )
+from traffictwin.platform.outcome_predictor import load_outcome_predictor_fit
 from traffictwin.platform.scenario_registry import (
     EventReceipt,
     RegistryEvent,
@@ -29,7 +30,12 @@ from traffictwin.platform.scenario_registry import (
     ScenarioRunRegistry,
     ScenarioTimeline,
 )
-from traffictwin.platform.whatif_composer import ComposerDraft
+from traffictwin.platform.whatif_composer import (
+    ComposerDraft,
+    NaturalLanguageTranslation,
+    WhatifComposerError,
+    compose_scenario,
+)
 
 METHOD_VERSION: Literal["scenario-lifecycle-integration-1.0"] = "scenario-lifecycle-integration-1.0"
 DESIGN_REFERENCE: Literal["docs/platform/scenario_lifecycle_integration_design.md"] = (
@@ -221,7 +227,32 @@ class ScenarioLifecycleService:
                 )
 
         provenance = _draft_provenance(draft)
+        # Rebuild locally to bind embedded trace bytes, fit, guardrails and preview
+        # before accepting an imported unsigned draft into the registry.
+        translation = None
+        if provenance["mode"] == "deepseek_json_form":
+            translation = NaturalLanguageTranslation(
+                form=draft.form,
+                prompt_template_digest=provenance["prompt_template_digest"],
+                input_digest=provenance["input_digest"],
+                response_digest=provenance["response_digest"],
+            )
+        try:
+            expected = compose_scenario(
+                draft.form,
+                load_outcome_predictor_fit(),
+                generated_at_utc=draft.generated_at_utc,
+                translation=translation,
+            )
+        except (ValueError, WhatifComposerError) as exc:
+            raise ScenarioLifecycleError(
+                "DRAFT_PROVENANCE_INVALID", "Unsupported synthetic draft"
+            ) from exc
         composer_digest = _sha256(_canonical_bytes(draft.model_dump(mode="json")))
+        if composer_digest != _sha256(_canonical_bytes(expected.model_dump(mode="json"))):
+            raise ScenarioLifecycleError(
+                "DRAFT_PROVENANCE_INVALID", "Synthetic draft does not match its inputs"
+            )
         if revision > 1 and parent.composer_draft_digest == composer_digest:
             raise ScenarioLifecycleError(
                 "REVISION_REQUIRED", "identical draft bytes are an idempotent retry, not a revision"

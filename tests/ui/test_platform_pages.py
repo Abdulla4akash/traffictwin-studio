@@ -230,9 +230,8 @@ def test_composer_renders_the_form_and_the_empty_honesty_table(
     assert "NO EXECUTION" in markdown
     captions = _captions(app)
     assert "signing is a human act" in captions.lower() or "human act" in captions
-    assert "Empty, and visibly so" in captions
-    assert "NON_ADMITTED bus/GPU results never populate it" in captions
-    assert "producer_citation_requirements.md" in captions
+    assert "No measurements are included" in captions
+    assert "synthetic demand" in captions
     assert "Only the scenario text below is sent to DeepSeek" in captions
     assert len(app.text_input) == 1
     assert len(app.text_area) == 1
@@ -250,7 +249,7 @@ def test_composer_requires_visible_deepseek_consent_before_any_request(
     app = _app(monkeypatch, tmp_path / "workspace", "platform_composer.py")
     app.run(timeout=20)
     assert not app.exception
-    app.text_area[0].set_value("What if capacity is 0.75 on the incident trace?")
+    app.text_area[0].set_value("What if capacity is 0.75 on the burst trace?")
     translate = next(
         button for button in app.button if button.label == "Translate, predict and draft"
     )
@@ -263,12 +262,20 @@ def test_composer_requires_visible_deepseek_consent_before_any_request(
 def test_composer_writes_nothing_into_the_repository(
     tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
-    drafts_directory = REPO_ROOT / "docs" / "evaluation" / "drafts"
-    existed_before = drafts_directory.exists()
-    app = _app(monkeypatch, tmp_path / "workspace", "platform_composer.py")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    app_test = vars(import_module("streamlit.testing.v1"))["AppTest"]
+    monkeypatch.chdir(tmp_path)
+    app = app_test.from_string(
+        "from traffictwin.ui.pages.platform_composer import render\n"
+        "from traffictwin.ui.state import load_ui_config\n"
+        "render(load_ui_config())"
+    )
     app.run(timeout=20)
     assert not app.exception
-    assert drafts_directory.exists() == existed_before
-    assert not (tmp_path / "workspace").exists() or not list(
-        (tmp_path / "workspace").rglob("*draft*")
-    )
+    trace = next(box for box in app.selectbox if box.label == "Trace")
+    trace.select("steady")
+    next(b for b in app.button if b.label == "Predict and draft").click().run(timeout=20)
+    assert not app.exception
+    assert "Synthetic served fraction **75.0%**" in _markdown(app)
+    assert len(app.get("download_button")) == 2
+    assert not list(tmp_path.rglob("*draft*"))

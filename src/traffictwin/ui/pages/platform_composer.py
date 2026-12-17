@@ -18,10 +18,9 @@ import streamlit as st
 
 from traffictwin.platform.outcome_predictor import (
     BASELINE_ACTOR,
-    TRACE_SLOTS,
-    TRAINED_ACTOR,
+    FULL_ACTOR,
+    TRACE_DEMAND,
     LoadedFit,
-    OutcomePredictorError,
     load_outcome_predictor_fit,
 )
 from traffictwin.platform.whatif_composer import (
@@ -33,21 +32,8 @@ from traffictwin.platform.whatif_composer import (
     llm_socket_status,
     render_prediction_card,
 )
-from traffictwin.resources.studio import ReferenceRecordsError, reference_root
 from traffictwin.ui.components.badges import badge_row
-from traffictwin.ui.platform_services import FIT_ARTIFACT_RELATIVE_PATH
 from traffictwin.ui.state import UiConfig
-
-
-def _load_fit() -> LoadedFit | str:
-    try:
-        with reference_root() as root:
-            path = root / FIT_ARTIFACT_RELATIVE_PATH
-            if not path.is_file():
-                return "the reference fit is missing from this installation"
-            return load_outcome_predictor_fit(path)
-    except (OutcomePredictorError, ReferenceRecordsError) as error:
-        return str(error)
 
 
 def render(config: UiConfig) -> None:
@@ -55,20 +41,12 @@ def render(config: UiConfig) -> None:
     st.title("What-If Composer")
     badge_row(["PREDICTION — NOT EVIDENCE", "DRAFT-ONLY", "NO EXECUTION"])
     st.caption(
-        "What this page claims: instant predictions from the committed surrogate "
-        "fit, and downloadable DRAFT/UNSIGNED campaign documents. What it does "
-        "not claim: evidence, approval, or execution — signing is a human act "
-        "outside this app, the campaign instrument's byte-bound approval is the "
-        "only route to execution, and this page writes no file and spends no "
-        "compute."
+        "Explore synthetic demand on eight vehicles. Full service uses all capacity each tick, "
+        "reserve-quarter uses 75%. Unused capacity expires. The preview interpolates between "
+        "example capacities from 0.25 to 3.0 and ignores proposed seeds. "
+        "Downloads are unsigned. Signing is a human act outside this app."
     )
-    loaded = _load_fit()
-    if isinstance(loaded, str):
-        st.info(
-            f"The composer is unavailable: {loaded}. Nothing is predicted from "
-            "memory or invented in its place."
-        )
-        return
+    loaded = load_outcome_predictor_fit()
 
     if _render_deepseek_composer(loaded):
         _render_honesty_table()
@@ -76,15 +54,15 @@ def render(config: UiConfig) -> None:
 
     st.subheader("Structured scenario")
     with st.form("whatif-scenario-form"):
-        trace = st.selectbox("Trace", sorted(TRACE_SLOTS), index=sorted(TRACE_SLOTS).index("inc"))
+        trace = st.selectbox("Trace", sorted(TRACE_DEMAND))
         capacity = st.number_input(
-            "Capacity (rsu_capacity_per_vehicle)",
+            "Capacity per vehicle per tick",
             min_value=0.01,
             max_value=5.0,
             value=0.75,
             step=0.05,
         )
-        actor = st.selectbox("Actor checkpoint", (TRAINED_ACTOR, BASELINE_ACTOR))
+        actor = st.selectbox("Service policy", (FULL_ACTOR, BASELINE_ACTOR))
         seeds_text = st.text_input(
             "Proposed fresh fleet seeds (comma-separated; a human fixes them at signing)",
             value="30, 31, 32",
@@ -137,7 +115,7 @@ def _render_deepseek_composer(loaded: LoadedFit) -> bool:
     )
     text = st.text_area(
         "Natural-language what-if scenario",
-        placeholder="What if RSU capacity is 0.75 on the incident trace?",
+        placeholder="What if RSU capacity is 0.75 on the burst trace?",
         max_chars=1_000,
     )
     submitted = st.button("Translate, predict and draft")
@@ -172,7 +150,7 @@ def _render_draft(draft: ComposerDraft) -> None:
     outcome = draft.prediction if draft.prediction is not None else draft.prediction_refusal
     assert outcome is not None
     st.markdown(render_prediction_card(outcome))
-    st.subheader("Draft the campaign that would verify or measure this")
+    st.subheader("Download the synthetic comparison plan")
     st.caption(
         "Both documents are DRAFT/UNSIGNED and deterministic. Signing requires a "
         "typed human approver and the predeclaration's final SHA-256 in the "
@@ -196,9 +174,5 @@ def _render_draft(draft: ComposerDraft) -> None:
 def _render_honesty_table() -> None:
     st.subheader("Predictions versus measurements")
     st.caption(
-        "Empty, and visibly so: this table grows only from admitted campaign "
-        "comparisons, each side keeping its own type and standing. "
-        "Execution-deviated NON_ADMITTED bus/GPU results never populate it. "
-        "Producer-derived cards carry the citation set in "
-        "docs/producer_citation_requirements.md."
+        "No measurements are included. Synthetic predictions cannot establish campaign results."
     )
