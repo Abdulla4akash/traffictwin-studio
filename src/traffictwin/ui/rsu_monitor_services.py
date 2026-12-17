@@ -1,79 +1,33 @@
-"""Derived per-RSU load measures for the additive RSU Monitor page.
-
-The page-independent half of the Study Case 1 question "which RSU is
-overwhelmed, and how overwhelmed". Everything here is a deterministic function
-over the *already accepted* RSU replay history that
-:func:`traffictwin.ui.services.load_tos_rsu_series_for_ui` returns — no raw
-artifact is parsed, no accepted loader is modified, and no value is invented.
-
-Two absences are measured facts about the source arrays rather than gaps to
-fill, so they are returned as typed unavailable reasons and never estimated:
-
-* **Per-RSU energy.** The RSU history carries in-flight task count, remaining
-  compute backlog, and the concurrency-pressure fraction. ``avg_energy_j_per_task``
-  exists only as a whole-run summary field, so no per-RSU energy series can be
-  derived without inventing an attribution rule.
-* **Per-RSU processed tasks.** The per-task showcase arrays carry no RSU
-  attribution, so completed-task counts exist per run, never per RSU.
-
-Concurrency pressure is in-flight tasks divided by the recorded maximum
-concurrent tasks. It is not CPU utilisation, and none of this is live
-monitoring: every view is labelled with the run key, source file, and the
-window bounds it was read from.
-"""
+"""Sample-based RSU pressure and backlog from one aligned observation window."""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal
 
-from traffictwin.integration.tos.models import TosRsuReplayPoint
+from traffictwin.ui.campaigns_csv import count_value, identifier, measure, rows
 
-#: Reason strings for the two measured absences, kept as literals so a caller
-#: cannot silently substitute a different explanation.
-RSU_ENERGY_UNAVAILABLE_REASON = (
-    "Per-RSU energy is not recorded in the source RSU history. Energy exists "
-    "only as a whole-run average per task, which cannot be attributed to one "
-    "RSU without inventing an attribution rule."
+HEADER = "run,rsu,time_s,active,capacity,backlog_ms"
+EXAMPLE = (
+    HEADER
+    + """
+trial,north,0,1,4,50
+trial,south,0,3,4,100
+trial,north,1,2,4,75
+trial,south,1,4,4,230
+trial,north,2,0,4,0
+trial,south,2,1,4,45
+"""
 )
-RSU_PROCESSED_TASKS_UNAVAILABLE_REASON = (
-    "Per-RSU processed-task counts are not recorded. The per-task arrays carry "
-    "no RSU attribution, so completed-task totals exist for the run only."
-)
-
-MeasurementStatus = Literal["available", "unavailable"]
-
-
-@dataclass(frozen=True)
-class RsuMonitorError:
-    """User-facing monitor error with optional technical detail."""
-
-    message: str
-    detail: str | None = None
-
-
-@dataclass(frozen=True)
-class RsuUnavailableMeasurement:
-    """One measurement that the accepted source arrays genuinely do not carry."""
-
-    measurement: str
-    status: MeasurementStatus
-    reason: str
 
 
 @dataclass(frozen=True)
 class RsuWindowIdentity:
-    """The exact run and trace window a set of per-RSU series was read from."""
-
     run_key: str
-    source_file: str
     first_timestamp_s: float
     last_timestamp_s: float
     point_count: int
     rsu_count: int
-    stride: int
-    semantics_evidence_commit: str
 
     @property
     def window_duration_s(self) -> float:
@@ -97,7 +51,6 @@ class RsuLoadProfile:
     """Derived load measures for one RSU over one window."""
 
     rsu_reference: str
-    rsu_index: int
     max_concurrent_tasks: int
     observation_count: int
     points: tuple[RsuLoadPoint, ...]
@@ -130,17 +83,9 @@ class RsuLoadAsymmetry:
     highest_mean_pressure: float
     lowest_mean_pressure: float
     mean_pressure_spread: float
-    busiest_share_of_active_task_time: float
+    busiest_observation_share: float | None
     even_share: float
     saturated_rsu_count: int
-
-    @property
-    def busiest_share_ratio_to_even(self) -> float:
-        """Return the busiest RSU's load share relative to an even split."""
-
-        if self.even_share == 0:
-            return 0.0
-        return self.busiest_share_of_active_task_time / self.even_share
 
 
 @dataclass(frozen=True)
@@ -150,7 +95,6 @@ class RsuMonitorView:
     identity: RsuWindowIdentity
     profiles: tuple[RsuLoadProfile, ...]
     asymmetry: RsuLoadAsymmetry
-    unavailable: tuple[RsuUnavailableMeasurement, ...]
 
     def profile_for(self, rsu_reference: str) -> RsuLoadProfile | None:
         """Return one RSU's profile, or ``None`` when it is not in this window."""
@@ -167,95 +111,57 @@ class RsuMonitorView:
         return tuple(profile.rsu_reference for profile in self.profiles)
 
 
-def unavailable_measurements() -> tuple[RsuUnavailableMeasurement, ...]:
-    """Return the measured absences the page must state rather than fill."""
-
-    return (
-        RsuUnavailableMeasurement(
-            measurement="per-RSU energy over the window",
-            status="unavailable",
-            reason=RSU_ENERGY_UNAVAILABLE_REASON,
-        ),
-        RsuUnavailableMeasurement(
-            measurement="per-RSU processed-task count",
-            status="unavailable",
-            reason=RSU_PROCESSED_TASKS_UNAVAILABLE_REASON,
-        ),
-    )
-
-
-def build_rsu_monitor_view(
-    points: list[TosRsuReplayPoint],
-    run_key: str,
-    *,
-    stride: int = 1,
-) -> RsuMonitorView | RsuMonitorError:
-    """Derive every per-RSU and cross-RSU measure for one loaded window.
-
-    ``points`` is the accepted loader's output verbatim: one interpreted point
-    per RSU per sampled step. Ordering of the returned profiles is deterministic
-    — descending mean pressure, then ascending RSU index — so the page's
-    selection control is stable across reruns.
-    """
-
-    if not points:
-        return RsuMonitorError(
-            "The selected run has no RSU history points, so no RSU load can be shown."
+def build_rsu_monitor_view(text: str) -> RsuMonitorView:
+    """Reject partial grids so shares compare the same observations across RSUs."""
+    run_key = ""
+    grouped: dict[str, dict[float, RsuLoadPoint]] = {}
+    capacities: dict[str, int] = {}
+    for line, fields in rows(text, HEADER):
+        run, reference, time, tasks, limit, backlog = fields
+        if run_key and run != run_key:
+            raise ValueError(f"Line {line} belongs to another run.")
+        run_key = identifier(run, line)
+        reference = identifier(reference, line)
+        timestamp = measure(time, line)
+        active = count_value(tasks, line)
+        capacity = count_value(limit, line)
+        if not capacity or active > capacity:
+            raise ValueError(f"Line {line} needs positive capacity at least equal to active tasks.")
+        if capacities.setdefault(reference, capacity) != capacity:
+            raise ValueError(f"Line {line} changes capacity for the same RSU.")
+        samples = grouped.setdefault(reference, {})
+        if timestamp in samples:
+            raise ValueError(f"Line {line} repeats an RSU timestamp.")
+        samples[timestamp] = RsuLoadPoint(
+            timestamp, active, measure(backlog, line), active / capacity
         )
-    source_files = {point.source_file for point in points}
-    if len(source_files) != 1:
-        return RsuMonitorError(
-            "The RSU history mixes more than one source file; it is not one window."
-        )
-    grouped: dict[str, list[TosRsuReplayPoint]] = {}
-    for point in points:
-        grouped.setdefault(point.rsu_reference, []).append(point)
 
-    profiles = [_profile(reference, group) for reference, group in grouped.items()]
-    profiles.sort(key=lambda profile: (-profile.mean_pressure, profile.rsu_index))
-    timestamps = [point.timestamp_s for point in points]
+    times = next(iter(grouped.values())).keys()
+    if any(samples.keys() != times for samples in grouped.values()):
+        raise ValueError("Provide the same timestamps for every RSU.")
+    profiles = [
+        _profile(ref, capacities[ref], [samples[t] for t in sorted(samples)])
+        for ref, samples in grouped.items()
+    ]
+    profiles.sort(key=lambda profile: (-profile.mean_pressure, profile.rsu_reference))
     identity = RsuWindowIdentity(
-        run_key=run_key,
-        source_file=next(iter(source_files)),
-        first_timestamp_s=min(timestamps),
-        last_timestamp_s=max(timestamps),
-        point_count=len(points),
-        rsu_count=len(profiles),
-        stride=stride,
-        semantics_evidence_commit=points[0].semantics_evidence_commit,
+        run_key, min(times), max(times), len(times) * len(profiles), len(profiles)
     )
-    return RsuMonitorView(
-        identity=identity,
-        profiles=tuple(profiles),
-        asymmetry=_asymmetry(profiles),
-        unavailable=unavailable_measurements(),
-    )
+    return RsuMonitorView(identity, tuple(profiles), _asymmetry(profiles))
 
 
-def _profile(rsu_reference: str, group: list[TosRsuReplayPoint]) -> RsuLoadProfile:
-    ordered = sorted(group, key=lambda point: (point.timestamp_s, point.index))
+def _profile(rsu_reference: str, capacity: int, ordered: list[RsuLoadPoint]) -> RsuLoadProfile:
     pressures = [point.concurrency_pressure_fraction for point in ordered]
     actives = [point.active_task_count for point in ordered]
     backlogs = [point.remaining_compute_backlog_ms for point in ordered]
     peak_pressure_at = max(ordered, key=lambda point: (point.concurrency_pressure_fraction,))
     peak_backlog_at = max(ordered, key=lambda point: (point.remaining_compute_backlog_ms,))
-    # Saturation is an exact comparison against the recorded maximum rather
-    # than a tolerance, because both sides are integers in the source arrays.
-    saturated = sum(1 for point in ordered if point.active_task_count >= point.max_concurrent_tasks)
+    saturated = actives.count(capacity)
     return RsuLoadProfile(
         rsu_reference=rsu_reference,
-        rsu_index=ordered[0].rsu_index,
-        max_concurrent_tasks=ordered[0].max_concurrent_tasks,
+        max_concurrent_tasks=capacity,
         observation_count=len(ordered),
-        points=tuple(
-            RsuLoadPoint(
-                timestamp_s=point.timestamp_s,
-                active_task_count=point.active_task_count,
-                remaining_compute_backlog_ms=point.remaining_compute_backlog_ms,
-                concurrency_pressure_fraction=point.concurrency_pressure_fraction,
-            )
-            for point in ordered
-        ),
+        points=tuple(ordered),
         mean_pressure=_mean(pressures),
         peak_pressure=max(pressures),
         peak_pressure_timestamp_s=peak_pressure_at.timestamp_s,
@@ -270,18 +176,10 @@ def _profile(rsu_reference: str, group: list[TosRsuReplayPoint]) -> RsuLoadProfi
 
 def _asymmetry(profiles: list[RsuLoadProfile]) -> RsuLoadAsymmetry:
     means = [profile.mean_pressure for profile in profiles]
-    busiest = max(profiles, key=lambda profile: (profile.mean_pressure, -profile.rsu_index))
-    quietest = min(profiles, key=lambda profile: (profile.mean_pressure, profile.rsu_index))
-    # Share of in-flight task time, using each RSU's own observation count so a
-    # partially observed RSU cannot look busier than it was recorded to be.
-    task_time = {
-        profile.rsu_reference: profile.mean_active_task_count * profile.observation_count
-        for profile in profiles
-    }
-    total_task_time = sum(task_time.values())
-    busiest_share = (
-        task_time[busiest.rsu_reference] / total_task_time if total_task_time > 0 else 0.0
-    )
+    busiest = profiles[0]
+    quietest = profiles[-1]
+    counts = [sum(point.active_task_count for point in profile.points) for profile in profiles]
+    total = sum(counts)
     return RsuLoadAsymmetry(
         rsu_count=len(profiles),
         busiest_rsu_reference=busiest.rsu_reference,
@@ -289,7 +187,7 @@ def _asymmetry(profiles: list[RsuLoadProfile]) -> RsuLoadAsymmetry:
         highest_mean_pressure=max(means),
         lowest_mean_pressure=min(means),
         mean_pressure_spread=max(means) - min(means),
-        busiest_share_of_active_task_time=busiest_share,
+        busiest_observation_share=counts[0] / total if total else None,
         even_share=1.0 / len(profiles),
         saturated_rsu_count=sum(
             1 for profile in profiles if profile.saturated_observation_count > 0

@@ -1,176 +1,62 @@
-"""Campaigns page: a read-only inventory of one campaign receipt at a time.
+"""Read-only campaign inventory."""
 
-A thin surface over :mod:`traffictwin.ui.campaigns_services`. The person names
-one receipt file; the page shows the design identity it records, the approval
-provenance it carries, one row per declared cell, and what the run consumed.
+from dataclasses import asdict
+from hashlib import sha256
 
-Three statements the page keeps visible rather than implied. A receipt is a
-terminal record, so nothing here is live or running. This page reads receipts
-only — no registry is opened and no scientific number is computed or shown. And
-it never searches: without a typed path it shows nothing, which is what keeps an
-executing campaign's directory closed.
-"""
-
-from __future__ import annotations
-
+import plotly.graph_objects as go
 import streamlit as st
 
-from traffictwin.ui.campaigns_services import (
-    NOT_LIVE_STATEMENT,
-    CampaignReceiptView,
-    CampaignsError,
-    approval_rows,
-    arm_summaries,
-    budget_usage,
-    cell_rows,
-    declared_seeds,
-    identity_rows,
-    load_campaign_receipt,
-    phase_badges,
-)
+from traffictwin.ui.campaigns_services import EXAMPLE, STATUSES, parse_campaign
 from traffictwin.ui.components.badges import badge_row
 from traffictwin.ui.state import UiConfig
 
-RECEIPT_PATH_KEY = "campaigns_receipt_path"
-
 
 def render(_config: UiConfig) -> None:
-    """Render the campaign receipt the person named, or the empty state."""
-
     st.title("Campaigns")
-    badge_row(["RECEIPTS ONLY", "READ-ONLY", "NOT LIVE"])
+    badge_row(["READ-ONLY", "NOT LIVE"])
     st.caption(
-        "Inventory of one campaign receipt file at a time. " + NOT_LIVE_STATEMENT + " "
-        "No registry is opened here and no scientific result is computed or shown — "
-        "a receipt records execution states, elapsed times, and byte counts only."
+        "Paste one campaign with unique run IDs and up to 10,000 rows. "
+        f"Use {', '.join(STATUSES)} for status. Leave unknown seconds or bytes blank. "
+        "These records describe execution only. This page cannot verify approvals or results."
     )
-
-    receipt_path = st.text_input(
-        "Campaign receipt file",
-        value="",
-        key=RECEIPT_PATH_KEY,
-        placeholder="path/to/campaign_receipt.json",
-        help=(
-            "The exact path to one campaign receipt JSON file. This page never lists "
-            "or scans directories, so no campaign is opened unless you name it."
-        ),
-    )
-
-    loaded = load_campaign_receipt(receipt_path)
-    if isinstance(loaded, CampaignsError):
-        st.info(loaded.message)
-        if loaded.detail:
-            with st.expander("Advanced: technical detail"):
-                st.code(loaded.detail, language=None)
-        return
-
-    _render_identity(loaded)
-    _render_approval(loaded)
-    _render_cells(loaded)
-    _render_usage(loaded)
-    _render_recorded_notes(loaded)
-
-
-def _render_identity(view: CampaignReceiptView) -> None:
-    receipt = view.receipt
-    st.subheader("Design identity")
-    badge_row(phase_badges(receipt))
-    st.caption(
-        f"Read from `{view.source_path}`. Phase and status are the receipt's own values, "
-        "shown verbatim."
-    )
-    st.dataframe(
-        [{"Field": row.label, "Value": row.value} for row in identity_rows(receipt)],
-        hide_index=True,
-        width="stretch",
-    )
-    seeds = declared_seeds(receipt)
-    st.dataframe(
-        [
-            {
-                "Arm": summary.arm_label,
-                "Cells": summary.cell_count,
-                "Admitted": summary.admitted,
-                "Reused": summary.reused,
-                "Failed": summary.failed,
-                "Skipped": summary.skipped,
-            }
-            for summary in arm_summaries(receipt)
-        ],
-        hide_index=True,
-        width="stretch",
-    )
-    st.caption(
-        f"Fleet seeds named by the recorded cells: {', '.join(str(seed) for seed in seeds)}. "
-        "Arms and seeds are read back from the cells the receipt lists; the receipt does not "
-        "embed the design document itself."
-    )
-
-
-def _render_approval(view: CampaignReceiptView) -> None:
-    st.subheader("Approval provenance")
-    st.caption(
-        "Exactly what the receipt records about the approval that authorised this "
-        "campaign. This page displays those fields; it does not evaluate whether the "
-        "approval was appropriate, and it never treats a missing value as consent."
-    )
-    st.dataframe(
-        [{"Field": row.label, "Value": row.value} for row in approval_rows(view.receipt)],
-        hide_index=True,
-        width="stretch",
-    )
-
-
-def _render_cells(view: CampaignReceiptView) -> None:
-    st.subheader("Declared cells")
-    rows = cell_rows(view.receipt)
-    st.caption(
-        f"{len(rows)} declared cells, in the order the receipt records them. Elapsed time "
-        "and output size are execution facts, not results."
-    )
-    st.dataframe(
-        [
-            {
-                "Arm": row.arm_label,
-                "Fleet seed": row.fleet_seed,
-                "State": row.state,
-                "Elapsed (s)": row.elapsed_seconds,
-                "Output (bytes)": row.output_bytes,
-                "Run id": row.run_id,
-            }
-            for row in rows
-        ],
-        hide_index=True,
-        width="stretch",
-    )
-    with st.expander("Advanced: per-cell recorded detail"):
-        st.dataframe(
-            [{"Run id": row.run_id, "State": row.state, "Detail": row.detail} for row in rows],
-            hide_index=True,
-            width="stretch",
+    with st.expander("Synthetic CSV example"):
+        st.code(EXAMPLE, language=None)
+        st.caption(
+            "Use IDs of 1–64 letters or digits (ASCII), with dots, underscores or hyphens "
+            "allowed after the first character. Use nonnegative numbers and a decimal point "
+            "for fractions. Limit input to 1,000,000 characters."
         )
-
-
-def _render_usage(view: CampaignReceiptView) -> None:
-    usage = budget_usage(view.receipt)
-    st.subheader("Budget usage")
+    text = st.text_area("Campaign CSV", key="campaigns_csv")
+    if not text.strip():
+        return
+    try:
+        campaign = parse_campaign(text)
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+    source = "Synthetic example" if text.strip() == EXAMPLE.strip() else "User input"
+    st.text(f"{source} · {campaign.name} · SHA-256 {sha256(text.encode()).hexdigest()}")
+    summaries = campaign.summaries()
     columns = st.columns(4)
-    columns[0].metric("Declared cells", usage.planned_cell_count)
-    columns[1].metric("Admitted", usage.admitted_cell_count)
-    columns[2].metric("Output bytes", usage.total_output_bytes)
-    columns[3].metric("Elapsed seconds", round(usage.total_elapsed_seconds, 1))
-    st.caption(usage.ceilings_unavailable_reason)
-
-
-def _render_recorded_notes(view: CampaignReceiptView) -> None:
-    receipt = view.receipt
-    st.subheader("Recorded notes")
-    if receipt.findings:
-        st.markdown("**Findings recorded by the run**")
-        for item in receipt.findings:
-            st.markdown(f"- {item}")
-    else:
-        st.caption("The run recorded no findings.")
-    st.markdown("**Limitations recorded by the run**")
-    for item in receipt.limitations:
-        st.markdown(f"- {item}")
+    columns[0].metric("Recorded runs", len(campaign.runs))
+    columns[1].metric("Variants", len(summaries))
+    seconds, size = campaign.elapsed_s, campaign.output_bytes
+    columns[2].metric("Sum of run times (s)", seconds if seconds is not None else "Unavailable")
+    columns[3].metric("Output bytes", str(size) if size is not None else "Unavailable")
+    st.caption(
+        "Totals require a value for every run. Concurrent runs can overlap, so summed "
+        "run times may exceed wall time. Budget limits are unavailable."
+    )
+    st.subheader("Outcomes by variant")
+    figure = go.Figure()
+    for status in STATUSES:
+        figure.add_bar(
+            name=status,
+            x=[row["Variant"] for row in summaries],
+            y=[row[status] for row in summaries],
+        )
+    figure.update_layout(barmode="stack", yaxis_title="Runs", xaxis_type="category")
+    st.plotly_chart(figure, width="stretch")
+    st.dataframe(summaries, hide_index=True, width="stretch")
+    st.subheader("Recorded runs")
+    st.dataframe([asdict(run) for run in campaign.runs], hide_index=True, width="stretch")
