@@ -206,25 +206,38 @@ def _stages(base: Execution, alternative: Execution) -> None:
     style = """
     <style>
     .tt-stage {font-size:.92rem;margin-bottom:.75rem;line-height:1.5;
-      font-variant-numeric:tabular-nums}
+      font-variant-numeric:tabular-nums;
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
     .tt-stage>div {position:relative;display:flex;
       background:color-mix(in srgb,currentColor 7%,transparent);
-      border-radius:.35rem;height:1.05rem;margin:.45rem 0 .8rem}
+      border:1px solid color-mix(in srgb,currentColor 16%,transparent);
+      border-radius:.375rem;height:1.05rem;margin:.45rem 0 .2rem;overflow:hidden}
     .tt-stage i {display:block;height:100%}
-    .tt-stage b {position:absolute;width:2px;background:currentColor;height:1.65rem;top:-.3rem}
-    .tt-stage i:nth-child(1) {background:#507dad}
-    .tt-stage i:nth-child(2) {background:#e3a13b}
-    .tt-stage i:nth-child(3) {background:#0d9e89}
-    .tt-stage i:nth-child(4) {background:#9a7ac3}
+    .tt-stage b {position:absolute;width:0;top:-.3rem;height:1.65rem;
+      border-left:2px dashed #526b91}
+    .tt-stage i:nth-child(1) {background:#006b64}
+    .tt-stage i:nth-child(2) {background:#9fb0c3}
+    .tt-stage i:nth-child(3) {background:#172b40}
+    .tt-stage i:nth-child(4) {background:#526b91}
+    .tt-stage small {display:flex;justify-content:space-between;font-size:.78rem;
+      opacity:.75;margin:0 0 .8rem;font-variant-numeric:tabular-nums}
     .tt-key {display:flex;gap:1rem;flex-wrap:wrap;font-size:.85rem;margin-bottom:1.1rem}
     .tt-key span:before {content:"";display:inline-block;width:.72rem;height:.72rem;
-      margin-right:.4rem;background:var(--tt-stage);border-radius:.16rem}
+      margin-right:.4rem;background:var(--tt-stage);border-radius:.16rem;
+      border:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+    @media (prefers-color-scheme:dark) {
+      .tt-stage i:nth-child(1) {background:#3aa08f}
+      .tt-stage i:nth-child(2) {background:#5c7186}
+      .tt-stage i:nth-child(3) {background:#d7e3ef}
+      .tt-stage i:nth-child(4) {background:#9db4d6}
+      .tt-stage b {border-left-color:#9db4d6}
+    }
     </style>
     <div class="tt-key">
-        <span style="--tt-stage:#507dad">Upload</span>
-        <span style="--tt-stage:#e3a13b">Wait</span>
-        <span style="--tt-stage:#0d9e89">Compute</span>
-        <span style="--tt-stage:#9a7ac3">Return</span>
+        <span style="--tt-stage:#006b64">Upload</span>
+        <span style="--tt-stage:#9fb0c3">Wait</span>
+        <span style="--tt-stage:#172b40">Compute</span>
+        <span style="--tt-stage:#526b91">Return</span>
     </div>"""
     markup = []
     details = []
@@ -235,9 +248,14 @@ def _stages(base: Execution, alternative: Execution) -> None:
         if event.available_us is not None:
             title += f" · {_ms(event.elapsed_us)} ms"
         bars = "".join(f'<i style="width:{100 * (part or 0) / scale:.8f}%"></i>' for part in parts)
+        ticks = (
+            f'<small aria-hidden="true"><span>0 ms</span>'
+            f"<span>{_ms(int(scale / 2))} ms</span>"
+            f"<span>{_ms(scale)} ms · common scale</span></small>"
+        )
         markup.append(
             f'<div class="tt-stage">{escape(title)}<div aria-hidden="true">{bars}'
-            f'<b style="left:calc({100 * budget / scale:.8f}% - 1px)"></b></div></div>'
+            f'<b style="left:calc({100 * budget / scale:.8f}% - 1px)"></b></div>{ticks}</div>'
         )
         details.append(
             {
