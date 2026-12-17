@@ -154,7 +154,8 @@ def render_task_timeline(history: TaskTimeline, filters: ReplayFilters) -> None:
             render_queue_lab(history, None)
         return
     trace = history.trace(index)
-    st.html(card_html(trace_card(trace)))
+    with st.container(border=True):
+        st.html(card_html(trace_card(trace)))
     if filters.rsu_id is not None and filters.rsu_id != trace.rsu_id:
         st.caption(
             "The RSU filter affects the counts and charts. The timeline follows only "
