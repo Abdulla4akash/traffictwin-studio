@@ -539,6 +539,66 @@ check("an empty task filter clears old details and missing frames never enable p
   assert.ok(text(ids.get("task-context")).includes("Vehicle samples unavailable"));
 });
 
+check("latency figures open both interpolating requests and the corresponding vehicle", () => {
+  const {ids} = boot();
+  ids.get("metrics").all("button")[1].dispatch("click");
+  assert.equal(ids.get("breakdown-mode").value, "latency");
+  const context = ids.get("measurement-context");
+  assert.match(text(context), /P95 · 458\.797 ms · 12 timed tasks of 54/);
+  assert.match(text(context), /55% of 454\.702 ms and 45% of 463\.803 ms/);
+  const task = ids.get("breakdown-task");
+  assert.deepEqual(task.options.map(o => o.value), ["task-stressed_demand-0044", "task-stressed_demand-0047"]);
+  ids.get("breakdown-p").value = "99";
+  ids.get("breakdown-p").dispatch("change");
+  assert.match(text(context), /P99 · 462\.802 ms/);
+  ids.get("latency-group").value = "all";
+  ids.get("latency-group").dispatch("change");
+  assert.equal(task.options.length, 12);
+  assert.equal(task.value, "task-stressed_demand-0047");
+  ids.get("open-pair").dispatch("click");
+  assert.equal(ids.get("vehicle").value, "veh-007");
+  assert.equal(ids.get("at-time").textContent, "270 s");
+});
+
+check("a queue peak keeps measured times separate from nearby infrastructure arrivals", () => {
+  const {ids} = boot();
+  ids.get("metrics").all("button")[2].dispatch("click");
+  assert.equal(ids.get("breakdown-mode").value, "peak");
+  const peak = ids.get("peak-sample");
+  assert.equal(peak.options.length, 22);
+  peak.selectedIndex = peak.options.findIndex(o => text(o).includes("rsu-1 · 150 s"));
+  peak.dispatch("change");
+  assert.match(text(ids.get("measurement-context")), /11 tied peak samples/);
+  assert.ok(ids.get("breakdown-task").options.some(o => o.value === "task-stressed_demand-0027"));
+  ids.get("open-peak").dispatch("click");
+  assert.equal(ids.get("at-time").textContent, "150 s");
+  assert.equal(ids.get("replay-both").getAttribute("aria-pressed"), "true");
+  ids.get("scenario").value = "partial_evidence";
+  ids.get("scenario").dispatch("change");
+  ids.get("inspect-tasks").dispatch("click");
+  ids.get("breakdown-mode").value = "peak";
+  ids.get("breakdown-mode").dispatch("change");
+  assert.equal(ids.get("open-peak").hidden, true);
+  assert.equal(ids.get("breakdown-task").options.length, 0);
+  assert.match(text(ids.get("measurement-context")), /No recorded/);
+});
+
+check("speed-only recommendations respect the shared budget and worst-case result", () => {
+  const {ids} = boot();
+  const status = ids.get("allocation-best");
+  assert.match(text(status), /Cheapest qualifying split · rsu-1 \+1, rsu-2 \+1 · 10 credits/);
+  ids.get("budget").value = 5;
+  ids.get("budget").dispatch("input");
+  assert.match(text(status), /Strongest affordable split · rsu-1 \+1, rsu-2 \+0/);
+  ids.get("budget").value = 0;
+  ids.get("budget").dispatch("input");
+  assert.equal(ids.get("allocation-table").all("tbody")[0].children.length, 1);
+  ids.get("scenario").value = "partial_evidence";
+  ids.get("scenario").dispatch("change");
+  assert.equal(ids.get("plan-body").hidden, true);
+});
+
+
 let failed = 0;
 for (const [name, fn] of checks) {
   try {

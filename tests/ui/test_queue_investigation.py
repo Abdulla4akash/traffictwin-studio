@@ -53,7 +53,7 @@ def test_peak_sample_window_and_task_selection(bundles: tuple[Path, Path]) -> No
     peak.set_value(120.0).run()
     assert not app.exception
     assert app.session_state["result"] == ("variation", None, 120.0)
-    assert any("2 infrastructure tasks executing at rsu-1" in c.value for c in app.caption)
+    assert any("2 infrastructure tasks targeting rsu-1" in c.value for c in app.caption)
     assert any("does not mean a task was in the sampled queue" in c.value for c in app.caption)
     task = app.selectbox(key="peaks_task_variation")
     assert task.options[0].startswith("90.156 s (−29.844 s) · veh-017")

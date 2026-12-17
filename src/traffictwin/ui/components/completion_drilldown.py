@@ -229,7 +229,14 @@ def _render_selected(
     )
     if row is None:
         return None
-    task = by_row[row]
+    return render_task_record(key, side, analysis, by_row[row])
+
+
+def render_task_record(
+    key: str, side: Side, analysis: BundleAnalysis, task: DrilldownTask
+) -> tuple[Side, DrilldownTask] | None:
+    """Check the selected source and expose the same task-to-replay action in each view."""
+    fingerprint = analysis.validation.fingerprint
     try:
         timeline = _timeline(str(analysis.source_path), fingerprint, analysis)
     except ValueError:
@@ -263,14 +270,32 @@ def render_completion_drilldown(
 
     if not (baseline.analysis_ready or variation.analysis_ready):
         return None
-    focus = variation if variation.analysis_ready else baseline
-    opened = st.toggle(
-        analysis_summary(focus),
-        key=f"{key}_open",
-        help="Lists the task records behind the completion measurement for either run.",
-    )
-    if not opened:
+    if not completion_opener(baseline, variation, key=key):
         return None
+    return render_completion_records(baseline, variation, key=key)
+
+
+def _clear_measure(key: str) -> None:
+    if st.session_state.get(f"{key}_open"):
+        st.session_state[f"{key}_measure"] = None
+
+
+def completion_opener(baseline: BundleAnalysis, variation: BundleAnalysis, *, key: str) -> bool:
+    focus = variation if variation.analysis_ready else baseline
+    return bool(
+        st.toggle(
+            analysis_summary(focus),
+            key=f"{key}_open",
+            on_change=_clear_measure,
+            args=(key,),
+            help="Lists the task records behind the completion measurement for either run.",
+        )
+    )
+
+
+def render_completion_records(
+    baseline: BundleAnalysis, variation: BundleAnalysis, *, key: str
+) -> tuple[Side, DrilldownTask] | None:
     with st.container(border=True, key=f"{key}_panel"):
         analysis, side = _choose_run(key, baseline, variation)
         drilldown = _cached(analysis)

@@ -14,9 +14,11 @@ import pytest
 
 from traffictwin.demo.workspace import initialise_workspace
 from traffictwin.ingestion.bundle import validate_bundle
+from traffictwin.metrics.statistics import percentile_linear
 from traffictwin.release.deployment import _site_document, stage_synthetic_demo_site
 from traffictwin.rendering.task_timeline import trace_card
 from traffictwin.resources import EXAMPLES
+from traffictwin.synthetic.queue_allocation import score_allocation
 from traffictwin.synthetic.queue_lab import CASES, QueueSettings, compare_plans, explain_change
 from traffictwin.task_timeline import TaskTimeline
 from traffictwin.ui.source_links import REPOSITORY_URL
@@ -163,11 +165,49 @@ def test_static_demo_uses_exact_inputs_and_keeps_previous_site_on_failure(tmp_pa
                 "time": trace.arrival_s,
                 "card": json.loads(json.dumps(asdict(trace_card(trace)))),
             }
+        details = run["investigation"]
+        assert details["targets"] == {
+            task.task_id: unit
+            for i, task in enumerate(history.tasks)
+            if (unit := history.trace(i).rsu_id) is not None
+        }
+        timed = sorted(
+            (task.latency_ms, task.task_id)
+            for task in history.tasks
+            if task.latency_ms is not None and task.latency_ms >= 0
+        )
+        assert [(row["ms"], row["task"]) for row in details["timed"]] == timed
+        for p in (95, 99):
+            rank = details["percentiles"][str(p)]
+            assert rank["value"] == percentile_linear([ms for ms, _ in timed], p / 100)
+            weight = rank["upper_percent"] / 100
+            assert rank["value"] == pytest.approx(
+                timed[rank["lower"]][0] * (1 - weight) + timed[rank["upper"]][0] * weight
+            )
+        queues: dict[str, list[tuple[float, float]]] = {}
+        for sample in validated.canonical.infrastructure:
+            if sample.queue_length is not None:
+                queues.setdefault(sample.rsu_id, []).append(
+                    (sample.timestamp_s, sample.queue_length)
+                )
+        assert [peak["rsu"] for peak in details["peaks"]] == sorted(queues)
+        for peak in details["peaks"]:
+            samples = queues[peak["rsu"]]
+            assert peak["maximum"] == max(value for _, value in samples)
+            assert peak["times"] == sorted(t for t, value in samples if value == peak["maximum"])
         planner = run["planner"]
         if run is partial:
-            assert planner is None
+            assert planner is None and not details["allocations"] and not details["peaks"]
             continue
         report = compare_plans(history, QueueSettings())
+        allocations = details["allocations"]
+        assert len({tuple(row["allocation"].items()) for row in allocations}) == 3 ** len(
+            {job.target for job in report.workload}
+        )
+        for plan in allocations:
+            score = score_allocation(report.workload, 0, report.settings, plan["allocation"])
+            assert plan["cost"] == score.cost and plan["cases"] == list(score.successes)
+            assert plan["minimum"] == min(score.successes)
         assert planner["settings"] == report.settings.model_dump()
         assert planner["offers"] == [asdict(job) for job in report.workload]
         assert planner["excluded"] == len(history.tasks) - len(report.workload)

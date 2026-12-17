@@ -7,6 +7,7 @@ from fractions import Fraction
 
 import pytest
 
+from traffictwin.canonical.records import TaskRecord
 from traffictwin.evidence.availability import EvidenceStatus
 from traffictwin.metrics.statistics import percentile_linear
 from traffictwin.synthetic.bundles import write_synthetic_bundle
@@ -16,6 +17,7 @@ from traffictwin.ui.services import validate_bundle_for_ui
 from traffictwin.ui.services.latency_investigation import (
     NEIGHBOURS,
     TAIL_LIMIT,
+    PercentileLabel,
     RecordedPercentile,
     build_latency_investigation,
     distribution,
@@ -38,7 +40,7 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, BundleAnalysis]:
     }
 
 
-def _with_tasks(analysis: BundleAnalysis, tasks: list) -> BundleAnalysis:  # type: ignore[type-arg]
+def _with_tasks(analysis: BundleAnalysis, tasks: list[TaskRecord]) -> BundleAnalysis:
     validation = analysis.validation
     changed = replace(
         validation, canonical=validation.canonical.model_copy(update={"tasks": tasks})
@@ -66,10 +68,10 @@ def _task(
     )
 
 
-def _recorded(label: str, values: list[float]) -> RecordedPercentile:
+def _recorded(label: PercentileLabel, values: list[float]) -> RecordedPercentile:
     fraction = 0.95 if label == "P95" else 0.99
     key = f"task.latency.{label.lower()}_ms"
-    return RecordedPercentile(  # type: ignore[arg-type]
+    return RecordedPercentile(
         label, key, percentile_linear(values, fraction), len(values), "available"
     )
 
@@ -86,24 +88,26 @@ def _recorded(label: str, values: list[float]) -> RecordedPercentile:
 def test_reproduces_recorded_engine_values(
     runs: dict[str, BundleAnalysis],
     name: str,
-    label: str,
+    label: PercentileLabel,
     n: int,
     position: Fraction,
     lower_weight: Fraction,
 ) -> None:
     analysis = runs[name]
-    metric = analysis.metrics.by_key()[f"task.latency.{label.lower()}_ms"]  # type: ignore[union-attr]
-    item = build_latency_investigation(analysis, label)  # type: ignore[arg-type]
+    assert analysis.metrics is not None
+    metric = analysis.metrics.by_key()[f"task.latency.{label.lower()}_ms"]
+    item = build_latency_investigation(analysis, label)
     assert item.unavailable is None and item.matches_recorded
     assert item.recorded.value == metric.value and item.recorded.sample_size == n
     assert item.timed == n and item.recomputed == metric.value
     assert item.position == position and item.lower_weight == lower_weight
-    assert item.lower_weight + item.upper_weight == 1  # type: ignore[operator]
+    assert item.upper_weight is not None
+    assert item.lower_weight + item.upper_weight == 1
     lower, upper = item.lower, item.upper
     assert lower and upper and upper.position == lower.position + 1
     rebuilt = (
         float(item.lower_weight) * lower.latency_ms + float(item.upper_weight) * upper.latency_ms
-    )  # type: ignore[arg-type]
+    )
     assert rebuilt == pytest.approx(metric.value, rel=1e-12)
     # Every shown task is the canonical drill-down record, with distinct ID and source row.
     canonical = {t.index: t for t in build_task_drilldown(analysis).tasks}
@@ -113,7 +117,8 @@ def test_reproduces_recorded_engine_values(
     assert [r.latency_ms for r in item.tail] == sorted(
         (r.latency_ms for r in item.tail), reverse=True
     )
-    assert all(r.latency_ms >= metric.value for r in item.tail)  # type: ignore[operator]
+    assert isinstance(metric.value, float)
+    assert all(r.latency_ms >= metric.value for r in item.tail)
     assert len(item.neighbourhood) <= 2 * NEIGHBOURS + 2
     assert sum(b.count for b in item.distribution) == n
 
@@ -143,7 +148,8 @@ def test_untimed_invalid_and_unfinished_timed_follow_the_engine(
         update={"completed": False, "latency_ms": 9999.0}
     )
     analysis = _with_tasks(base, changed)
-    metric = analysis.metrics.by_key()["task.latency.p99_ms"]  # type: ignore[union-attr]
+    assert analysis.metrics is not None
+    metric = analysis.metrics.by_key()["task.latency.p99_ms"]
     item = build_latency_investigation(analysis, "P99")
     assert item.matches_recorded and item.recorded.value == metric.value
     assert item.timed == metric.metadata["sample_count"] == 29
@@ -206,18 +212,19 @@ def test_mismatched_or_missing_records_refuse(runs: dict[str, BundleAnalysis]) -
     assert wrong_value.unavailable and not wrong_value.matches_recorded and not wrong_value.tail
 
     analysis = runs["baseline"]
-    stale = analysis.metrics.model_copy(update={"input_fingerprint": "other"})  # type: ignore[union-attr]
+    assert analysis.metrics is not None
+    stale = analysis.metrics.model_copy(update={"input_fingerprint": "other"})
     assert "different source" in (
         recorded_percentile(replace(analysis, metrics=stale), "P95").unavailable or ""
     )
     assert recorded_percentile(replace(analysis, metrics=None), "P99").unavailable
-    redefined = analysis.metrics.model_copy(  # type: ignore[union-attr]
+    redefined = analysis.metrics.model_copy(
         update={
             "results": [
                 m.model_copy(update={"metadata": {**m.metadata, "percentile_fraction": 0.9}})
                 if m.metric_key == "task.latency.p95_ms"
                 else m
-                for m in analysis.metrics.results  # type: ignore[union-attr]
+                for m in analysis.metrics.results
             ]
         }
     )

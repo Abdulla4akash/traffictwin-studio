@@ -2,7 +2,7 @@
 
 **Compare traffic and edge-computing scenarios, then follow a result back to its source.**
 
-TrafficTwin Studio is a local research workbench for traffic and vehicular edge computing (VEC). Follow a computing request from a vehicle to a roadside unit, compare offloading policies and see which upgrades meet your deadline target within budget.
+TrafficTwin Studio is a local research workbench for traffic and vehicular edge computing (VEC). [Trace a high latency or queue peak](docs/user_guide.md#investigate-a-measurement) to individual requests, replay two runs together and [find roadside upgrades](docs/queue_planner.md#allocate-blocks-by-roadside-unit) that fit a budget.
 
 [**Try TrafficTwin**](https://abdulla4akash.github.io/traffictwin-studio/) · [Compare queue plans](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90) · [Offline demo](examples/TrafficTwin-demo.zip?raw=true) · [First comparison](docs/demo_quickstart.md) · [Examples](examples/README.md) · [User guide](docs/user_guide.md) · [CLI](docs/reference/generated/command_index.md) · [Python API](docs/api_reference.md) · [All documentation](docs/index.md)
 

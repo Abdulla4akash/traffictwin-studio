@@ -10,10 +10,9 @@ from traffictwin.metrics.comparison import ComparisonReport
 from traffictwin.provenance.completeness import provenance_completeness_report_to_csv
 from traffictwin.provenance.differences import difference_contribution_report_to_csv
 from traffictwin.ui.components.badges import badge_markdown, provenance_badge
-from traffictwin.ui.components.completion_drilldown import render_completion_drilldown
 from traffictwin.ui.components.first_run import first_run_guidance
+from traffictwin.ui.components.investigation import render_investigation
 from traffictwin.ui.components.pair_export import render_pair_export
-from traffictwin.ui.components.paired_replay import render_paired_replay
 from traffictwin.ui.components.scenario_preview import comparison_table
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import activate_page
@@ -190,10 +189,7 @@ def render() -> None:
             "The JSON contains all metrics. Differences alone do not establish cause."
         )
         with st.container(gap="small"):
-            selected = render_completion_drilldown(baseline, variation, key="compare_drill")
-            timestamp = render_paired_replay(
-                baseline, variation, key="compare_paired", selected=selected
-            )
+            timestamp, selected_task_id = render_investigation(baseline, variation, key="compare")
         with st.container(horizontal=True):
             st.download_button(
                 "Download comparison JSON",
@@ -236,7 +232,7 @@ def render() -> None:
                 variation,
                 key="compare",
                 time_s=timestamp,
-                task_id=selected[1].task_id if selected else None,
+                task_id=selected_task_id,
             )
         _render_compatibility(report)
     with metrics_tab:

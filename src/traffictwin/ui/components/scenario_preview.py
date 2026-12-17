@@ -15,8 +15,7 @@ from traffictwin.metrics.comparison import ComparisonReport, ComparisonStatus, M
 from traffictwin.metrics.results import MetricCollection, MetricStatus, MetricValue
 from traffictwin.reporting.readout import format_measurement
 from traffictwin.task_timeline import TaskTimeline
-from traffictwin.ui.components.completion_drilldown import render_completion_drilldown
-from traffictwin.ui.components.paired_replay import render_paired_replay
+from traffictwin.ui.components.investigation import render_investigation
 from traffictwin.ui.components.queue_lab import render_queue_lab
 from traffictwin.ui.labels import UiPage
 from traffictwin.ui.navigation import open_run_pair
@@ -383,9 +382,6 @@ def render_scenario_preview(workspace: Path) -> None:
                     args=(pair.baseline.source_path, pair.variation.source_path, page),
                 )
         with st.container(gap="small"):
-            selected = render_completion_drilldown(pair.baseline, pair.variation, key="home_drill")
-            render_paired_replay(
-                pair.baseline, pair.variation, key="home_paired", selected=selected
-            )
+            render_investigation(pair.baseline, pair.variation, key="home")
             render_queue_lab(TaskTimeline(pair.variation.validation), None, home=True)
         _render_identity(pair)

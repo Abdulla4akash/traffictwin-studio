@@ -60,7 +60,11 @@ In the installed app, enable **Custom per-RSU allocation** under **Compare queue
 
 The table uses the selected workload case for per-unit successes, rejections and mean wait from upload to service. Rejected requests have no service start and do not enter that mean. **Lowest of five** is the minimum on-time count across cases. **Gained and lost task IDs** identifies requests whose outcome changed relative to the reference.
 
-The planner scores the entered allocation separately from the fixed menu. The lowest-cost label applies only to the menu. Use **Download custom allocation** to save the inputs and schedules. Reopen the same source with the same settings, then choose **Check a saved allocation → Recalculate** to reproduce the file.
+Choose **Suggest allocations** to try zero, one or two extra speed blocks at each unit. With the default 90% target and 10 credits, one block at each unit gets all 28 requests back on time in all five modeled cases. **Apply** fills in the controls. You can still edit the split or clear the suggestions.
+
+The search ranks qualifying plans by cost. If no tested plan qualifies, it ranks by the fewest successes across the five cases, then nominal successes and cost. It checks every affordable allocation up to 20,000. Larger searches show how many plans were checked and may miss a better split. The offline explorer lists all affordable splits for its small examples under **Find the best split between roadside units**.
+
+The fixed menu also includes other policies. Its lowest-cost label is separate from the speed-only search. Use **Download custom allocation** to save the inputs and schedules. Reopen the same source with the same settings, then choose **Check a saved allocation → Recalculate** to reproduce the file.
 
 ### Try a change partway through the run
 

@@ -74,12 +74,15 @@ function showMetrics() {
     const block = element("section", undefined, "stat");
     const ratio = key === "task.completion.rate";
     const reading = element("strong", value, value === "Unavailable" ? "unavailable" : "");
-    if (ratio && current.tasks.length) {
+    const mode = ratio ? "tasks" : key === "task.latency.p95_ms" ? "latency" :
+      key === "infra.queue_length.max" ? "peak" : null;
+    if (mode && current.tasks.length && value !== "Unavailable") {
       const inspect = element("button", value);
       inspect.type = "button";
-      inspect.setAttribute("aria-label", "Inspect tasks behind " + value + " completion");
+      inspect.setAttribute("aria-label", ratio ? "Inspect tasks behind " + value + " completion" :
+        "Inspect " + label + " · " + value);
       inspect.setAttribute("aria-controls", "task-breakdown");
-      inspect.addEventListener("click", () => openBreakdown());
+      inspect.addEventListener("click", () => openBreakdown(mode));
       reading.replaceChildren(inspect);
     }
     const before = element("p", "Baseline ");
@@ -700,8 +703,24 @@ const breakdownTask = byId("breakdown-task");
 const reviewedRun = () => breakdownRun.value === "base" ? baseline : current;
 let records = [];
 
-function openBreakdown() {
+const breakdownMode = byId("breakdown-mode");
+const percentile = byId("breakdown-p");
+const latencyGroup = byId("latency-group");
+const peakSample = byId("peak-sample");
+const peakWindow = byId("peak-window");
+const peakButton = byId("open-peak");
+let peaks = [];
+let peakFrame = -1;
+
+function openBreakdown(mode = "tasks") {
   pause();
+  breakdownMode.replaceChildren(new Option("Task completion", "tasks"),
+    new Option("Task latency", "latency"), new Option("Peak queue", "peak"));
+  breakdownMode.value = mode;
+  percentile.replaceChildren(new Option("P95", "95"), new Option("P99", "99"));
+  latencyGroup.replaceChildren(new Option("Contributors", "contributors"),
+    new Option("All timed tasks", "all"));
+  peakWindow.replaceChildren(...[30, 15, 60, 120].map(n => new Option("±" + n + " s", n)));
   breakdownRun.replaceChildren(new Option(current.name, "variation"), new Option("Baseline", "base"));
   byId("task-breakdown").hidden = false;
   byId("inspect-tasks").setAttribute("aria-expanded", "true");
@@ -716,6 +735,16 @@ function closeBreakdown() {
 }
 function chooseRun() {
   const run = reviewedRun();
+  const mode = breakdownMode.value;
+  byId("outcome-filter").hidden = byId("vehicle-filter").hidden = mode !== "tasks";
+  byId("percentile-filter").hidden = byId("latency-filter").hidden = mode !== "latency";
+  byId("peak-filter").hidden = byId("window-filter").hidden = mode !== "peak";
+  peaks = (run.investigation?.peaks ?? []).flatMap(row =>
+    row.times.map(time => ({rsu:row.rsu, time, maximum:row.maximum, ties:row.times.length})));
+  peaks.sort((a,b) => b.maximum - a.maximum || a.time - b.time || a.rsu.localeCompare(b.rsu));
+  peakSample.replaceChildren(...peaks.map((sample,i) =>
+    new Option(sample.rsu + " · " + number(sample.time,3) + " s · " + sample.maximum + " waiting", i)));
+  peakSample.disabled = peakWindow.disabled = !peaks.length;
   const outcomes = new Map();
   for (const task of run.tasks) {
     const key = task.card.outcome;
@@ -730,12 +759,66 @@ function chooseRun() {
     ...[...new Set(run.tasks.map(t => t.vehicle))].sort().map(id => new Option(id, id)));
   filterRecords();
 }
+function latencyRecords(run, context) {
+  const data = run.investigation;
+  const p = data?.percentiles[percentile.value];
+  if (!p) {
+    context.textContent = "This run has no supported latency percentile.";
+    return [];
+  }
+  const low = data.timed[p.lower], high = data.timed[p.upper];
+  const calculation = p.lower === p.upper ?
+    "The percentile lands on rank " + (p.lower + 1) + "." :
+    "The two neighbouring observations contribute " + (100 - p.upper_percent) + "% of " +
+    number(low.ms, 3) + " ms and " + p.upper_percent + "% of " + number(high.ms, 3) + " ms.";
+  context.textContent = "P" + percentile.value + " · " + number(p.value, 3) + " ms · " +
+    data.timed.length + " timed tasks of " + run.tasks.length + ". " + calculation;
+  const selected = latencyGroup.value === "all" ? data.timed.slice().reverse() :
+    data.timed.slice(p.lower, p.upper + 1);
+  return selected.map(row => run.tasks.find(t => t.id === row.task)).filter(Boolean);
+}
+function nearbyRecords(run, context) {
+  const peak = peaks[peakSample.selectedIndex];
+  if (!peak) {
+    context.textContent = "No recorded roadside queue samples are available for this run.";
+    return [];
+  }
+  const radius = Number(peakWindow.value);
+  peakFrame = current.frames.findIndex(f => f.time === peak.time &&
+    baseline.frames.some(b => b.time === peak.time));
+  if (peakFrame >= 0) {
+    peakButton.hidden = false;
+    peakButton.textContent = "Replay both at " + number(peak.time,3) + " s";
+  }
+  const matches = run.tasks.filter(t => run.investigation.targets[t.id] === peak.rsu &&
+    Math.abs(t.time - peak.time) <= radius);
+  context.textContent = peak.rsu + " · " + peak.maximum + " waiting at " + number(peak.time,3) +
+    " s · " + (peak.ties === 1 ? "one peak sample" : peak.ties + " tied peak samples") +
+    ". " + matches.length + " nearby requests targeted this unit. " +
+    "Arrival times alone cannot identify which requests were waiting.";
+  return matches;
+}
 function filterRecords() {
-  records = reviewedRun().tasks.filter(t =>
-    (!breakdownOutcome.value || t.card.outcome === breakdownOutcome.value) &&
-    (!breakdownVehicle.value || t.vehicle === breakdownVehicle.value));
+  const run = reviewedRun();
+  const context = byId("measurement-context");
+  peakFrame = -1;
+  peakButton.hidden = true;
+  context.hidden = breakdownMode.value === "tasks";
+  const latencies = new Map();
+  if (breakdownMode.value === "latency") {
+    records = latencyRecords(run, context);
+    for (const entry of run.investigation?.timed ?? []) latencies.set(entry.task, entry.ms);
+  } else if (breakdownMode.value === "peak") {
+    records = nearbyRecords(run, context);
+  } else {
+    context.textContent = "";
+    records = run.tasks.filter(t =>
+      (!breakdownOutcome.value || t.card.outcome === breakdownOutcome.value) &&
+      (!breakdownVehicle.value || t.vehicle === breakdownVehicle.value));
+  }
   breakdownTask.replaceChildren(...records.map(t =>
-    new Option(t.id + " · " + number(t.time, 3) + " s · " + t.vehicle, t.id)));
+    new Option((latencies.has(t.id) ? number(latencies.get(t.id),3) + " ms · " : "") +
+      t.id + " · " + number(t.time, 3) + " s · " + t.vehicle, t.id)));
   breakdownTask.disabled = records.length === 0;
   showRecord();
 }
@@ -755,7 +838,9 @@ function showRecord() {
   history.hidden = !task;
   if (!task) {
     history.replaceChildren();
-    status.textContent = "No matching requests. Choose another outcome or vehicle.";
+    status.textContent = breakdownMode.value === "tasks" ?
+      "No matching requests. Choose another outcome or vehicle." :
+      "No matching task records for this selection.";
     return;
   }
   status.textContent = "Record " + (breakdownTask.selectedIndex + 1) + " of " + records.length +
@@ -783,7 +868,7 @@ function visitRecord(both) {
     setFrame(index);
   } else {
     if (reviewedRun() !== current) return;
-    taskFilter.value = breakdownOutcome.value;
+    taskFilter.value = breakdownMode.value === "tasks" ? breakdownOutcome.value : "";
     prepareTasks();
     selectTask(task);
   }
@@ -797,6 +882,21 @@ byId("inspect-tasks").addEventListener("click", () => {
 });
 byId("close-breakdown").addEventListener("click", closeBreakdown);
 breakdownRun.addEventListener("change", chooseRun);
+breakdownMode.addEventListener("change", chooseRun);
+for (const control of [percentile, latencyGroup, peakSample, peakWindow]) {
+  control.addEventListener("change", filterRecords);
+}
+peakButton.addEventListener("click", () => {
+  if (peakFrame < 0 || peakButton.hidden) return;
+  pause();
+  setPaired(true);
+  taskFilter.value = "";
+  taskPin = null;
+  prepareTasks();
+  setFrame(peakFrame);
+  byId("replay").focus({preventScroll:true});
+  byId("replay").scrollIntoView({block:"start"});
+});
 breakdownOutcome.addEventListener("change", filterRecords);
 breakdownVehicle.addEventListener("change", filterRecords);
 breakdownTask.addEventListener("change", showRecord);
@@ -846,6 +946,44 @@ function preparePlans() {
   drawPlan();
 }
 
+function drawAllocationSearch(total, within, meets) {
+  const rows = current.investigation?.allocations ?? [];
+  byId("allocation-comparison").hidden = !rows.length;
+  if (!rows.length) return;
+  const ranked = rows.filter(within);
+  const targetMet = ranked.some(meets);
+  ranked.sort((a,b) => Number(meets(b)) - Number(meets(a)) ||
+    (meets(a) ? a.cost - b.cost : 0) || b.minimum - a.minimum ||
+    b.cases[0] - a.cases[0] || a.cost - b.cost);
+  const chosen = ranked[0];
+  const units = Object.keys(chosen.allocation).sort();
+  const ties = ranked.filter(r => r.minimum === chosen.minimum && r.cost === chosen.cost &&
+    r.cases[0] === chosen.cases[0]).length;
+  byId("allocation-best").textContent = (targetMet ? "Cheapest qualifying split" :
+    "Target out of reach. Strongest affordable split") + " · " +
+    units.map(unit => unit + " +" + chosen.allocation[unit]).join(", ") + " · " +
+    chosen.cost + " credits · " + ranked.length + " of " + rows.length + " splits affordable" +
+    (ties > 1 ? " · " + ties + " tied for first" : "");
+  const head = element("thead");
+  const labels = element("tr");
+  for (const name of [...units, "Cost", "Nominal", "Lowest of five", "Target"]) {
+    const th = element("th", name);
+    th.scope = "col";
+    labels.append(th);
+  }
+  head.append(labels);
+  const body = element("tbody");
+  for (const plan of ranked) {
+    const tr = element("tr");
+    for (const value of [...units.map(id => "+" + plan.allocation[id]), plan.cost,
+         plan.cases[0] + " / " + total, plan.minimum + " / " + total, meets(plan) ? "Met" : "Missed"]) {
+      tr.append(element("td", value));
+    }
+    body.append(tr);
+  }
+  byId("allocation-table").replaceChildren(head,body);
+}
+
 function drawPlan() {
   if (!current.planner) return;
   const {plans, offers} = current.planner;
@@ -856,6 +994,7 @@ function drawPlan() {
   byId("target-label").textContent = target.value + "%";
   budget.setAttribute("aria-valuetext", budget.value + " credits");
   target.setAttribute("aria-valuetext", target.value + "%");
+  drawAllocationSearch(total, within, meets);
   const shortlist = plans.filter(p => within(p) && meets(p));
   const cost = Math.min(...shortlist.map(p => p.cost));
   const best = byId("plan-best");

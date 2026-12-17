@@ -142,10 +142,10 @@ def _render_observed(key: str, peak: RsuPeak, sample_s: float) -> None:
     rows = ", ".join(str(r) for r in sample.rows) if sample else "unknown"
     st.markdown(f"**Observed sample** · {peak.rsu_id} at {sample_s:.12g} s")
     times = peak.peak_times
-    shown = ", ".join(f"{t:.12g}" for t in times[:_TIMES_SHOWN])
+    shown = ", ".join(f"{t:.12g} s" for t in times[:_TIMES_SHOWN])
     more = f" and {len(times) - _TIMES_SHOWN:,} more" if len(times) > _TIMES_SHOWN else ""
     tie = (
-        f" Tied at {len(times):,} timestamps: {shown}{more} s."
+        f" Tied at {len(times):,} timestamps, including {shown}{more}."
         if len(times) > 1
         else " Recorded at one timestamp."
     )
@@ -167,8 +167,8 @@ def _render_observed(key: str, peak: RsuPeak, sample_s: float) -> None:
         )
     if peak.duplicate_times:
         st.caption(
-            f"{peak.duplicate_times:,} timestamps of this unit have more than one row; "
-            "their rows are listed separately, not merged."
+            f"{peak.duplicate_times:,} timestamps for this unit have multiple records. "
+            "Each row is shown separately."
         )
     count = st.number_input(
         "Nearby recorded samples either side",
@@ -237,7 +237,7 @@ def _render_window(
             f"{window.unresolved:,} with a missing or unrecorded target, not assignable to any unit"
         )
     st.caption(
-        f"{len(window.tasks):,} infrastructure tasks executing at {peak.rsu_id} arrived between "
+        f"{len(window.tasks):,} infrastructure tasks targeting {peak.rsu_id} arrived between "
         f"{window.start_s:.12g} s and {window.end_s:.12g} s"
         + (f" · {'; '.join(extra)}" if extra else "")
         + "."

@@ -37,6 +37,15 @@ On **Home**, select **Stressed demand** and open **Inspect 42 incomplete tasks**
 
 The [offline example](../examples/TrafficTwin-demo.zip?raw=true) advances to the first available position frame at or after the task. For this request the frame is 150 s. The task arrival remains 145.174 s. Missing frames are never interpolated.
 
+## Investigate a measurement
+
+On **Home** or **Comparison → Summary**, choose **Stressed demand** to try both investigations.
+
+- **Latency percentiles** shows the requests behind P95 or P99. Only 12 of 54 tasks have a usable latency in this example. P95 falls between the 11th and 12th values, so the app shows both weights and the contributing records. Select a task to see its deadline and replay its arrival.
+- **Queue peaks** lists every time a roadside unit reached its highest recorded queue length. Choose `rsu-1` at 120 s. The preceding 30 seconds contain two requests targeting that unit. Change the time window to inspect other arrivals. Proximity alone cannot establish which tasks were waiting or what caused the peak.
+
+Use **Replay both at peak** for the queue sample or select a task and jump to its arrival. In the offline explorer, open the latency or queue value in the comparison table to start.
+
 ## Reopen saved work
 
 After you create a [scenario](#scenario-builder) or a [What-If pair](#what-if-studio) in its default folder, return to **Home → Saved runs**. This control appears above the built-in examples and lists the most recently saved items first. Restarting TrafficTwin from the same folder brings them back.

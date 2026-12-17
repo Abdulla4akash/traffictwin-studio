@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added P95 and P99 investigations, including the source requests, percentile weights and links to replay.
+- Added queue peak times by roadside unit, nearby arrivals and a choice of replaying the peak or a specific request.
+- Added budget recommendations for roadside speed upgrades. Compare the five modeled workload cases, then apply a suggested split in the app.
+
 - Added task filters and linked replay to Home, Comparison and the offline example. Inspect either run, jump from a request to the recorded positions and keep the two vehicles independent.
 - Added custom roadside allocations with five workload cases, per-unit waits and reproducible JSON downloads.
 - Added portable SUMO playback projects and an interval model for hypothetical demand across recorded frames.

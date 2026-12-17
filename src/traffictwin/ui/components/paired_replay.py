@@ -35,6 +35,7 @@ def render_paired_replay(
     *,
     key: str,
     selected: tuple[Side, DrilldownTask] | None = None,
+    peak_time: float | None = None,
 ) -> float | None:
     """Open a linked replay and return the current clock for an optional export."""
 
@@ -44,7 +45,13 @@ def render_paired_replay(
         icon=":material/compare_arrows:",
         help="Follow this vehicle only on the side where the task was recorded.",
     )
-    if seek:
+    show_peak = peak_time is not None and st.button(
+        f"Replay both at peak · {peak_time:.12g} s",
+        key=f"{key}_peak_jump",
+        icon=":material/my_location:",
+        help="Pause on the roadside observation and show the whole fleet in both runs.",
+    )
+    if seek or show_peak:
         st.session_state[f"{key}_enabled"] = True
     if not st.toggle(
         "Replay both",
@@ -62,7 +69,14 @@ def render_paired_replay(
     clock_key = f"{key}_clock"
     stored = ReplayClockState.model_validate(st.session_state.get(clock_key, {}))
     clock = replay.timeline.restore(stored)
-    if seek and selected is not None:
+    if show_peak and peak_time is not None:
+        if clock.min_timestamp_s <= peak_time <= clock.max_timestamp_s:
+            clock = clock.scrub(peak_time).pause()
+            for role in ("baseline", "variation"):
+                st.session_state[f"{key}_{role}_vehicle"] = ALL_VEHICLES
+        else:
+            st.info("This peak falls outside the shared replay range.")
+    elif seek and selected is not None:
         side, task = selected
         if clock.min_timestamp_s <= task.arrival_s <= clock.max_timestamp_s:
             clock = clock.scrub(task.arrival_s).pause()

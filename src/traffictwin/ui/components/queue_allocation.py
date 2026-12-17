@@ -167,7 +167,7 @@ def _suggest(report: Comparison, targets: list[str], budget: int) -> None:
     if st.button(
         "Suggest allocations",
         key="ql_opt_run",
-        icon=":material/auto_awesome:",
+        icon=":material/tune:",
         help="Rank affordable 0/1/2-block plans per RSU across all five cases.",
     ):
         try:
@@ -180,11 +180,13 @@ def _suggest(report: Comparison, targets: list[str], budget: int) -> None:
         return
     target = stored.target_percent
     if stored.status == "meets_target":
-        st.success(f"Cheapest plans reaching {target}% on time in all five cases.")
+        scope = "Cheapest plans" if stored.complete else "Lowest-cost plans found"
+        st.success(f"{scope} reaching {target}% on time in all five cases.")
     else:
+        scope = "No affordable plan reaches" if stored.complete else "No plan checked reached"
         st.warning(
-            f"No affordable plan reaches {target}% on time in all five cases. "
-            "Strongest alternatives: worst case, then nominal, then cost."
+            f"{scope} {target}% on time in all five cases. "
+            "Alternatives are ranked by worst case, then nominal case, then cost."
         )
     coverage = (
         f"Exhaustive · {stored.evaluated:,} of {stored.affordable:,} affordable plans evaluated"
@@ -192,17 +194,14 @@ def _suggest(report: Comparison, targets: list[str], budget: int) -> None:
         else f"Incomplete bounded search · {stored.evaluated:,} of {stored.affordable:,} "
         "affordable plans evaluated"
     )
-    st.caption(
-        f"{coverage} · {stored.ties} other plan{'s' if stored.ties != 1 else ''} "
-        "tie with #1 among those · "
-        + ("top plan replay matches" if stored.verified else "top plan replay differs")
-        + f" · search {stored.search_id}. {stored.scope}"
-    )
+    ties = f" · {stored.ties + 1} plans tied for first" if stored.ties else ""
+    verification = "Replay confirmed the top plan" if stored.verified else "Top plan replay differs"
+    st.caption(f"{coverage}{ties}. {verification} · search {stored.search_id}. {stored.scope}")
     entered = {t: st.session_state.get(f"ql_alloc_{i}", 0) for i, t in enumerate(targets)}
     for item in stored.suggestions:
         applied = entered == item.as_mapping()
         text, action = st.columns([5, 1], vertical_alignment="center")
-        tie = " · tie" if item.tied_with_best else ""
+        tie = " · tied for first" if item.tied_with_best and stored.ties else ""
         text.markdown(
             f"**#{item.rank}** {allocation_title(item.as_mapping())} · {item.cost} credits · "
             f"worst {item.worst}/{stored.offers} · nominal {item.nominal}/{stored.offers}"

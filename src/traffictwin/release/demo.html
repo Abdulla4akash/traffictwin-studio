@@ -75,9 +75,18 @@
         </div>
         <div class="task-filters">
           <label class="select">Run<select id="breakdown-run"></select></label>
-          <label class="select">Outcome<select id="breakdown-outcome"></select></label>
-          <label class="select">Vehicle<select id="breakdown-vehicle"></select></label>
+          <label class="select">Measurement<select id="breakdown-mode"></select></label>
+          <label class="select" id="outcome-filter">Outcome<select id="breakdown-outcome"></select></label>
+          <label class="select" id="vehicle-filter">Vehicle<select id="breakdown-vehicle"></select></label>
+          <label class="select" id="percentile-filter" hidden>Percentile<select id="breakdown-p"></select></label>
+          <label class="select" id="latency-filter" hidden>Show<select id="latency-group"></select></label>
+          <label class="select" id="peak-filter" hidden>Unit and time<select id="peak-sample"></select></label>
+          <label class="select" id="window-filter" hidden>Arrival window<select id="peak-window"></select></label>
+        </div>
+        <p id="measurement-context" class="caption" role="status" hidden></p>
+        <div class="record-picker">
           <label class="select">Matching records<select id="breakdown-task"></select></label>
+          <button id="open-peak" type="button" hidden>Replay peak</button>
         </div>
         <p id="breakdown-status" role="status" class="caption"></p>
         <div id="breakdown-history" class="tt-history"></div>
@@ -190,6 +199,14 @@
           <div id="plan-best" role="status"></div>
         </div>
         <p class="caption">A plan qualifies if it fits the budget and reaches the target in all five cases. The four variations change each request’s work by up to 20% identically across plans. Rejections count against the target.</p>
+        <details id="allocation-comparison">
+          <summary>Find the best split between roadside units</summary>
+          <p class="caption">This search compares zero to two extra processing blocks per unit. It uses the budget and target above, with no local processing. Each row covers the same five workload cases.</p>
+          <p id="allocation-best" role="status"></p>
+          <div class="scroll" role="region" aria-label="Ranked roadside allocations" tabindex="0">
+            <table id="allocation-table"></table>
+          </div>
+        </details>
         <div class="plan-choices">
           <label class="select">Alternative plan<select id="plan-choice"></select></label>
           <label class="select">Workload case<select id="plan-case"></select></label>

@@ -192,6 +192,19 @@ dl#inputs {margin:.8rem 0;overflow-wrap:anywhere}
 #task-breakdown {padding-top:1rem}
 .task-filters {display:grid;grid-template-columns:1fr 1fr .95fr 1.7fr;gap:.75rem}
 #breakdown-status {margin:.7rem 0}
+#measurement-context {margin:.8rem 0;padding:.6rem .75rem;background:var(--tint);border-left:3px solid var(--accent);font-variant-numeric:tabular-nums}
+.record-picker {display:flex;gap:.7rem;align-items:end;flex-wrap:wrap;margin-top:.7rem}
+.record-picker label {flex:1 1 18rem;min-width:0}
+#allocation-comparison {margin:.75rem 0 1rem}
+#allocation-comparison p {margin:.65rem 0}
+#allocation-comparison .scroll {overflow-x:auto}
+#allocation-table {width:100%;font-variant-numeric:tabular-nums}
+#allocation-table tbody tr:first-child {background:var(--tint);font-weight:600}
+#allocation-best {font-size:.89rem}
+@media (max-width:560px) {
+  .record-picker button {width:100%}
+  #allocation-table {white-space:nowrap}
+}
 .task-jumps,.baseline-choice {margin-top:.75rem}
 .baseline-choice label {font-size:.84rem;color:var(--soft);white-space:nowrap}
 .replay-body.paired {grid-template-columns:repeat(2,minmax(0,1fr))}

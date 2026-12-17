@@ -6,6 +6,7 @@ Start with a question. Each exercise is self-contained. All examples use synthet
 | --- | --- | --- |
 | What changes when demand rises? | [Try TrafficTwin](https://abdulla4akash.github.io/traffictwin-studio/) · [Offline ZIP](TrafficTwin-demo.zip?raw=true) | A browser |
 | Where did a task spend its time? | [Task record](https://abdulla4akash.github.io/traffictwin-studio/#task/stressed_demand/queue/task-stressed_demand-0027) · [Modeled queue comparison](https://abdulla4akash.github.io/traffictwin-studio/#plan/stressed_demand/queue/task-stressed_demand-0052/2/0/10/90) | A browser |
+| Which requests contributed to P95 or arrived near a queue peak? | [Investigate a measurement](../docs/user_guide.md#investigate-a-measurement) | Offline ZIP or local app |
 | How far does a fixed budget go? | [Compare queue plans](../docs/queue_planner.md#plan-under-a-budget) | A browser or local app |
 | Can I follow vehicles on SUMO lanes? | [Replay a small recording](../docs/queue_planner.md#replay-sumo-trajectories) | The local app and a network/FCD pair |
 | Can I reproduce the numbers in Python? | [First comparison](first_comparison.py) | TrafficTwin |

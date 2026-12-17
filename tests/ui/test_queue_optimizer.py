@@ -38,7 +38,12 @@ def _page() -> None:
 
 
 def _inputs(app: AppTest) -> list[int]:
-    return [int(app.number_input(key=f"ql_alloc_{i}").value) for i in range(3)]
+    inputs: list[int] = []
+    for i in range(3):
+        value = app.number_input(key=f"ql_alloc_{i}").value
+        assert isinstance(value, int)
+        inputs.append(value)
+    return inputs
 
 
 def test_suggestions_are_opt_in_apply_and_clear() -> None:
@@ -46,7 +51,7 @@ def test_suggestions_are_opt_in_apply_and_clear() -> None:
     assert not app.exception and not app.button
     app.toggle(key="ql_alloc_open").set_value(True).run()
     assert _inputs(app) == [0, 0, 0]
-    assert not any(b.key.startswith("ql_opt_apply") for b in app.button)
+    assert not any((b.key or "").startswith("ql_opt_apply") for b in app.button)
     facts = app.session_state["facts"]
 
     app.button(key="ql_opt_run").click().run()
@@ -55,7 +60,7 @@ def test_suggestions_are_opt_in_apply_and_clear() -> None:
     assert found.status == "meets_target" and found.complete
     assert any("Cheapest plans reaching 50%" in s.value for s in app.success)
     assert any("Exhaustive" in c.value and found.search_id in c.value for c in app.caption)
-    rows = [b for b in app.button if b.key.startswith("ql_opt_apply")]
+    rows = [b for b in app.button if (b.key or "").startswith("ql_opt_apply")]
     assert 1 <= len(rows) <= 5 and len(app.dataframe) == 1
 
     best = found.best.as_mapping()
@@ -71,7 +76,7 @@ def test_suggestions_are_opt_in_apply_and_clear() -> None:
 
     app.button(key="ql_opt_clear").click().run()
     assert "ql_opt_result" not in app.session_state
-    assert not any(b.key.startswith("ql_opt_apply") for b in app.button)
+    assert not any((b.key or "").startswith("ql_opt_apply") for b in app.button)
     assert _inputs(app)[2] == 2
 
 

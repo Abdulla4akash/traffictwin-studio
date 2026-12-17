@@ -182,9 +182,9 @@ def _render_distribution(key: str, item: LatencyInvestigation) -> None:
     )
     assert item.minimum_ms is not None and item.maximum_ms is not None
     st.caption(
-        f"Timed task latencies from {_ms(item.minimum_ms)} to {_ms(item.maximum_ms)}; the red "
-        f"line marks the recorded {item.recorded.label}. {item.tail_total:,} tasks are at or "
-        "above it."
+        f"Timed task latencies range from {_ms(item.minimum_ms)} to {_ms(item.maximum_ms)}. "
+        f"The red line marks the recorded {item.recorded.label}. "
+        f"{item.tail_total:,} {'task is' if item.tail_total == 1 else 'tasks are'} at or above it."
     )
 
 

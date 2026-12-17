@@ -21,6 +21,7 @@ from traffictwin.ingestion.bundle import BundleValidationResult, validate_bundle
 from traffictwin.metrics.comparison import ComparisonStatus, compare_metric_collections
 from traffictwin.metrics.engine import compute_metrics_for_bundle
 from traffictwin.metrics.results import MetricCollection, MetricStatus
+from traffictwin.release.investigation_preview import investigation_preview
 from traffictwin.release.metadata import current_release_metadata
 from traffictwin.release.queue_preview import queue_preview
 from traffictwin.rendering.task_timeline import STYLES as TIMELINE_STYLES
@@ -248,6 +249,9 @@ def _scenario_payload(
         "traces": {key: trace_samples(bundle.canonical, key) for key in SIGNALS},
         "frames": _vehicle_frames(bundle.canonical),
         "planner": None if scenario_id == "partial_evidence" else queue_preview(history),
+        "investigation": investigation_preview(
+            history, bundle.canonical, metrics, include_plans=scenario_id != "partial_evidence"
+        ),
         "tasks": [
             {
                 "id": task.task_id,
