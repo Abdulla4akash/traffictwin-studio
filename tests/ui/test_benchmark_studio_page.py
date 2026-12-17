@@ -184,9 +184,8 @@ def test_bad_upload_fails_gracefully() -> None:
 
 def _controls(app: AppTest) -> dict[tuple[str, str], object]:
     return {
-        (kind, str(widget.key)): widget.value
-        for kind in ("selectbox", "toggle", "number_input", "text_input")
-        for widget in app.get(kind)
+        (widget.type, str(widget.key)): widget.value
+        for widget in (*app.selectbox, *app.toggle, *app.number_input, *app.text_input)
     }
 
 
