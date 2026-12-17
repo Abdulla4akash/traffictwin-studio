@@ -19,6 +19,7 @@ from traffictwin.release.deployment import _site_document, stage_synthetic_demo_
 from traffictwin.rendering.task_timeline import trace_card
 from traffictwin.resources import EXAMPLES
 from traffictwin.synthetic.queue_allocation import score_allocation
+from traffictwin.synthetic.queue_capacity import PACES, sweep_capacity
 from traffictwin.synthetic.queue_lab import CASES, QueueSettings, compare_plans, explain_change
 from traffictwin.task_timeline import TaskTimeline
 from traffictwin.ui.source_links import REPOSITORY_URL
@@ -209,6 +210,16 @@ def test_static_demo_uses_exact_inputs_and_keeps_previous_site_on_failure(tmp_pa
             assert plan["cost"] == score.cost and plan["cases"] == list(score.successes)
             assert plan["minimum"] == min(score.successes)
         assert planner["settings"] == report.settings.model_dump()
+        if len({o.arrival_s for o in report.workload}) < 2:
+            assert planner["paces"] == []
+        else:
+            assert [p["pace"] for p in planner["paces"]] == list(PACES)
+            sweep = sweep_capacity(report, 2)
+            for sample, point in zip(planner["paces"], sweep.points, strict=True):
+                assert sample["on_time"][0] == list(point.reference_on_time)
+                assert sample["on_time"][2] == list(point.selected_on_time)
+                if point.pace == report.settings.pace:
+                    assert sample["on_time"] == [list(plan.successes) for plan in report.plans]
         assert planner["offers"] == [asdict(job) for job in report.workload]
         assert planner["excluded"] == len(history.tasks) - len(report.workload)
         for which, (row, result) in enumerate(zip(planner["plans"], report.plans, strict=True)):

@@ -984,6 +984,44 @@ function drawAllocationSearch(total, within, meets) {
   byId("allocation-table").replaceChildren(head,body);
 }
 
+// Precomputed by the same queue model, with one row per exact spacing.
+function drawPaces(model, selected, within) {
+  const rows = model.paces ?? [];
+  const panel = byId("pace-study");
+  panel.hidden = !rows.length;
+  byId("pace-unavailable").hidden = !!rows.length;
+  if (!rows.length) {
+    byId("pace-rows").replaceChildren();
+    return;
+  }
+  const total = model.offers.length;
+  const required = Math.ceil(Number(target.value) * total / 100);
+  const lowest = (point, plan) => Math.min(...point.on_time[plan]);
+  function outcome(plan) {
+    const passing = rows.filter(point => lowest(point, plan) >= required);
+    const firstMiss = rows.find(point => lowest(point, plan) < required);
+    if (!passing.length) return "no tested pace met the target";
+    const best = passing.at(-1).pace;
+    if (!firstMiss) return "met the target at every tested pace through " + best + "×";
+    return "fastest passing pace " + best + "× · first miss " + firstMiss.pace + "×" +
+      (firstMiss.pace < best ? " · a faster pace passed again" : "");
+  }
+  byId("pace-verdict").textContent = selected.title + " · " + outcome(planChoice.value) +
+    (within(selected) ? "" : " · over budget") + ".";
+  byId("pace-reference").textContent = "Unchanged reference · " + outcome(0) + ".";
+  byId("pace-target").textContent = "At least " + required + " of " + total +
+    " requests must finish on time in each of five cases for the " + target.value +
+    "% target. Counts include rejected requests in the total.";
+  byId("pace-case").textContent = planCase.selectedIndex ? "Variation " + planCase.value : "Nominal";
+  byId("pace-rows").replaceChildren();
+  for (const point of rows) {
+    const alternative = lowest(point, planChoice.value);
+    row("pace-rows", point.pace + "×" + (point.pace === model.settings.pace ? " · current" : ""),
+      lowest(point, 0), point.on_time[planChoice.value][planCase.value], alternative,
+      alternative >= required ? "Met" : "Missed");
+  }
+}
+
 function drawPlan() {
   if (!current.planner) return;
   const {plans, offers} = current.planner;
@@ -1023,6 +1061,7 @@ function drawPlan() {
       within(p) ? "Yes" : "No", meets(p) ? "Yes" : "No");
   }
   const selected = plans[planChoice.value];
+  drawPaces(current.planner, selected, within);
   const ref = plans[0].cases[planCase.value];
   const trial = selected.cases[planCase.value];
   function stat(title, value) {
@@ -1158,34 +1197,36 @@ chartBox.addEventListener("click", event => {
 const demoAddress = "https://abdulla4akash.github.io/traffictwin-studio/";
 const share = byId("share");
 const link = byId("share-url");
-function shareView(section) {
-  pause();
+function currentFragment(section) {
+  if (section === "replay" && !current.frames.length) return null;
   const key = [...measures.keys()].find(id => measures.get(id) === signal);
   const parts = [section, current.scenario_id, key];
-  const description = [current.name, signal];
   const frame = current.frames[frameIndex()];
   if (section === "plan") {
     if (!current.planner) return;
     parts.push(planTask.value, planChoice.value, planCase.value, budget.value, target.value);
-    description.push(planTask.value, current.planner.plans[planChoice.value].title,
-      planCase.selectedOptions[0].text, budget.value + " credits", target.value + "% target");
   } else if (section === "task") {
     const task = current.tasks.find(t => t.id === taskChoice.value);
     if (!task) return;
     parts.push(task.id);
-    description.push(task.card.title);
   } else if (frame) {
     const vehicle = byId("vehicle").value;
     parts.push(frame.time, vehicle);
-    description.push(number(frame.time) + " s", vehicle);
     if (section === "replay" && paired) {
       parts[0] = "pair";
       parts.push(byId("baseline-vehicle").value);
-      description.push("Baseline " + byId("baseline-vehicle").value);
     }
   }
-  link.value = demoAddress + "#" + parts.join("/");
-  byId("share-description").textContent = description.join(" · ");
+  return parts.join("/");
+}
+function shareView(section) {
+  pause();
+  const fragment = currentFragment(section);
+  const view = fragment && readView(fragment);
+  if (!view) return;
+  share.dataset.section = section;
+  link.value = demoAddress + "#" + fragment;
+  byId("share-description").textContent = describeView(view);
   byId("copy-status").textContent = "";
   share.showModal();
   link.select();
@@ -1255,8 +1296,163 @@ function readView(fragment) {
       !run.frames[index].vehicles.some(v => v.id === vehicle)) return null;
   return {section, id, measure, index, vehicle};
 }
+// A saved view is an exact public fragment plus an optional local note.
+// Derive titles from this edition's data, never from an imported document.
+const views = byId("views");
+const sectionPicker = byId("view-section");
+const viewNote = byId("view-note");
+const viewStatus = byId("view-status");
+const savedViews = new Map();
+const viewLimit = 24;
+const fileLimit = 64 * 1024;
+const viewFormat = "traffictwin-studio-views/1";
+const sectionTitles = {
+  compare: "Run traces", replay: "Vehicle replay", task: "Task timeline", plan: "Queue plan",
+};
+
+function describeView(view) {
+  const run = variations.find(r => r.scenario_id === view.id);
+  const parts = [sectionTitles[view.section], run.name, view.measure];
+  if (view.task) parts.push(view.task.card.title);
+  if (view.section === "plan") {
+    parts.push(run.planner.plans[view.plan].title,
+      view.workload === "0" ? "Nominal" : "Variation " + view.workload,
+      view.credits + " credits", view.goal + "% target");
+  }
+  if (view.index !== undefined) {
+    parts.push(number(run.frames[view.index].time, 3) + " s", view.vehicle);
+    if (view.baseVehicle) parts.push("Baseline " + view.baseVehicle);
+  }
+  return parts.join(" · ");
+}
+
+function refreshNote() {
+  const fragment = sectionPicker.value;
+  const view = readView(fragment);
+  byId("view-description").textContent = view ? describeView(view) : "No selection available.";
+  viewNote.value = savedViews.get(fragment) ?? "";
+  byId("add-view").textContent = savedViews.has(fragment) ? "Update note" : "Save view";
+  byId("add-view").disabled = !view || (savedViews.size >= viewLimit && !savedViews.has(fragment));
+}
+
+function drawSavedViews() {
+  const list = byId("view-list");
+  list.replaceChildren();
+  byId("saved-views").textContent = savedViews.size ? "Saved views (" + savedViews.size + ")" : "Saved views";
+  byId("export-views").disabled = !savedViews.size;
+  for (const [fragment, note] of savedViews) {
+    const view = readView(fragment);
+    const item = element("li");
+    const title = describeView(view);
+    const open = element("button", note || title, "open-view");
+    if (note) open.append(element("span", title));
+    open.addEventListener("click", () => {
+      views.close();
+      openView(view);
+    });
+    const remove = element("button", "Remove");
+    remove.setAttribute("aria-label", "Remove " + (note || title));
+    remove.addEventListener("click", () => {
+      savedViews.delete(fragment);
+      drawSavedViews();
+      viewStatus.textContent = "Removed one view.";
+      sectionPicker.focus();
+    });
+    item.append(open, remove);
+    list.append(item);
+  }
+  refreshNote();
+}
+
+function showSavedViews(section) {
+  pause();
+  if (share.open) share.close();
+  sectionPicker.replaceChildren();
+  for (const [key, title] of Object.entries(sectionTitles)) {
+    const fragment = currentFragment(key);
+    if (fragment && readView(fragment)) {
+      sectionPicker.add(new Option(title, fragment));
+      if (section === key) sectionPicker.value = fragment;
+    }
+  }
+  drawSavedViews();
+  viewStatus.textContent = "";
+  views.showModal();
+  sectionPicker.focus();
+}
+
+byId("saved-views").hidden = false;
+byId("saved-views").addEventListener("click", () => showSavedViews("compare"));
+byId("save-shared").addEventListener("click", () => showSavedViews(share.dataset.section));
+byId("close-views").addEventListener("click", () => views.close());
+sectionPicker.addEventListener("change", () => {
+  viewStatus.textContent = "";
+  refreshNote();
+});
+function validNote(note) {
+  return typeof note === "string" && note.length <= 120 && !/[\u0000-\u001f\u007f]/.test(note);
+}
+byId("add-view").addEventListener("click", () => {
+  const fragment = sectionPicker.value;
+  if (!readView(fragment) || byId("add-view").disabled) return;
+  const note = viewNote.value.trim();
+  if (!validNote(note)) {
+    viewStatus.textContent = "Use up to 120 printable characters.";
+    return;
+  }
+  const updating = savedViews.has(fragment);
+  savedViews.set(fragment, note);
+  drawSavedViews();
+  viewStatus.textContent = updating ? "Note updated." : "View saved in this tab.";
+});
+
+byId("export-views").addEventListener("click", () => {
+  if (!savedViews.size) return;
+  const data = {format: viewFormat, edition: views.dataset.edition,
+    views: Array.from(savedViews, ([fragment, note]) => ({fragment, note}))};
+  const file = new Blob([JSON.stringify(data, null, 2)], {type: "application/json"});
+  const download = element("a");
+  download.href = URL.createObjectURL(file);
+  download.download = "traffictwin-views.json";
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(download.href), 1000);
+});
+
+function readCollection(text) {
+  const data = JSON.parse(text);
+  if (data?.format !== viewFormat || !views.dataset.edition || data.edition !== views.dataset.edition ||
+      !Array.isArray(data.views) || !data.views.length || data.views.length > viewLimit) return null;
+  const incoming = new Map();
+  for (const item of data.views) {
+    if (!item || typeof item.fragment !== "string" || item.fragment.length > 160 ||
+        !readView(item.fragment) || !validNote(item.note) || incoming.has(item.fragment)) return null;
+    incoming.set(item.fragment, item.note);
+  }
+  for (const key of savedViews.keys()) incoming.delete(key);
+  return savedViews.size + incoming.size <= viewLimit ? incoming : null;
+}
+const filePicker = byId("views-file");
+byId("import-views").addEventListener("click", () => filePicker.click());
+filePicker.addEventListener("change", async () => {
+  const file = filePicker.files?.[0];
+  filePicker.value = "";
+  if (!file) return;
+  let incoming;
+  try {
+    if (file.size <= fileLimit) incoming = readCollection(await file.text());
+  } catch { /* Invalid JSON and unreadable files leave the collection untouched. */ }
+  if (!incoming) {
+    viewStatus.textContent = "No views added. Use a matching file up to 64 KiB with at most 24 views in total.";
+    return;
+  }
+  for (const [fragment, note] of incoming) savedViews.set(fragment, note);
+  drawSavedViews();
+  viewStatus.textContent = incoming.size === 1 ? "Added one view." : "Added " + incoming.size + " views.";
+});
+
 function restoreView() {
   if (share.open) share.close();
+  if (views.open) views.close();
   byId("view-error").hidden = true;
   const fragment = location.hash.slice(1);
   if (!/^(compare|replay|pair|task|plan)\//.test(fragment)) return;
@@ -1266,6 +1462,9 @@ function restoreView() {
     byId("workspace").scrollIntoView();
     return;
   }
+  openView(view);
+}
+function openView(view) {
   byId("scenario").value = view.id;
   signal = view.measure;
   render();

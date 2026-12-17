@@ -64,9 +64,10 @@ class Node {
   }
   dispatch(type, props = {}) {
     const event = {type, target: this, preventDefault() {}, ...props};
-    for (const fn of this.listeners.get(type) ?? []) fn(event);
+    event.pending = Promise.all((this.listeners.get(type) ?? []).map(fn => fn(event)));
     return event;
   }
+  click() { this.dispatch("click"); }
   all(tag) {
     const found = [];
     for (const c of this.children) {
@@ -151,6 +152,8 @@ let currentPayload = basePayload;
 function boot(payloadText = basePayload, hash = "") {
   currentPayload = payloadText;
   const {doc, ids} = makeDocument();
+  ids.get("views").dataset.edition = "same-edition";
+  const downloads = [];
   const winListeners = new Map();
   const timers = new Map();
   let timerId = 0;
@@ -173,6 +176,8 @@ function boot(payloadText = basePayload, hash = "") {
   };
   const context = vm.createContext({
     document: doc, window, location, Option, console, innerHeight: 800,
+    Blob, URL: {createObjectURL: file => downloads.push(file), revokeObjectURL() {}},
+    setTimeout: fn => fn(),
     navigator: {clipboard: {writeText: async () => {}}},
     setInterval: fn => { timers.set(++timerId, fn); return timerId; },
     clearInterval: id => timers.delete(id),
@@ -186,7 +191,7 @@ function boot(payloadText = basePayload, hash = "") {
 };`, context);
   const fire = (type) => (winListeners.get(type) ?? []).forEach(fn => fn({type}));
   const tick = () => [...timers.values()].forEach(fn => fn());
-  return {ids, probe: context.probe, location, fire, tick, timers};
+  return {ids, probe: context.probe, location, fire, tick, timers, downloads};
 }
 
 const checks = [];
@@ -599,10 +604,129 @@ check("speed-only recommendations respect the shared budget and worst-case resul
 });
 
 
+check("named views reopen the selected pair, task, plan and partial comparison across variations", () => {
+  const pair = "#pair/stressed_demand/load/150/veh-007/veh-002";
+  const plan = "#plan/stressed_demand/queue/task-stressed_demand-0052/2/1/7/92";
+  const task = "#task/stressed_demand/speed/task-stressed_demand-0027";
+  const {ids, location, fire, timers} = boot(basePayload, pair);
+  const click = id => ids.get(id).dispatch("click");
+  const list = ids.get("view-list");
+  const label = "<b>Private & local</b>";
+  for (const [hash, section] of [[pair, "replay"], [plan, "plan"], [task, "task"]]) {
+    location.hash = hash;
+    fire("hashchange");
+    click("share-" + section);
+    click("save-shared");
+    assert.equal(ids.get("view-section").value, hash.slice(1));
+    assert.equal(ids.get("share").open, false);
+    ids.get("view-note").value = label;
+    click("add-view");
+    click("add-view");
+    click("close-views");
+  }
+  assert.equal(list.children.length, 3, "updates must not create copies");
+  assert.equal(list.all("b").length, 0);
+  assert.ok(list.textContent.includes(label));
+  location.hash = "#compare/partial_evidence/queue";
+  fire("hashchange");
+  click("saved-views");
+  assert.equal(ids.get("view-section").options.some(o => o.value.startsWith("plan/")), false);
+  click("add-view");
+  assert.equal(list.children.length, 4);
+  list.children[0].children[0].dispatch("click");
+  assert.equal(ids.get("views").open, false);
+  assert.equal(ids.get("vehicle").value, "veh-007");
+  assert.equal(ids.get("baseline-vehicle").value, "veh-002");
+  assert.equal(ids.get("base-recording").hidden, false);
+  click("share-replay");
+  assert.equal(ids.get("share-url").value.split("#")[1], pair.slice(1));
+  click("close-share");
+  click("play");
+  click("saved-views");
+  assert.equal(timers.size, 0);
+  list.children[1].children[0].dispatch("click");
+  click("share-plan");
+  assert.equal(ids.get("share-url").value.split("#")[1], plan.slice(1));
+  click("save-shared");
+  list.children[2].children[0].dispatch("click");
+  assert.equal(ids.get("task-choice").value, "task-stressed_demand-0027");
+  click("saved-views");
+  list.children[0].children[1].dispatch("click");
+  assert.equal(list.children.length, 3);
+  list.children[2].children[0].dispatch("click");
+  assert.equal(ids.get("scenario").value, "partial_evidence");
+  assert.equal(boot().ids.get("view-list").children.length, 0);
+});
+
+check("saved views validate every entry and import atomically without replacing local notes", async () => {
+  const {ids, downloads} = boot();
+  const click = id => ids.get(id).dispatch("click");
+  click("saved-views");
+  ids.get("view-note").value = "keep this note";
+  click("add-view");
+  click("export-views");
+  const data = JSON.parse(await downloads[0].text());
+  assert.equal(data.views.length, 1);
+  const file = ids.get("views-file");
+  const load = async (doc, size = 300) => {
+    file.files = [{size, text: async () => JSON.stringify(doc)}];
+    await file.dispatch("change").pending;
+  };
+  const valid = {fragment: "pair/stressed_demand/load/150/veh-007/veh-002", note: "Peak"};
+  const list = ids.get("view-list");
+  await load({...data, views: [valid], edition: "stale"});
+  await load({...data, views: [valid]}, 65537);
+  await load({...data, views: [valid, {fragment: "plan/nonsense", note:""}]});
+  await load({...data, views: [valid, valid]});
+  await load({...data, views: [{...valid, note:"x".repeat(121)}]});
+  assert.equal(list.children.length, 1);
+  data.views[0].note = "conflicting note";
+  await load({...data, views: [...data.views, valid]});
+  assert.equal(list.children.length, 2);
+  assert.match(text(list), /keep this note/);
+  assert.doesNotMatch(text(list), /conflicting/);
+  assert.match(text(list), /Peak/);
+  click("export-views");
+  const restored = boot().ids;
+  restored.get("views-file").files = [downloads[1]];
+  await restored.get("views-file").dispatch("change").pending;
+  assert.equal(restored.get("view-list").children.length, 2);
+});
+
+check("the arrival pace table follows plan, case and target, including a later pass after a miss", () => {
+  const {ids, probe} = boot();
+  const paceText = () => text(ids.get("pace-verdict"));
+  const rows = ids.get("pace-rows");
+  assert.equal(rows.children.length, 7);
+  assert.match(paceText(), /fastest passing pace 200× · first miss 500×/);
+  assert.deepEqual(rows.children[3].children.map(text), ["100× · current", "11", "28", "28", "Met"]);
+  ids.get("plan-choice").value = "1";
+  ids.get("plan-choice").dispatch("input");
+  ids.get("plan-case").value = "4";
+  ids.get("plan-case").dispatch("input");
+  assert.equal(text(ids.get("pace-case")), "Variation 4");
+  assert.equal(text(rows.children[3].children[2]), "19");
+  assert.equal(text(rows.children[3].children[4]), "Missed");
+  ids.get("target").value = "65";
+  ids.get("target").dispatch("input");
+  assert.equal(text(rows.children[3].children[4]), "Met");
+  const model = probe.current.planner;
+  model.paces[0].on_time[1][3] = 0;
+  ids.get("budget").value = "0";
+  ids.get("budget").dispatch("input");
+  assert.match(paceText(), /first miss 1× · a faster pace passed again · over budget/);
+  ids.get("scenario").value = "under_offloading";
+  ids.get("scenario").dispatch("change");
+  assert.equal(ids.get("plan-body").hidden, false);
+  assert.equal(ids.get("pace-study").hidden, true);
+  assert.equal(ids.get("pace-unavailable").hidden, false);
+  assert.equal(rows.children.length, 0);
+});
+
 let failed = 0;
 for (const [name, fn] of checks) {
   try {
-    fn();
+    await fn();
     console.log("ok - " + name);
   } catch (error) {
     failed++;

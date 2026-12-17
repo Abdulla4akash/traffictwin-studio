@@ -31,7 +31,10 @@
       <h1>Compare scenarios</h1>
       <p class="scope"><strong>Synthetic-only demonstration</strong> · a baseline plus five precomputed synthetic variations</p>
     </div>
-    <label class="select picker">Variation<select id="scenario"></select></label>
+    <div class="view-controls">
+      <label class="select picker">Variation<select id="scenario"></select></label>
+      <button type="button" id="saved-views" aria-haspopup="dialog" hidden>Saved views</button>
+    </div>
   </div>
   <noscript><p class="notice">Enable JavaScript to select scenarios, or <a href="comparison.html">open the comparison report</a>.</p></noscript>
   <p id="view-error" class="notice" role="status" hidden>This link doesn’t match a recorded example. Choose a variation to continue.</p>
@@ -213,6 +216,21 @@
         </div>
         <div id="plan-results" aria-live="polite"></div>
         <p class="caption" id="plan-effect"></p>
+        <p class="caption" id="pace-unavailable" hidden>A pace comparison needs requests at two or more distinct arrival times.</p>
+        <details id="pace-study">
+          <summary>How closely can requests arrive?</summary>
+          <p>Each pace divides the gaps between the same requests. Deadlines and the work in each case stay fixed. These are synthetic scenarios at the listed paces only.</p>
+          <p id="pace-verdict" role="status"></p>
+          <p id="pace-reference"></p>
+          <p class="caption" id="pace-target"></p>
+          <div class="scroll" role="region" aria-label="On-time counts at tested arrival paces" tabindex="0">
+            <table>
+              <thead><tr><th scope="col">Pace</th><th scope="col">Reference minimum</th><th scope="col" id="pace-case">Nominal</th><th scope="col">Plan minimum</th><th scope="col">Plan target</th></tr></thead>
+              <tbody id="pace-rows"></tbody>
+            </table>
+          </div>
+          <p class="caption">Each minimum is the lowest on-time count across all five cases. The case column follows the chosen alternative and workload. The task breakdown below uses the current pace.</p>
+        </details>
         <div class="plan-pick">
           <label class="select">Inspect a matched task<select id="plan-task"></select></label>
           <a href="#task" id="plan-record">View task record ↑</a>
@@ -319,9 +337,33 @@
   <p class="caption">This opens the synthetic example on GitHub Pages. Your files and workspace stay on your computer.</p>
   <div class="dialog-actions">
     <button type="button" id="copy-link">Copy link</button>
+    <button type="button" id="save-shared" aria-haspopup="dialog">Save view…</button>
     <button type="button" id="close-share">Close</button>
   </div>
   <p id="copy-status" role="status"></p>
+</dialog>
+<dialog id="views" data-edition="__TRAFFICTWIN_EDITION__" aria-labelledby="views-title" aria-describedby="views-help">
+  <div class="section-head">
+    <h2 id="views-title">Saved views</h2>
+    <button type="button" id="close-views">Close</button>
+  </div>
+  <p class="caption" id="views-help">Views stay in this tab until you reload. Download them to keep your notes. Shared links omit notes.</p>
+  <label for="view-section">Save the current selection</label>
+  <select id="view-section"></select>
+  <p class="caption" id="view-description"></p>
+  <label for="view-note">Note (optional, up to 120 characters)</label>
+  <div class="note-row">
+    <input type="text" id="view-note" maxlength="120" autocomplete="off" spellcheck="false">
+    <button type="button" id="add-view">Save view</button>
+  </div>
+  <p role="status" id="view-status"></p>
+  <ol id="view-list"></ol>
+  <div class="dialog-actions">
+    <button type="button" id="export-views">Download JSON</button>
+    <button type="button" id="import-views">Load JSON…</button>
+    <input id="views-file" type="file" accept=".json,application/json" aria-label="Load saved views" hidden>
+  </div>
+  <p class="caption">Up to 24 views. Load a file from this edition to add new views and keep your existing notes.</p>
 </dialog>
 <footer class="wrap">
   <p>TrafficTwin Studio · Precomputed synthetic data for software demonstration only. No live feeds or external simulator runs.</p>

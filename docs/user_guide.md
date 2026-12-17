@@ -46,6 +46,18 @@ On **Home** or **Comparison → Summary**, choose **Stressed demand** to try bot
 
 Use **Replay both at peak** for the queue sample or select a task and jump to its arrival. In the offline explorer, open the latency or queue value in the comparison table to start.
 
+## Return to a replay moment
+
+In the app, turn on **Replay both** and **Bookmarks**. Choose a vehicle on each side, pause at the time of interest and select **Bookmark this moment**. A label and note are optional. **Jump** pauses at the saved time and restores both vehicle choices, including **All vehicles**.
+
+Use **Save bookmarks** before changing runs or closing the session. The JSON file contains your notes in plain text and holds up to 50 moments for that baseline and variation. To return later, choose the same two runs in the same order, select the file under **Open saved bookmarks** and choose **Open**. The app checks both source fingerprints before replacing the current list.
+
+### Save a view in the offline example
+
+In the [downloadable example](../examples/TrafficTwin-demo.zip?raw=true), choose **Saved views** next to the variation picker. Pick the current trace, replay, task or queue plan, add a note and select **Save view**. You can also choose **Save view…** from a sharing dialog. Choose a saved entry to reopen it across variations. A paired replay keeps both vehicle choices. A plan keeps the task, alternative, case, budget and target.
+
+Use **Download JSON** before reloading. **Load JSON…** adds entries from the same edition and keeps existing notes on duplicate views. The file holds up to 24 views and includes notes in plain text. Shared links omit notes. The example uses a separate file format from the app’s paired replay bookmarks.
+
 ## Reopen saved work
 
 After you create a [scenario](#scenario-builder) or a [What-If pair](#what-if-studio) in its default folder, return to **Home → Saved runs**. This control appears above the built-in examples and lists the most recently saved items first. Restarting TrafficTwin from the same folder brings them back.
@@ -329,6 +341,10 @@ Open **Import SUMO**. The [packaged example](../src/traffictwin/resources/exampl
 For your own SUMO 1.27.x output, point the page at a directory with `sumo-source.yaml`, `tripinfo.xml` and `summary.xml`. Review the [output contract and licence fields](integration/sumo_output_adapter.md). Floating car data (FCD) is outside this mapping.
 
 For a lane map, turn on **Replay SUMO trajectories**. Supply a matching network and vehicle-only FCD recording, confirm the coordinate system and select a vehicle. Pause a frame to model a hypothetical burst of requests. This separate viewer leaves the registry unchanged. See [file requirements and the six-vehicle walk-through](queue_planner.md#replay-sumo-trajectories).
+
+### Find slow traffic in a recording
+
+In **Replay SUMO trajectories**, open **Find low-speed lanes**. Set the start and end time, speed threshold and minimum sample count. Choose a **Finding** and a **Slow sample**, then **Show on map** to pause at that observation and follow its vehicle. [How the lane ranking works](queue_planner.md#find-low-speed-lanes).
 
 ### Save a SUMO playback project
 

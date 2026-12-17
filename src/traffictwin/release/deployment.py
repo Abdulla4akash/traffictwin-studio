@@ -322,6 +322,7 @@ def _site_document(scenarios: list[dict[str, object]]) -> str:
             Path(__file__).with_name("demo.css").read_text("utf-8") + "\n" + TIMELINE_STYLES,
         )
         .replace("__TRAFFICTWIN_SCRIPT__", Path(__file__).with_name("demo.js").read_text("utf-8"))
+        .replace("__TRAFFICTWIN_EDITION__", hashlib.sha256(payload.encode("utf-8")).hexdigest())
         .replace("__TRAFFICTWIN_DATA__", payload)
     )
 

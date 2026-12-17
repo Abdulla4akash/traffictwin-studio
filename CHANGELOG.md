@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Bookmark a paired replay with a note, return to the same time and vehicles, and reopen saved moments for a matching pair of runs.
+- Rank low-speed observations in a SUMO recording, inspect the supporting frames and download lane counts.
+- Compare queue plans at seven arrival paces across five workload cases. The app can apply a tested pace and export the counts.
+- Save traces, replays, tasks and plans across variations in the offline example. Download and reload views with notes or share a link without notes.
+
 - TrafficTwin Studio is now licensed under Apache-2.0. `NOTICE` carries the copyright line and a request to cite the software. `THIRD_PARTY_NOTICES.md` lists bundled data, copied source and documents that keep their own terms.
 - Added P95 and P99 investigations, including the source requests, percentile weights and links to replay.
 - Added queue peak times by roadside unit, nearby arrivals and a choice of replaying the peak or a specific request.

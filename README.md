@@ -52,6 +52,9 @@ These deterministic examples demonstrate the software. Several inputs change tog
 
 | Goal | Where to start |
 | --- | --- |
+| Save a time and two vehicle choices for later | [Replay bookmarks and offline saved views](docs/user_guide.md#return-to-a-replay-moment) |
+| Find where recorded vehicles slowed down | [Rank SUMO lanes and jump to a sample](docs/queue_planner.md#find-low-speed-lanes) |
+| Check whether a plan handles closer arrivals | [Compare seven arrival paces](docs/queue_planner.md#test-arrival-pace) |
 | Follow individual vehicles through an incident | [Replay example](examples/README.md#replay-a-congestion-incident) |
 | Test offloading and roadside capacity | [Compare matched tasks under a budget](docs/queue_planner.md#plan-under-a-budget) |
 | Select vehicles on a SUMO lane map | [Replay network and floating car data](docs/queue_planner.md#replay-sumo-trajectories) |

@@ -54,6 +54,20 @@ This example has 54 original tasks. The planner models the 28 vehicle-to-infrast
 4. Open **All plans and costs** in the browser or **All tested plans and costs** locally. In the app, **Check every matched task** shows who gained or lost an on-time result. A faster task can still be late.
 5. In the browser, choose **Share plan**. The link preserves the task, alternative, workload case, budget and target.
 
+### Test arrival pace
+
+How much closer together can these same requests arrive while the plan still meets the target? Choose **Stressed demand**, **Double speed at every RSU** and a 90% target. In the app, open **Arrival pace sweep** and choose **Run 7 paces × 5 cases**. In the [offline example](../examples/TrafficTwin-demo.zip?raw=true), expand **How closely can requests arrive?** under the plan results.
+
+| Arrival pace | Reference minimum on time | Doubled speed minimum on time |
+| ---: | ---: | ---: |
+| 100× | 11 of 28 | 28 of 28 |
+| 200× | 3 of 28 | 28 of 28 |
+| 500× | 0 of 28 | 14 of 28 |
+
+The model divides arrival gaps by each tested pace. It keeps the same requests, deadlines and five sets of work values. A 90% target requires 26 of these 28 requests to finish on time in every case. Rejections count against the target. Here 200× is the fastest passing pace tested, and 500× is the first failure. The model leaves intermediate values untested. Faster paces can sometimes pass again after a miss. Check the selected plan’s cost separately against the budget.
+
+In the app, **Apply pace** recalculates the task breakdown at a tested setting. **Download pace sweep (CSV)** gives the on-time, late and rejected counts for each plan, pace and case. The sweep supports up to 2,000 infrastructure requests with at least two distinct arrival times. A simultaneous burst has no arrival gaps to vary.
+
 ### Allocate blocks by roadside unit
 
 In the installed app, enable **Custom per-RSU allocation** under **Compare queue plans**. Keep the budget at 10 credits and each block at 5 credits. In **Stressed demand**, try two blocks at `rsu-1` and zero at `rsu-2`. Then assign one to each. Both choices spend 10 credits. Each block adds one unit of the original service speed at that RSU.
@@ -94,6 +108,14 @@ sumo -c square.sumocfg --seed 42 --begin 0 --end 120 --fcd-output positions.xml
 4. For a saved comparison from this view, reopen the original pair of files before verification. Both file hashes and the frame number are recorded. A newly generated export can have a different timestamp in the XML header.
 
 The viewer reads the pair in the app session and keeps the registry unchanged. It never runs a simulator. The [completed result importer](integration/sumo_output_adapter.md) still uses `tripinfo.xml` and `summary.xml`. The [controlled execution workflow](integration/sumo_controlled_execution.md) has its own checks.
+
+### Find low-speed lanes
+
+Choose **Find low-speed lanes** and set the window in source seconds, including both endpoints. A speed strictly below **Slow below (m/s)** counts as slow. For example, 2 m/s equals 7.2 km/h. Each vehicle in each recorded frame contributes one sample. The share uses valid speed samples on that lane, so 12 slow observations out of 30 give 40%. Raising **Minimum samples** excludes lanes with too little data.
+
+The table ranks lanes first by slow share, then slow count, sample count and lane ID. It shows the leading ten lanes with slow samples. **Show on map** goes to one of the first 20 matching observations for a selected lane. **Download ranked lanes (CSV)** includes every qualifying lane, the selection criteria and both source hashes.
+
+Uneven frame spacing affects the sample counts. Use these shares to locate observations. They cannot establish time spent in traffic, queue length, delay or cause.
 
 ### Supported recordings
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
+from traffictwin.synthetic.queue_capacity import PACES
 from traffictwin.synthetic.queue_lab import (
     CASES,
     LIMITATIONS,
@@ -49,8 +50,19 @@ def queue_preview(timeline: TaskTimeline) -> dict[str, object]:
                 "cases": cases,
             }
         )
+    # Compute each plan once per pace. Only the current pace needs individual events.
+    paces = []
+    has_gaps = len({offer.arrival_s for offer in comparison.workload}) >= 2
+    for pace in PACES if has_gaps else ():
+        report = (
+            comparison
+            if pace == comparison.settings.pace
+            else compare_plans(timeline, QueueSettings(pace=pace))
+        )
+        paces.append({"pace": pace, "on_time": [result.successes for result in report.plans]})
     return {
         "model": MODEL,
+        "paces": paces,
         "scope": LIMITATIONS,
         "settings": comparison.settings.model_dump(),
         "offers": [asdict(offer) for offer in comparison.workload],
