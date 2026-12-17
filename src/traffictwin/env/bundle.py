@@ -16,10 +16,11 @@ import yaml
 from pydantic import BaseModel, ConfigDict, NonNegativeInt
 
 from traffictwin.config.seed_io import write_seed
+from traffictwin.domain.energy import DEFAULT_TASK_ENERGY_CONTRACT
 from traffictwin.domain.scenario import ScenarioSeed
 from traffictwin.domain.spatial import DEFAULT_TASK_RSU_TARGET_CONTRACT
 from traffictwin.env.bench import NAME_PATTERN
-from traffictwin.env.model import EVIDENCE_LABEL, LIMITATIONS, MICROSECONDS, MODEL_VERSION
+from traffictwin.env.model import EVIDENCE_LABEL, MICROSECONDS, MODEL_VERSION
 from traffictwin.env.simulator import RsuState, RunResult
 from traffictwin.ingestion.hashes import sha256_file
 from traffictwin.synthetic.bundles import (
@@ -34,6 +35,11 @@ _KNOWN_CLASSES = {"T1", "T2", "T3"}
 
 def _seconds(time_us: int) -> str:
     return f"{time_us / MICROSECONDS:.6f}"
+
+
+def _joules(nanojoules: int) -> str:
+    whole, fraction = divmod(nanojoules, 1_000_000_000)
+    return f"{whole}.{fraction:09d}"
 
 
 def _task_rows(result: RunResult) -> list[dict[str, Any]]:
@@ -54,7 +60,8 @@ def _task_rows(result: RunResult) -> list[dict[str, Any]]:
                 if outcome.completion_us is None
                 else _seconds(outcome.completion_us),
                 "latency_ms": "" if latency is None else f"{latency / 1000:.3f}",
-                "target_id": outcome.target or "",
+                "target_id": outcome.peer_id or outcome.target or "",
+                "energy_j": "" if outcome.energy_nj is None else _joules(outcome.energy_nj),
                 "workload_cycles": task.cycles,
                 "data_size_bytes": task.size_bytes,
                 "drop_reason": outcome.drop_reason or "",
@@ -95,7 +102,7 @@ def _seed(result: RunResult, seed_id: str, algorithm: str) -> ScenarioSeed:
                 "rsu_capacity_mode": "standard",
                 "failed_rsus": [],
             },
-            "allowed_decisions": ["local", "v2i"],
+            "allowed_decisions": ["local", "v2i", "v2v"] if scenario.peer else ["local", "v2i"],
             "policy": {"algorithm": algorithm, "checkpoint": None},
             "evaluation": {"random_seed": result.seed},
             "provenance": {
@@ -127,6 +134,9 @@ class TaskDecision(BaseModel):
     finished_us: NonNegativeInt | None
     completion_us: NonNegativeInt | None
     drop_reason: str | None
+    transmit_energy_nj: NonNegativeInt | None = None
+    compute_energy_nj: NonNegativeInt | None = None
+    upload_started_us: NonNegativeInt | None = None
 
 
 def decision_header(
@@ -154,7 +164,7 @@ def _write_decisions(result: RunResult, destination: Path, header: dict[str, str
 
         emit(json.dumps(header, sort_keys=True))
         for item in result.outcomes:
-            request = getattr(item, "placement_request", None)
+            request = item.placement_request
             if request is not None and (
                 request.task != item.task or request.ingress != item.ingress
             ):
@@ -163,10 +173,13 @@ def _write_decisions(result: RunResult, destination: Path, header: dict[str, str
                 task_id=item.task.task_id,
                 decision=item.decision,
                 ingress=item.ingress,
-                target=item.target,
+                target=item.peer_id or item.target,
+                upload_started_us=item.upload_started_us,
+                transmit_energy_nj=item.transmit_energy_nj,
+                compute_energy_nj=item.compute_energy_nj,
                 uploaded_us=item.uploaded_us,
                 placement_us=request.time_us if request is not None else None,
-                observation_age_us=getattr(item, "observation_age_us", None),
+                observation_age_us=item.observation_age_us,
                 state=request.state if request is not None else None,
                 admitted_us=item.admitted_us,
                 started_us=item.started_us,
@@ -206,7 +219,11 @@ def write_run_bundle(result: RunResult, output_dir: str | Path, *, label: str) -
             "schema_version": "1.0",
             "required_columns": REQUIRED_COLUMNS[kind],
             "column_map": {},
-            "units": {column: unit for column, unit in UNITS[kind].items() if column != "energy_j"},
+            "units": {
+                column: unit
+                for column, unit in UNITS[kind].items()
+                if column != "energy_j" or scenario.energy is not None
+            },
             "checksum_sha256": sha256_file(path),
             "required": False,
         }
@@ -241,11 +258,13 @@ def write_run_bundle(result: RunResult, output_dir: str | Path, *, label: str) -
         "task_rsu_target_contract": DEFAULT_TASK_RSU_TARGET_CONTRACT.model_dump(mode="json"),
         "provenance": {
             "producer": "TrafficTwin open simulation core",
-            "notes": f"{EVIDENCE_LABEL}. {LIMITATIONS} Scenario fingerprint="
+            "notes": f"{EVIDENCE_LABEL}. {scenario.limitations} Scenario fingerprint="
             f"{scenario.fingerprint()}; policy set={label}."
             f"{DECISIONS_MARKER}{decisions_hash}",
         },
     }
+    if scenario.energy is not None:
+        manifest["energy_contract"] = DEFAULT_TASK_ENERGY_CONTRACT.model_dump(mode="json")
     (destination / "manifest.yaml").write_text(
         yaml.safe_dump(manifest, sort_keys=False, allow_unicode=False), encoding="utf-8"
     )

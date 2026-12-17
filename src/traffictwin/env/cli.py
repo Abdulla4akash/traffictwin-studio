@@ -17,17 +17,22 @@ from typing import Annotated, Any
 
 import typer
 
+from traffictwin.env.analysis import AnalysisOptions
 from traffictwin.env.bench import PolicySet, benchmark_markdown, run_benchmark
 from traffictwin.env.mobility import load_fcd
 from traffictwin.env.model import EVIDENCE_LABEL, Rsu, Scenario
+from traffictwin.env.options import configure_scenario
 from traffictwin.env.policies import PLACEMENTS, SCALINGS, VEHICLE_POLICIES
 from traffictwin.env.scenarios import SCENARIOS, scenario_from_mobility
 from traffictwin.env.simulator import RunResult
+from traffictwin.env.sumo_inputs import configure_cli
 
 app = typer.Typer(
     no_args_is_help=True,
     help="Compare scheduling policies on the open simulation core (simulated, exploratory).",
 )
+
+configure_cli(app)
 
 DEFAULT_POLICY_SETS = (
     "ingress=always-offload/ingress/fixed",
@@ -271,7 +276,7 @@ def policies() -> None:
             summary = (factory.__doc__ or "").strip().splitlines()[0]
             typer.echo(f"  {name}: {summary}")
     typer.echo("Write a policy set as name=vehicle/placement/scaling.")
-    typer.echo("Use module:Class in any slot to run your own policy.")
+    typer.echo("Use module:Class or module:function in any slot to run your own policy.")
 
 
 @app.command("run")
@@ -299,6 +304,24 @@ def run(
     rate: Annotated[
         float, typer.Option(min=0.001, help="Tasks per vehicle per second (with --fcd).")
     ] = 0.5,
+    model_config: Annotated[
+        Path | None, typer.Option(help="JSON with model options, link inputs and observation age.")
+    ] = None,
+    rank_metric: Annotated[
+        str | None,
+        typer.Option(
+            help="Rank by on_time_rate, drop_rate, mean_latency_ms, p95_latency_ms or unit_seconds."
+        ),
+    ] = None,
+    equivalence_margin: Annotated[
+        float | None, typer.Option(help="Symmetric margin in the ranked metric's units.")
+    ] = None,
+    power_effect: Annotated[
+        float | None, typer.Option(help="Minimum effect for matched-seed sample planning.")
+    ] = None,
+    target_power: Annotated[
+        float, typer.Option(min=0.5, max=0.999, help="Desired power for --power-effect.")
+    ] = 0.8,
 ) -> None:
     """Run policy sets on matched seeds and write a paired comparison."""
 
@@ -322,9 +345,14 @@ def run(
                 raise ValueError(
                     f"unknown scenario {scenario!r}. Use one of: {', '.join(SCENARIOS)}"
                 )
+            if model_config is not None:
+                chosen = configure_scenario(chosen, model_config)
+            analysis = AnalysisOptions(rank_metric, equivalence_margin, power_effect, target_power)
             policy_sets = [PolicySet.parse(item) for item in (policy or DEFAULT_POLICY_SETS)]
             seed_list = list(range(first_seed, first_seed + seeds))
-            text = _write(output, guard, chosen, policy_sets, seed_list, bundles=bundles)
+            text = _write(
+                output, guard, chosen, policy_sets, seed_list, bundles=bundles, analysis=analysis
+            )
         except (ValueError, OSError, ImportError, AttributeError, TypeError) as exc:
             error = exc
         except _Interrupted:
@@ -359,6 +387,7 @@ def _write(
     seeds: list[int],
     *,
     bundles: bool,
+    analysis: AnalysisOptions,
 ) -> str:
     """Run the benchmark into a new directory and return the Markdown report.
 
@@ -376,7 +405,21 @@ def _write(
 
             write_run_bundle(result, staging / "runs" / item.name / f"seed-{seed}", label=item.name)
 
-        report = run_benchmark(scenario, policy_sets, seeds, on_run=keep if bundles else None)
+        report = run_benchmark(
+            scenario,
+            policy_sets,
+            seeds,
+            on_run=keep if bundles else None,
+            rank_metric=analysis.metric,
+            equivalence_margin=analysis.equivalence_margin,
+            power_effect=analysis.power_effect,
+            target_power=analysis.target_power,
+        )
+        if "result_card" in report:
+            (staging / "result-card.json").write_text(
+                json.dumps(report["result_card"], indent=2, sort_keys=True, allow_nan=False) + "\n",
+                encoding="utf-8",
+            )
         (staging / "benchmark.json").write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )

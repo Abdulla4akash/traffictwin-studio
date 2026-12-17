@@ -226,6 +226,18 @@ def _check_lifecycle(row: TaskDecision, arrival_us: int) -> None:
         row.completion_us,
     )
     previous = arrival_us
+    if row.upload_started_us is not None and (
+        row.uploaded_us is None or not arrival_us <= row.upload_started_us <= row.uploaded_us
+    ):
+        raise ValueError("Invalid upload interval")
+    if row.decision == "v2v" and (
+        not row.target
+        or row.ingress is not None
+        or row.state is not None
+        or row.uploaded_us is None
+        or row.admitted_us is not None
+    ):
+        raise ValueError("Invalid peer decision")
     for timestamp in stages:
         if timestamp is not None:
             if timestamp < previous:
@@ -270,16 +282,40 @@ def _read_records(
                 if task.completion_time_s is None
                 else round(task.completion_time_s * 1_000_000)
             )
+            if task.energy_j is not None:
+                if (
+                    row.compute_energy_nj is None
+                    or row.transmit_energy_nj is None
+                    or (row.compute_energy_nj + row.transmit_energy_nj) / 1_000_000_000
+                    != task.energy_j
+                ):
+                    raise ValueError("Task energy differs from the simulated decision record")
+            elif row.compute_energy_nj is not None or row.transmit_energy_nj is not None:
+                raise ValueError("Unexpected energy in the decision record")
             if (
                 row.task_id != task.task_id
                 or row.task_id in records
-                or row.decision not in {"local", "v2i"}
+                or row.decision not in {"local", "v2i", "v2v"}
                 or row.decision != task.decision
                 or row.target != task.target_id
                 or row.drop_reason != task.drop_reason
                 or row.completion_us != completion
                 or (row.decision == "local" and (row.ingress or row.state is not None))
-                or (row.decision == "v2i" and (row.ingress not in rsus or row.target not in rsus))
+                or (row.decision == "v2i" and row.ingress not in rsus)
+                or (
+                    row.drop_reason == "channel_busy"
+                    and (
+                        row.decision != "v2i"
+                        or row.target is not None
+                        or row.uploaded_us is not None
+                        or row.state is not None
+                    )
+                )
+                or (
+                    row.decision == "v2i"
+                    and row.drop_reason != "channel_busy"
+                    and row.target not in rsus
+                )
                 or (
                     row.state is None
                     and (row.placement_us is not None or row.observation_age_us is not None)

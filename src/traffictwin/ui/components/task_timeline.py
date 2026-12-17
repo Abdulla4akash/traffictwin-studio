@@ -68,6 +68,11 @@ def _seek(history: TaskTimeline, index: int, *, follow: bool | None = None) -> N
 def _controller_record(row: TaskDecision) -> None:
     if row.decision == "local":
         st.text("Vehicle decision · local execution")
+    elif row.decision == "v2v":
+        st.text(f"Vehicle decision · V2V to peer {row.target}")
+    elif row.drop_reason == "channel_busy":
+        st.text(f"Vehicle decision · V2I via {row.ingress}")
+        st.caption("The upload queue was full. This request never reached placement.")
     else:
         st.text(f"Vehicle decision · V2I via {row.ingress}   |   Placement target · {row.target}")
         if row.ingress != row.target:
@@ -84,6 +89,7 @@ def _controller_record(row: TaskDecision) -> None:
         else:
             st.caption("Placement observation and age unavailable.")
     events = [
+        ("Upload started", row.upload_started_us),
         ("Upload complete", row.uploaded_us),
         ("Admitted", row.admitted_us),
         ("Compute started", row.started_us),
@@ -91,6 +97,11 @@ def _controller_record(row: TaskDecision) -> None:
         ("Returned" if row.decision == "v2i" else "Completed", row.completion_us),
     ]
     facts = [f"{name} {time:,} μs" for name, time in events if time is not None]
+    if row.compute_energy_nj is not None and row.transmit_energy_nj is not None:
+        facts.append(
+            f"Estimated active energy · upload {row.transmit_energy_nj:,} nJ · "
+            f"compute {row.compute_energy_nj:,} nJ"
+        )
     if row.drop_reason:
         facts.append(f"Rejected · {row.drop_reason}")
     st.text(" · ".join(facts))

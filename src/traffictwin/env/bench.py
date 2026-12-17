@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from traffictwin.env.analysis import MINIMUM_PAIRS, AnalysisOptions, _result_card
-from traffictwin.env.model import EVIDENCE_LABEL, LIMITATIONS, MODEL_VERSION, Scenario
+from traffictwin.env.model import EVIDENCE_LABEL, MODEL_VERSION, Scenario
 from traffictwin.env.policies import PLACEMENTS, SCALINGS, VEHICLE_POLICIES
 from traffictwin.env.simulator import RunResult, percentile, simulate
 
@@ -302,7 +302,7 @@ def run_benchmark(
         "schema": "traffictwin.env.benchmark.v1",
         "model_version": MODEL_VERSION,
         "evidence": EVIDENCE_LABEL,
-        "limitations": LIMITATIONS,
+        "limitations": scenario.limitations,
         "scenario": {
             "name": scenario.name,
             "description": scenario.description,
@@ -391,4 +391,36 @@ def benchmark_markdown(report: Mapping[str, Any]) -> str:
         "of random policies, not the street layout or the vehicle paths.",
         "",
     ]
+    if card := report.get("result_card"):
+        lines.extend(
+            [
+                f"## Ranking by {card['metric']} ({card['direction']} is better)",
+                "",
+                f"Each matched seed has equal weight. Complete seeds: {card['complete_seeds']} "
+                f"of {card['requested_seeds']}.",
+                "",
+            ]
+        )
+        if not card["ranking"]:
+            lines.append("Ranking unavailable because observations are missing.")
+        for item in card["ranking"]:
+            lines.append(f"- Rank {item['rank']} · {item['name']} · {_number(item['mean'], 5)}")
+        for name, details in card.get("versus_baseline", {}).items():
+            if details["status"] != "available":
+                lines.append(f"- {name} vs baseline · {details['status'].replace('_', ' ')}")
+                continue
+            if bounds := details.get("equivalence"):
+                decision = "demonstrated" if bounds["demonstrated"] else "inconclusive"
+                lines.append(
+                    f"- {name} · equivalence {decision} at margin ±{card['equivalence_margin']}"
+                )
+            if plan := details.get("power"):
+                size = plan["required_pairs"] or f"over {card['maximum_planned_pairs']}"
+                lines.append(
+                    f"- {name} · estimate {size} seed pairs for {card['target_power']:.1%} power"
+                )
+        for method in ("comparison_method", "equivalence_method", "power_method"):
+            if method in card:
+                lines.extend(["", card[method]])
+        lines.append("")
     return "\n".join(lines)

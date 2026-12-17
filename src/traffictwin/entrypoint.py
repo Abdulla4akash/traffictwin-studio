@@ -29,7 +29,7 @@ from traffictwin import __version__
 STUDIO_MODULES = frozenset(
     {"httpx", "plotly", "pydeck", "pyproj", "pypdf", "reportlab", "streamlit"}
 )
-CORE_COMMANDS = ("bench",)
+CORE_COMMANDS = ("bench", "city")
 PROG_NAME = "traffictwin"
 
 
@@ -145,6 +145,7 @@ def _show_version(value: bool) -> None:
 def core_app() -> typer.Typer:
     """Build the command line for an install without the Studio extra."""
 
+    from traffictwin.env.city_sources import register
     from traffictwin.env.cli import app as bench_app
 
     app = typer.Typer(
@@ -152,7 +153,7 @@ def core_app() -> typer.Typer:
         rich_markup_mode=None,
         context_settings={"help_option_names": ["-h", "--help"]},
         help=(
-            "TrafficTwin core: the open simulation core and 'traffictwin bench'. "
+            "TrafficTwin core: 'traffictwin bench' and 'traffictwin city'. "
             "This install does not include the Studio application or the other commands."
         ),
         # "\b" keeps the commands on their own unwrapped lines.
@@ -172,6 +173,7 @@ def core_app() -> typer.Typer:
         """Shared top-level CLI options."""
 
     app.add_typer(bench_app, name="bench")
+    register(app)
     return app
 
 

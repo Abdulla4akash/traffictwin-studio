@@ -360,6 +360,15 @@ wheels = [
 ]
 
 [[package]]
+name = "execnet"
+version = "2.1.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/89/780e11f9588d9e7128a3f87788354c7946a9cbb1401ad38a48c4db9a4f07/execnet-2.1.2.tar.gz", hash = "sha256:63d83bfdd9a23e35b9c6a3261412324f964c2ec8dcd8d3c6916ee9373e0befcd", size = 166622, upload-time = "2025-11-12T09:56:37.75Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ab/84/02fc1827e8cdded4aa65baef11296a9bbe595c474f0d6d758af082d849fd/execnet-2.1.2-py3-none-any.whl", hash = "sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec", size = 40708, upload-time = "2025-11-12T09:56:36.333Z" },
+]
+
+[[package]]
 name = "farama-notifications"
 version = "0.0.6"
 source = { registry = "https://pypi.org/simple" }
@@ -1100,6 +1109,21 @@ wheels = [
 ]
 
 [[package]]
+name = "pettingzoo"
+version = "1.28.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "gymnasium" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7c/6c/bcb5da8fd3d6f63a9a75f93ba119378c41ba60275dbfda6b3a388fec055d/pettingzoo-1.28.0.tar.gz", hash = "sha256:5e0b763c7d270c7b72028ffee41501dc7b386bb21c6590a84e501edbae811580", size = 503571, upload-time = "2026-11-30T02:46:13.876Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/10/9a/f6d6100650fe81c9a657329fccabeaf94e8e1360936cd6aeb2d044104c31/pettingzoo-1.28.0-py3-none-any.whl", hash = "sha256:0fb11a6c708061e50e1f588440e5a3335e437bee3ae9eaf490afa830d50431b0", size = 712086, upload-time = "2026-11-30T02:46:12.573Z" },
+]
+
+[[package]]
 name = "pillow"
 version = "12.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1556,6 +1580,20 @@ wheels = [
 ]
 
 [[package]]
+name = "pytest-xdist"
+version = "3.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "execnet" },
+    { name = "pluggy" },
+    { name = "pytest" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c4/b3/4ffa3bf16345aa32a161d0cc68de837fb9a01824e37d855d6bedbe5ee57c/pytest_xdist-3.9.0.tar.gz", hash = "sha256:be6fc4abb8221993f209b7b10ff02a00c98c42b14cf891b917bd56910ac2d1c8", size = 95780, upload-time = "2026-12-11T10:54:03.92Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/65/9e/9993bf7c539a34201a31328348358bab41816f938a448eb59f25b31a2f73/pytest_xdist-3.9.0-py3-none-any.whl", hash = "sha256:e382b84c0dbd00d6183b03ca2e10a1f39778e0fadc9f36a50096417bbb577186", size = 48406, upload-time = "2026-12-11T10:54:02.553Z" },
+]
+
+[[package]]
 name = "python-dateutil"
 version = "2.9.0.post0"
 source = { registry = "https://pypi.org/simple" }
@@ -1995,18 +2033,12 @@ wheels = [
 name = "traffictwin"
 version = "0.7.0"
 source = { editable = "." }
+default-groups = ["studio"]
 dependencies = [
     { name = "defusedxml" },
-    { name = "httpx" },
-    { name = "plotly" },
     { name = "pyarrow" },
     { name = "pydantic" },
-    { name = "pydeck" },
-    { name = "pypdf" },
-    { name = "pyproj" },
     { name = "pyyaml" },
-    { name = "reportlab" },
-    { name = "streamlit" },
     { name = "typer" },
 ]
 
@@ -2014,13 +2046,22 @@ dependencies = [
 dev = [
     { name = "build" },
     { name = "gymnasium" },
+    { name = "httpx" },
     { name = "mypy" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pettingzoo" },
     { name = "playwright" },
+    { name = "plotly" },
+    { name = "pydeck" },
+    { name = "pypdf" },
+    { name = "pyproj" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pytest-xdist" },
+    { name = "reportlab" },
     { name = "ruff" },
+    { name = "streamlit" },
     { name = "sumolib" },
     { name = "types-defusedxml" },
     { name = "types-pyyaml" },
@@ -2029,37 +2070,56 @@ rl = [
     { name = "gymnasium" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pettingzoo" },
+]
+studio = [
+    { name = "httpx" },
+    { name = "plotly" },
+    { name = "pydeck" },
+    { name = "pypdf" },
+    { name = "pyproj" },
+    { name = "reportlab" },
+    { name = "streamlit" },
+]
+
+[package.dev-dependencies]
+studio = [
+    { name = "traffictwin", extra = ["studio"] },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "build", marker = "extra == 'dev'", specifier = ">=1" },
     { name = "defusedxml", specifier = "==0.7.1" },
-    { name = "gymnasium", marker = "extra == 'dev'", specifier = ">=1.0,<2" },
     { name = "gymnasium", marker = "extra == 'rl'", specifier = ">=1.0,<2" },
-    { name = "httpx", specifier = ">=0.28.1,<1" },
+    { name = "httpx", marker = "extra == 'studio'", specifier = ">=0.28.1,<1" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
-    { name = "numpy", marker = "extra == 'dev'", specifier = ">=1.26" },
     { name = "numpy", marker = "extra == 'rl'", specifier = ">=1.26" },
+    { name = "pettingzoo", marker = "extra == 'rl'", specifier = ">=1.24,<2" },
     { name = "playwright", marker = "extra == 'dev'", specifier = ">=1.48" },
-    { name = "plotly", specifier = ">=5" },
+    { name = "plotly", marker = "extra == 'studio'", specifier = ">=5" },
     { name = "pyarrow", specifier = ">=18" },
     { name = "pydantic", specifier = ">=2" },
-    { name = "pydeck", specifier = ">=0.9.1,<1" },
-    { name = "pypdf", specifier = ">=5" },
-    { name = "pyproj", specifier = ">=3.6,<4" },
+    { name = "pydeck", marker = "extra == 'studio'", specifier = ">=0.9.1,<1" },
+    { name = "pypdf", marker = "extra == 'studio'", specifier = ">=5" },
+    { name = "pyproj", marker = "extra == 'studio'", specifier = ">=3.6,<4" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5" },
+    { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6,<4" },
     { name = "pyyaml", specifier = ">=6" },
-    { name = "reportlab", specifier = ">=4" },
+    { name = "reportlab", marker = "extra == 'studio'", specifier = ">=4" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.5" },
-    { name = "streamlit", specifier = ">=1.58,<2" },
+    { name = "streamlit", marker = "extra == 'studio'", specifier = ">=1.58,<2" },
     { name = "sumolib", marker = "extra == 'dev'", specifier = "==1.27.0" },
+    { name = "traffictwin", extras = ["studio", "rl"], marker = "extra == 'dev'" },
     { name = "typer", specifier = ">=0.12" },
     { name = "types-defusedxml", marker = "extra == 'dev'", specifier = "==0.7.0.20260504" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6" },
 ]
-provides-extras = ["rl", "dev"]
+provides-extras = ["studio", "rl", "dev"]
+
+[package.metadata.requires-dev]
+studio = [{ name = "traffictwin", extras = ["studio"] }]
 
 [[package]]
 name = "typer"

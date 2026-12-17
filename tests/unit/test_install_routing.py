@@ -90,7 +90,7 @@ def test_core_install_shows_version_help_and_actionable_hints(tmp_path: Path) ->
         assert refused.returncode == 1
         assert f"'traffictwin {command}' needs the full TrafficTwin application" in refused.stderr
         assert "[studio]" in refused.stderr and "Traceback" not in refused.stderr
-        assert "Available now: traffictwin bench." in refused.stderr
+        assert "Available now: traffictwin bench, traffictwin city." in refused.stderr
 
 
 def test_core_bench_run_writes_the_same_bundles_as_the_full_install(tmp_path: Path) -> None:

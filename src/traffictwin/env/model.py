@@ -21,6 +21,13 @@ EVIDENCE_LABEL: Literal["SIMULATED_EXPLORATORY"] = "SIMULATED_EXPLORATORY"
 MICROSECONDS = 1_000_000
 LIMITATIONS = (
     "Simulated, exploratory output from the TrafficTwin open core. Vehicle positions are "
+    "an input and never react to computing decisions. Each uplink has its own channel: "
+    "there is no radio contention, interference, fading or handover. Vehicle-to-vehicle "
+    "offloading, energy and task migration are not modelled. The model is checked against "
+    "queueing theory only; it is not calibrated to any city or deployment."
+)
+EXTENDED_LIMITATIONS = (
+    "Simulated, exploratory output from the TrafficTwin open core. Vehicle positions are "
     "an input and never react to computing decisions. Independent uplinks by default. "
     "Optional shared uplinks, peer execution and active energy are simplified estimates. "
     "No packet simulation, handover or migration. Input rates do not validate the model. "
@@ -244,6 +251,17 @@ class Scenario(BaseModel):
         if len(names) != len(set(names)):
             raise ValueError("explicit task_id values must be unique")
         return self
+
+    @property
+    def limitations(self) -> str:
+        """Keep the v1 wording for runs which still have exactly those assumptions."""
+        extended = (
+            self.energy is not None
+            or self.peer is not None
+            or self.link.shared_wait_limit_us is not None
+            or self.link.model in {"measured", "custom"}
+        )
+        return EXTENDED_LIMITATIONS if extended else LIMITATIONS
 
     def fingerprint(self) -> str:
         """Return a stable identity for the scenario, including its mobility."""
