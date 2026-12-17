@@ -6,10 +6,13 @@ import hashlib
 import re
 import sys
 import tomllib
+from email.parser import BytesHeaderParser
 from pathlib import Path
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+DISTRIBUTION_LICENCE = "Apache-2.0 AND (EPL-2.0 OR GPL-2.0-or-later) AND OGL-UK-3.0"
+NOTICES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")
 HOLD = (
     "LANE_09 = BLOCKED_BY_RESEARCHER_EXECUTION_HOLD",
     "E3_SCIENTIFIC_EXECUTION_NOT_AUTHORIZED",
@@ -67,6 +70,8 @@ def check_tree(root: Path) -> None:
         if (root / name).exists():
             raise ValueError(f"Archived material returned: {name}")
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    if project["license"] != DISTRIBUTION_LICENCE:
+        raise ValueError("Missing component licence in project metadata")
     if {"vec", "vec-runner", "tos"}.intersection(project["optional-dependencies"]):
         raise ValueError("Retired extra")
     for folder in ("src/traffictwin", "docs/reference/generated"):
@@ -91,6 +96,20 @@ def check_wheel(path: Path) -> None:
         }
         if missing := required.difference(wheel.namelist()):
             raise ValueError(f"Missing wheel contents: {sorted(missing)}")
+        metadata = [name for name in wheel.namelist() if name.endswith(".dist-info/METADATA")]
+        if len(metadata) != 1:
+            raise ValueError("Expected exactly one wheel metadata file")
+        headers = BytesHeaderParser().parsebytes(wheel.read(metadata[0]))
+        if headers.get_all("License-Expression") != [DISTRIBUTION_LICENCE]:
+            raise ValueError("Wheel licence expression must include bundled material")
+        if sorted(headers.get_all("License-File", [])) != sorted(NOTICES):
+            raise ValueError("Wheel licence metadata is incomplete")
+        folder = metadata[0].removesuffix("METADATA") + "licenses/"
+        for name in NOTICES:
+            if folder + name not in wheel.namelist() or (
+                wheel.read(folder + name) != (ROOT / name).read_bytes()
+            ):
+                raise ValueError(f"Missing or changed notice in wheel: {name}")
         for member in wheel.infolist():
             check_member(member.filename, wheel.read(member))
 

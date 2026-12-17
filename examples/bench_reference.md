@@ -18,3 +18,10 @@
 | `balanced` | +0.199 | +0.162 to +0.251 | 0.062 |
 
 Differences are the policy set minus the baseline on the same seeds. The intervals are not adjusted for the number of policy sets. Seeds vary the workload and the draws of random policies, not the street layout or the vehicle paths.
+
+## Ranking by on_time_rate (higher is better)
+
+Each matched seed has equal weight. Complete seeds: 5 of 5.
+
+- Rank 1 · balanced · 0.89922
+- Rank 2 · ingress · 0.69994

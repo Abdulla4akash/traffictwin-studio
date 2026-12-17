@@ -27,7 +27,9 @@ def test_check_reads_every_bundle_and_refuses_stale_examples(
     assert data["status"] == "passed" and data["byte_identical"]
     assert data["benchmark"]["seeds"] == [1, 2, 3, 4, 5]
     assert data["bundles_per_pass"] == 10
-    assert len(data["sha256"]) == 42
+    assert len(data["sha256"]) == 52
+    assert sum(key.endswith("decisions.jsonl") for key in data["sha256"]) == 10
+    assert data["benchmark"]["result_card"]["complete_seeds"] == 5
     first_policy.write_bytes(b"stale")
     assert checks.main(args) == 1
     assert json.loads(report.read_bytes())["status"] == "failed"

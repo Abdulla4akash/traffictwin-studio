@@ -93,7 +93,11 @@ jobs:
           if [ "$UV_PYTHON" = "3.11" ]; then
             extra+=("streamlit==1.58.0")
           fi
-          uv pip install --python "$RUNNER_TEMP/tt-app/bin/python" dist/*.whl "${extra[@]}"
+          wheel=(dist/*.whl)
+          uv pip install --python "$RUNNER_TEMP/tt-app/bin/python" "${wheel[0]}"
+          uv pip check --python "$RUNNER_TEMP/tt-app/bin/python"
+          "$RUNNER_TEMP/tt-app/bin/python" scripts/check_core_install.py
+          uv pip install --python "$RUNNER_TEMP/tt-app/bin/python" "${wheel[0]}[studio]" "${extra[@]}"
           uv pip check --python "$RUNNER_TEMP/tt-app/bin/python"
           "$RUNNER_TEMP/tt-app/bin/python" scripts/check_installed_app.py --all-pages
 

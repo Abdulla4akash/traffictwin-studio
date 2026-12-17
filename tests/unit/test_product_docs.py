@@ -115,7 +115,9 @@ def test_licence_is_stated_once_and_consistently() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
     licence = "Apache-2.0"
-    assert project["license"] == citation["license"] == licence
+    assert citation["license"] == licence
+    assert project["license"] == f"{licence} AND (EPL-2.0 OR GPL-2.0-or-later) AND OGL-UK-3.0"
+    assert project["license"] in (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
     assert current_release_metadata().licence_status == licence
     assert project["license-files"] == ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
     text = (ROOT / "LICENSE").read_text(encoding="utf-8")

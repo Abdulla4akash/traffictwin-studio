@@ -5,7 +5,15 @@ from zipfile import ZipFile
 
 import pytest
 import yaml
-from scripts.verify_distribution import RECORDS, ROOT, check_member, check_tree, check_wheel
+from scripts.verify_distribution import (
+    DISTRIBUTION_LICENCE,
+    NOTICES,
+    RECORDS,
+    ROOT,
+    check_member,
+    check_tree,
+    check_wheel,
+)
 
 
 def test_product_tree_and_scientific_hold() -> None:
@@ -28,7 +36,8 @@ def test_reject_retired_or_unreviewed_members(name: str, data: bytes) -> None:
         check_member(name, data)
 
 
-def test_scan_every_member_of_built_wheel(tmp_path: Path) -> None:
+@pytest.mark.parametrize("defect", ["none", "missing", "apache-only", "notice"])
+def test_scan_every_member_of_built_wheel(tmp_path: Path, defect: str) -> None:
     path = tmp_path / "probe.whl"
     with ZipFile(path, "w") as wheel:
         for name in (
@@ -38,6 +47,20 @@ def test_scan_every_member_of_built_wheel(tmp_path: Path) -> None:
             "traffictwin/integration/external/__init__.py",
         ):
             wheel.write(ROOT / "src" / name, name)
+        if defect != "missing":
+            expression = "Apache-2.0" if defect == "apache-only" else DISTRIBUTION_LICENCE
+            wheel.writestr(
+                "probe.dist-info/METADATA",
+                f"License-Expression: {expression}\n"
+                + "".join(f"License-File: {name}\n" for name in NOTICES),
+            )
+            for name in NOTICES:
+                if defect != "notice" or name != "NOTICE":
+                    wheel.write(ROOT / name, f"probe.dist-info/licenses/{name}")
+    if defect != "none":
+        with pytest.raises(ValueError, match="licence|metadata|notice"):
+            check_wheel(path)
+        return
     check_wheel(path)
     with ZipFile(path, "a") as wheel:
         wheel.writestr("unexpected/renamed.txt", b"import vec_jax")

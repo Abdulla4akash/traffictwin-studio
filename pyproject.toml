@@ -7,7 +7,9 @@ name = "traffictwin"
 version = "0.7.0"
 description = "Compare traffic and vehicular edge-computing scenarios with traceable metrics and offline reports."
 readme = "README.md"
-license = "Apache-2.0"
+# One distribution includes the software, official SUMO examples and OGL data.
+# See THIRD_PARTY_NOTICES.md for the scope of each term.
+license = "Apache-2.0 AND (EPL-2.0 OR GPL-2.0-or-later) AND OGL-UK-3.0"
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
 requires-python = ">=3.11"
 authors = [{ name = "Abdulla Al Mamun Akash" }]

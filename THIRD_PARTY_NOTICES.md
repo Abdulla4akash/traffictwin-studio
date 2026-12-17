@@ -12,6 +12,19 @@ The material below is distributed with the project but is **not** covered by the
 
 The installed Manchester reference bundle contains a subset of the public-source records above. Their attribution and terms apply in the wheel too.
 
+## Distribution metadata
+
+The [distribution licence expression](https://packaging.python.org/en/latest/specifications/core-metadata/#license-expression)
+is `Apache-2.0 AND (EPL-2.0 OR GPL-2.0-or-later) AND OGL-UK-3.0`. The terms apply to their respective components in the table above.
+The citation, About page and release information describe the project's own software as Apache-2.0.
+The SUMO XML files retain their original SPDX identifier, including the conditions on
+the secondary licence. The [OGL identifier](https://spdx.org/licenses/OGL-UK-3.0.html)
+covers the included public records and boundaries.
+
+City inputs downloaded on request remain outside the distribution. Each download
+includes the source repository's licence and a file inventory. Review any separate
+dataset terms at the source before reuse.
+
 ## Historical material
 
 The preservation tag `archive/with-producer-material-2026-12-17` retains the original research packages, attribution, citation requirements and permissions. Consult the notices at that revision before using historical material. No additional licence is granted for those files. Draft participant materials remain copyright the author, all rights reserved.

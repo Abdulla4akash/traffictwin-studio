@@ -24,7 +24,7 @@ REFERENCE = EXAMPLES / "bench_reference.md"
 FIRST_POLICY = EXAMPLES / "bench_reference_first_policy.md"
 SEEDS = range(1, 6)
 POLICIES = (env.PolicySet("ingress"), env.PolicySet("balanced", placement="least-loaded"))
-BUNDLE_FILES = ("manifest.yaml", "seed.yaml", "tasks.csv", "infra_state.csv")
+BUNDLE_FILES = ("manifest.yaml", "seed.yaml", "tasks.csv", "infra_state.csv", "decisions.jsonl")
 
 
 def _json(data: dict[str, Any]) -> bytes:
@@ -50,7 +50,9 @@ def _run(root: Path) -> dict[str, bytes]:
             raise ValueError(f"unmatched workload for {policy.name} seed {seed}")
         write_run_bundle(result, root / policy.name / f"seed-{seed}", label=policy.name)
 
-    report = env.run_benchmark(scenario, POLICIES, SEEDS, repetitions=1000, on_run=save)
+    report = env.run_benchmark(
+        scenario, POLICIES, SEEDS, repetitions=1000, on_run=save, rank_metric="on_time_rate"
+    )
     if report["seeds"] != list(SEEDS) or [row["name"] for row in report["policy_sets"]] != [
         policy.name for policy in POLICIES
     ]:
