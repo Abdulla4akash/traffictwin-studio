@@ -34,3 +34,11 @@ def test_save_reopen_and_advance() -> None:
     assert fresh.slider(key="fcd_frame").value == 3
     assert any("No exact summary time" in t.value for t in fresh.caption)
     assert any("No exact vehicle ID" in t.value for t in fresh.caption)
+
+    # Use the restored cursor as the start of a hypothetical interval.
+    fresh.toggle(key="si_open").set_value(True).run()
+    fresh.button(key="si_use_paused").click().run()
+    assert not fresh.exception
+    assert fresh.selectbox(key="si_start").value == 2
+    assert fresh.slider(key="fcd_frame").value == 3
+    assert any(m.label == "Selected frames" and m.value == "2" for m in fresh.metric)

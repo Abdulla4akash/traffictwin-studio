@@ -54,6 +54,14 @@ This example has 54 original tasks. The planner models the 28 vehicle-to-infrast
 4. Open **All plans and costs** in the browser or **All tested plans and costs** locally. In the app, **Check every matched task** shows who gained or lost an on-time result. A faster task can still be late.
 5. In the browser, choose **Share plan**. The link preserves the task, alternative, workload case, budget and target.
 
+### Allocate blocks by roadside unit
+
+In the installed app, enable **Custom per-RSU allocation** under **Compare queue plans**. Keep the budget at 10 credits and each block at 5 credits. In **Stressed demand**, try two blocks at `rsu-1` and zero at `rsu-2`. Then assign one to each. Both choices spend 10 credits. Each block adds one unit of the original service speed at that RSU.
+
+The table uses the selected workload case for per-unit successes, rejections and mean wait from upload to service. Rejected requests have no service start and do not enter that mean. **Lowest of five** is the minimum on-time count across cases. **Gained and lost task IDs** identifies requests whose outcome changed relative to the reference.
+
+The planner scores the entered allocation separately from the fixed menu. The lowest-cost label applies only to the menu. Use **Download custom allocation** to save the inputs and schedules. Reopen the same source with the same settings, then choose **Check a saved allocation → Recalculate** to reproduce the file.
+
 ### Try a change partway through the run
 
 In local **Replay**, select an infrastructure task and turn on **Apply changes from this task**. The model processes the earlier offers under the reference rules. Existing queues carry forward. Requests offered before the chosen time retain the original policy and service speed even if their uploads finish later. Simultaneous arrivals at the chosen time all get the change. The score includes only requests offered from that time onward.

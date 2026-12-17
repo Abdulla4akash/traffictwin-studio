@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added task filters and linked replay to Home, Comparison and the offline example. Inspect either run, jump from a request to the recorded positions and keep the two vehicles independent.
+- Added custom roadside allocations with five workload cases, per-unit waits and reproducible JSON downloads.
+- Added portable SUMO playback projects and an interval model for hypothetical demand across recorded frames.
+- Added self-contained HTML comparisons for verified synthetic What-If pairs, with searchable measures, charts, task records, replay and queue plans.
 - Updated the workbench and offline explorer to put baseline comparisons, recorded samples and scenario changes together. Trace labels adapt to the available chart width.
 - Made replay controls, task timelines and report tables easier to use on small screens and with a keyboard. Printed reports retain their data labels and units.
 - Linked the replay clock, vehicle selector, source observations and task records. Added shareable task links to the public and offline demos.

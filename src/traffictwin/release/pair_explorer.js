@@ -62,6 +62,36 @@
     byId("warnings").hidden = false;
   }
 
+  byId("changes-link").textContent = "Changed settings (" + data.changed.length + ")";
+
+  // Keep the same four measurements and units as the installed workbench.
+  const headline = [
+    ["task.completion.rate", "Task completion", 100, "%", " pp"],
+    ["task.latency.p95_ms", "P95 task latency", 1, " ms", " ms"],
+    ["trip.duration.p95_s", "P95 trip time", 1, " s", " s"],
+    ["infra.queue_length.max", "Peak queue", 1, " tasks", " tasks"]
+  ];
+  const summary = headline.map(([key, label, scale, unit, deltaUnit]) => {
+    const m = data.metrics.find((entry) => entry.key === key);
+    const row = el("tr");
+    const title = el("th", label);
+    title.scope = "row";
+    row.append(title);
+    for (const col of ["baseline", "variation", "delta"]) {
+      const value = m?.[col];
+      const td = el("td", null, "num");
+      if (typeof value === "number" && Number.isFinite(value)) {
+        const n = Number((value * scale).toFixed(col === "delta" && scale === 100 ? 2 : 1));
+        let suffix = col === "delta" ? deltaUnit : unit;
+        if (suffix === " tasks" && Math.abs(n) === 1) suffix = " task";
+        td.textContent = (col === "delta" && n > 0 ? "+" : "") + n + suffix;
+      } else td.append(missing());
+      row.append(td);
+    }
+    return row;
+  });
+  table(byId("headline"), ["Metric", "Baseline", "Variation", "Change"], summary);
+
   // Changed settings
   table(byId("changes-table"), ["Setting", "Baseline", "Variation"], data.changed.map((c) => {
     const tr = el("tr");
@@ -89,6 +119,19 @@
     return tr;
   });
   table(byId("metrics-table"), ["Measure", "Baseline", "Variation", "Change", "Status"], metricRows);
+
+  const measureQuery = byId("measure-query");
+  function filterMeasures() {
+    const q = measureQuery.value.trim().toLowerCase();
+    let visible = 0;
+    for (const row of metricRows) {
+      row.hidden = !row.textContent.toLowerCase().includes(q);
+      if (!row.hidden) visible++;
+    }
+    byId("measure-count").textContent = visible + " of " + metricRows.length + " measures";
+  }
+  measureQuery.addEventListener("input", filterMeasures);
+  filterMeasures();
 
   // Time axis: union of recorded position frames in both runs.
   const frameTimes = data.bounds.frame_times;
@@ -220,27 +263,91 @@
     }
   }
 
+  // Both clocks advance by recorded samples, without filling gaps.
+  const play = byId("pair-play");
+  const previous = byId("pair-prev");
+  const next = byId("pair-next");
+  const incident = byId("pair-incident");
+  const firstIncident = frameTimes.findIndex((time) => ROLES.some((role) =>
+    data.runs[role].frames.some((f) => f.time === time && f.incidents.length)));
+  let timer = null;
+  function pause() {
+    if (timer !== null) window.clearInterval(timer);
+    timer = null;
+    play.textContent = "Play both";
+  }
+  function showTime(index) {
+    slider.value = String(Math.min(Math.max(0, index), Math.max(0, frameTimes.length - 1)));
+    state.time = frameTimes[Number(slider.value)] ?? null;
+    previous.disabled = Number(slider.value) <= 0;
+    next.disabled = Number(slider.value) >= frameTimes.length - 1;
+    play.disabled = frameTimes.length < 2;
+    incident.disabled = firstIncident < 0;
+    if (next.disabled) pause();
+    drawFrames();
+    drawChart();
+  }
+  previous.addEventListener("click", () => { pause(); showTime(Number(slider.value) - 1); });
+  next.addEventListener("click", () => { pause(); showTime(Number(slider.value) + 1); });
+  incident.addEventListener("click", () => { pause(); showTime(firstIncident); });
+  play.addEventListener("click", () => {
+    if (timer !== null) { pause(); return; }
+    if (next.disabled) showTime(0);
+    timer = window.setInterval(() => showTime(Number(slider.value) + 1), 850);
+    play.textContent = "Pause";
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+
+  const outcome = byId("pair-outcome");
+  const taskQuery = byId("pair-query");
+  const categories = new Set(ROLES.flatMap((role) => data.runs[role].tasks.map((t) => t.outcome)));
+  for (const category of categories) outcome.append(el("option", category));
   function drawTasks() {
     for (const role of ROLES) {
       const box = byId("tasks-" + role);
       const run = data.runs[role];
-      const list = run.tasks.filter((t) => !state.vehicle || t.vehicle === state.vehicle);
+      const query = taskQuery.value.trim().toLowerCase();
+      const list = run.tasks.filter((t) => (!state.vehicle || t.vehicle === state.vehicle)
+        && (!outcome.value || t.outcome === outcome.value)
+        && (!query || [t.id, t.vehicle].some((s) => s.toLowerCase().includes(query))));
       const head = el("h3", TITLES[role] + " · " + list.length + " of " + run.tasks.length + " tasks");
       const ol = el("ol");
       list.forEach((t) => {
-        const b = el("button", t.id + " · " + t.vehicle + " · " + fmt(t.time, "s") + " · " + t.outcome);
+        const b = el("button", fmt(t.time, "s") + " · " + t.vehicle + " · " + t.outcome);
+        b.title = t.id;
+        b.setAttribute("aria-label", b.textContent + " · " + t.id);
         b.type = "button";
         b.setAttribute("aria-pressed", String(state.task[role] === t.id));
-        b.addEventListener("click", () => { state.task[role] = t.id; drawTasks(); });
+        b.addEventListener("click", () => {
+          const position = ol.scrollTop;
+          state.task[role] = t.id;
+          drawTasks();
+          box.querySelector("ol").scrollTop = position;
+          box.querySelector('button[aria-pressed="true"]').focus({preventScroll:true});
+        });
         const li = el("li");
         li.append(b);
         ol.append(li);
       });
       const parts = [head, list.length ? ol : missing("No tasks for this selection.")];
-      const chosen = run.tasks.find((t) => t.id === state.task[role]);
+      const chosen = list.find((t) => t.id === state.task[role]);
       if (chosen) {
         const c = chosen.card;
         parts.push(el("h3", c.title + " · " + c.outcome));
+        const arrivalFrame = run.frames.find((f) => f.time >= chosen.time);
+        if (arrivalFrame) {
+          const jump = el("button", "Replay both at " + fmt(arrivalFrame.time, "s"));
+          jump.type = "button";
+          jump.addEventListener("click", () => {
+            pause();
+            state.vehicle = vehicleSelect.value = chosen.vehicle;
+            showTime(frameTimes.indexOf(arrivalFrame.time));
+            drawTasks();
+            byId("replay").scrollIntoView({block:"start"});
+            slider.focus({preventScroll:true});
+          });
+          parts.push(jump, el("p", "First recorded frame at or after arrival at " + fmt(chosen.time, "s") + ".", "caption"));
+        }
         const rows = c.entries.map((e) => {
           const tr = el("tr");
           [e.time, e.label, e.detail].forEach((v) => tr.append(el("td", v)));
@@ -303,13 +410,18 @@
     for (const role of data.selection.task_roles) state.task[role] = data.selection.task;
   }
   slider.addEventListener("input", () => {
-    state.time = frameTimes[Number(slider.value)];
-    drawFrames();
-    drawChart();
+    pause();
+    showTime(Number(slider.value));
   });
   vehicleSelect.addEventListener("change", () => { state.vehicle = vehicleSelect.value; drawFrames(); drawTasks(); });
-  drawChart();
-  drawFrames();
+  outcome.addEventListener("change", drawTasks);
+  taskQuery.addEventListener("input", drawTasks);
+  byId("clear-tasks").addEventListener("click", () => {
+    outcome.value = taskQuery.value = state.vehicle = vehicleSelect.value = "";
+    drawFrames();
+    drawTasks();
+  });
+  showTime(Number(slider.value));
   drawTasks();
   drawPlans();
 })();

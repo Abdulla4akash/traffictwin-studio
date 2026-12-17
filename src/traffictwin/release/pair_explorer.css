@@ -76,3 +76,29 @@ svg {width:100%;height:auto;display:block}
 .ids dd {margin:0;font-family:var(--mono);word-break:break-all}
 .limits {font-size:.8rem;color:var(--soft);padding-left:1.1rem}
 @media print {.bar nav,.skip {display:none}.sheet {break-inside:avoid}}
+
+.scope {margin-top:.15rem;font-size:.875rem}
+.sheet,.sheet>*,.pair>*,.field,.field input,.field select {min-width:0}
+.sheet {grid-template-columns:minmax(0,1fr)}
+.pair {grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))}
+.row.motion {justify-content:flex-start}
+.motion button,.taskside button,.field select,.field input[type=search],#clear-tasks {min-height:2rem;padding:.3rem .6rem}
+button:disabled {opacity:.55;cursor:default}
+button:not(:disabled):hover {border-color:var(--accent)}
+#pair-play {min-width:6rem;background:var(--accent);color:var(--panel);border-color:var(--accent)}
+#headline th,#headline td {padding:.55rem .5rem}
+#headline th:not(:first-child) {text-align:right}
+#headline td {font:500 1rem var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+#headline td:nth-child(3) {color:var(--accent);font-weight:650}
+#headline tr:last-child td,#headline tbody tr:last-child th {border-bottom:0}
+#metrics-table .mono {overflow-wrap:anywhere}
+.frame h3,.taskside h3,#title,.taskside td {overflow-wrap:anywhere}
+#measure-count {padding-left:.15rem}
+@media(max-width:36rem) {
+  .wrap {width:calc(100% - 1rem)}
+  .sheet {padding:.6rem}
+  .field {max-width:100%}
+  .ids {grid-template-columns:1fr}
+  #headline th,#headline td {font-size:.76rem;padding:.5rem .2rem}
+  .motion button,.taskside button,.field select,.field input[type=search],#clear-tasks {min-height:2.65rem}
+}

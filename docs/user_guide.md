@@ -16,7 +16,7 @@ The starter uses local files and needs no credentials. Follow the [operator guid
 
 ## Home and navigation
 
-**Scenario workbench** opens with a baseline and a stressed-demand run. Use **Example variation** to try another pair. The load, queue and speed charts show sampled values over time. The summary table uses the full runs. Missing evidence stays unavailable.
+**Scenario workbench** opens with a baseline and a stressed-demand run. Use **Variation** to try another pair. The load, queue and speed charts show sampled values over time. The summary table uses the full runs. Missing evidence stays unavailable.
 
 - **Open comparison** sets the active pair and shows the changes, inputs and provenance.
 - **Replay variation** opens the variation at the replay controls. **Inspect variation** opens its run overview.
@@ -25,6 +25,17 @@ The starter uses local files and needs no credentials. Follow the [operator guid
 Changing a preview alone leaves your working pair intact. The sidebar keeps common tools in view. Type part of a name in **Find a tool**, or open **All tools** and filter by category. On a narrow screen, open the sidebar first.
 
 The [first comparison walkthrough](demo_quickstart.md#read-the-first-result) explains the completion counts and the limits of this example. For an install-free tour, [download the offline explorer](../examples/TrafficTwin-demo.zip?raw=true), extract it and open `TrafficTwin-demo/index.html`.
+
+## Investigate a task
+
+On **Home**, select **Stressed demand** and open **Inspect 42 incomplete tasks**. The same controls appear under **Comparison → Summary**. The variation completed 12 of 54 tasks. The other 42 have no completion, so the deadline calculation keeps them separate from late completions.
+
+1. Select a run. Filter by outcome, vehicle or task ID, target roadside unit (RSU), task class and arrival time. Clear the outcome selection to see every status. The list shows up to 500 matches in arrival order.
+2. Search for `veh-007`, choose class `T2` and select the request at 145.174 s. Its record includes the source row, nearby observations and the calculated deadline.
+3. Choose **Replay both at 145.174 s**. The app pauses at arrival and follows the vehicle on the selected side. Each run has an independent vehicle selector. Play, step or jump to an incident, peak queue or recording gap when available. Times use source seconds. A position comes from a recorded sample at or before the clock.
+4. To inspect the rest of that run, open the task in **Replay**. To test how different service speeds might affect the same requests, use the [queue planner](queue_planner.md#allocate-blocks-by-roadside-unit).
+
+The [offline example](../examples/TrafficTwin-demo.zip?raw=true) advances to the first available position frame at or after the task. For this request the frame is 150 s. The task arrival remains 145.174 s. Missing frames are never interpolated.
 
 ## Reopen saved work
 
@@ -157,6 +168,12 @@ Build two deterministic local runs and compare their outputs. The studio uses Tr
 Home lists pairs created in the default folder under [Saved runs](#reopen-saved-work). An identical request reuses the verified pair. An incomplete pair or a conflicting destination produces an error. Choose a new name or inspect the existing files before retrying. The studio stages both outputs before publication and protects unrelated files.
 
 **What-If Composer** is a separate tool. It uses a bounded surrogate fit to produce predictions and unsigned campaign drafts. Generating a draft grants no research approval.
+
+### Export an interactive comparison
+
+After generating a pair, choose **Open Compare (pre-filled) → Summary**. Optionally pick a task or a shared replay time. Select **Export interactive comparison** and then **Download interactive comparison**. Open the HTML file in a browser with JavaScript enabled. It works offline and includes playback, task and measure filters, the changed settings, queue plans and both run identities. The file records selections supported by the source and explains any unavailable selection.
+
+TrafficTwin checks the saved What-If pair and its source fingerprints before preparing the file. This export is available for verified synthetic pairs generated together in What-If Studio. It includes run and vehicle identifiers, settings and records. Check those details before sharing. The ordinary HTML report and comparison JSON remain available separately.
 
 ## Bundle Import & Validation
 
@@ -303,6 +320,18 @@ Open **Import SUMO**. The [packaged example](../src/traffictwin/resources/exampl
 For your own SUMO 1.27.x output, point the page at a directory with `sumo-source.yaml`, `tripinfo.xml` and `summary.xml`. Review the [output contract and licence fields](integration/sumo_output_adapter.md). Floating car data (FCD) is outside this mapping.
 
 For a lane map, turn on **Replay SUMO trajectories**. Supply a matching network and vehicle-only FCD recording, confirm the coordinate system and select a vehicle. Pause a frame to model a hypothetical burst of requests. This separate viewer leaves the registry unchanged. See [file requirements and the six-vehicle walk-through](queue_planner.md#replay-sumo-trajectories).
+
+### Save a SUMO playback project
+
+In **Import SUMO → Replay SUMO trajectories**, choose **XML files** and load the matching network and position XML. Under **Link same-run outputs (optional)**, add `summary.xml`, `tripinfo.xml` or both. Confirm their source only if they came from the same simulation. Summary lookups require an exact timestamp. Trips require an exact vehicle ID.
+
+Pause, select a vehicle, then open **Save playback project → Prepare local download**. The unencrypted `sumo-project.json` file includes raw XML, identifiers, coordinates, linked outputs and the selected frame. Store it privately. Choose **Reopen project** to restore it and reconfirm any linked outputs. The checksum detects changes to the file. It cannot prove the origin of the underlying data.
+
+### Model a time interval
+
+Pause playback and turn on **Model a time interval**. Choose start and end frames and a sampling interval in seconds. Zero uses every recorded frame. If the selection exceeds 2,000 vehicle observations, shorten the range or increase the sampling interval.
+
+Place one to three hypothetical RSUs and set their coverage and service assumptions. Each sampled vehicle offers one hypothetical request to the nearest unit in range. The queue carries unfinished work into later frames. The app reports on-time, late, rejected and out-of-coverage requests. **Download hypothetical interval export** saves these estimates, assumptions and source hashes separately from the playback project. SUMO supplied the vehicle samples. The queue model produced the request outcomes.
 
 **Run the controlled SUMO example** is optional. It requires a supported local SUMO 1.27.x executable, a new output directory and explicit confirmation. Only the `synthetic_square_smoke` preset is available. The [controlled run guide](integration/sumo_controlled_execution.md) explains the input checks, execution and receipt. Importing completed files never starts the simulator.
 

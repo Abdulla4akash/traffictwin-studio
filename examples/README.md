@@ -26,6 +26,8 @@ Select **Stressed demand → Replay → Jump to incident**. Choose **Next** to r
 
 To share the selected time and vehicle, choose **Share replay → Copy link**. For a chart, click a sample or move the slider, then choose **Share view**. Try [the bottleneck queue at 210 seconds](https://abdulla4akash.github.io/traffictwin-studio/#compare/infrastructure_bottleneck/queue/210/veh-001) and [the same measurement with missing evidence](https://abdulla4akash.github.io/traffictwin-studio/#compare/partial_evidence/queue). The second link has no timestamp or vehicle because the example contains no position samples.
 
+In the extracted **Stressed demand** example, select **22.2%** or **Inspect 42 incomplete tasks**. Choose `veh-007` and `task-stressed_demand-0027`. The task arrived at 145.174 s. **Replay both at 150 s** opens the next recorded frame. Change either vehicle independently, then use **Share replay** to keep both choices and the time. A file link requires another copy of the same explorer.
+
 The archive contains the explorer, five HTML reports and a checksum manifest. It is built from a fresh synthetic workspace using [build_example_archive.py](../scripts/build_example_archive.py).
 
 ## Run your first comparison in Python

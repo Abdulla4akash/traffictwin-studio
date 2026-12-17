@@ -42,6 +42,8 @@ In **Home**, leave **Stressed demand** selected. The two runs differ in workload
 | 95th percentile task latency | 308.1 ms | 458.8 ms |
 | Peak queue | 3 tasks | 4 tasks |
 
+Choose **Inspect 42 incomplete tasks** to find the requests behind the 22.2% completion rate. Pick one and select **Replay both** to follow it on a shared clock. The [investigation guide](docs/user_guide.md#investigate-a-task) follows one request from arrival to replay.
+
 Choose **Open comparison → Changed inputs** to see what varied. Return to **Summary** to download the HTML report or JSON. Try **Partial evidence** next. A missing measurement stays unavailable.
 
 These deterministic examples demonstrate the software. Several inputs change together, so the comparison cannot isolate a cause or predict city traffic.
@@ -55,6 +57,8 @@ These deterministic examples demonstrate the software. Several inputs change tog
 | Select vehicles on a SUMO lane map | [Replay network and floating car data](docs/queue_planner.md#replay-sumo-trajectories) |
 | Create a new synthetic run | [Scenario Builder](examples/README.md#create-your-own-run) |
 | Change demand, incidents or infrastructure | [What-If Studio](docs/user_guide.md#what-if-studio) |
+| Save a SUMO recording or model demand across frames | [Playback projects and interval workloads](docs/user_guide.md#save-a-sumo-playback-project) |
+| Send a custom comparison for offline exploration | [Interactive What-If export](docs/user_guide.md#export-an-interactive-comparison) |
 | Continue after a restart | [Reopen saved runs and comparisons](docs/user_guide.md#reopen-saved-work) |
 | Inspect completed SUMO runs | [SUMO output import](docs/integration/sumo_output_adapter.md) · [Controlled example run](docs/integration/sumo_controlled_execution.md) |
 | Bring CSV, Parquet or a run bundle | [Data contract](docs/data_contract.md) · [Import examples](examples/README.md) |

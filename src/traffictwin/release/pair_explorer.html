@@ -14,24 +14,20 @@
 <header class="masthead"><div class="wrap bar">
   <strong class="wordmark">TrafficTwin · What-If pair</strong>
   <nav aria-label="On this page">
-    <a href="#changes">Settings</a><a href="#metrics">Measures</a><a href="#trace">Traces</a><a href="#replay">Positions</a><a href="#tasks">Tasks</a><a href="#plans">Queue plans</a><a href="#identity">Identity</a>
+    <a href="#overview">Summary</a><a href="#trace">Traces</a><a href="#changes">Settings</a><a href="#metrics">All measures</a><a href="#replay">Positions</a><a href="#tasks">Tasks</a><a href="#plans">Queue plans</a><a href="#identity">Identity</a>
   </nav>
 </div></header>
 <main id="main" class="wrap" tabindex="-1">
   <h1 id="title">What-If comparison</h1>
-  <p id="labels" class="labels" aria-label="Evidence labels"></p>
+  <p class="caption scope">Deterministic synthetic runs · Generated locally · No live traffic or forecast</p>
   <noscript><p class="notice">Enable JavaScript to explore this comparison. All data stays in this file.</p></noscript>
   <div id="warnings" class="notice" role="note" hidden></div>
 
-  <section id="changes" class="sheet" aria-labelledby="changes-h">
-    <h2 id="changes-h">Changed settings</h2>
-    <div class="scroll"><table id="changes-table"></table></div>
-  </section>
-
-  <section id="metrics" class="sheet" aria-labelledby="metrics-h">
-    <h2 id="metrics-h">Measures</h2>
-    <p class="caption">Change is variation minus baseline, computed by TrafficTwin. Missing values are shown as unavailable, never zero.</p>
-    <div class="scroll"><table id="metrics-table"></table></div>
+  <section id="overview" class="sheet" aria-labelledby="overview-h">
+    <div class="row"><h2 id="overview-h">Baseline and variation</h2>
+      <a href="#changes" id="changes-link">Changed settings</a></div>
+    <div class="scroll"><table id="headline"></table></div>
+    <p class="caption">Change is variation minus baseline. P95 is the 95th percentile. Rate differences use percentage points (pp).</p>
   </section>
 
   <section id="trace" class="sheet" aria-labelledby="trace-h">
@@ -48,6 +44,13 @@
     <div class="row"><h2 id="replay-h">Recorded positions</h2>
       <label class="field">Vehicle <select id="vehicle"></select></label></div>
     <label class="field wide">Time <input id="time" type="range" min="0" max="0" step="1" aria-describedby="time-out"> <output id="time-out"></output></label>
+    <div class="row motion">
+      <button id="pair-prev" type="button">Previous frame</button>
+      <button id="pair-play" type="button">Play both</button>
+      <button id="pair-next" type="button">Next frame</button>
+      <button id="pair-incident" type="button">First incident frame</button>
+    </div>
+    <p class="caption">Each side shows its last sample at or before the clock time. Vehicle filters use the recorded ID in each run independently.</p>
     <div class="pair">
       <div id="frame-baseline" class="frame"></div>
       <div id="frame-variation" class="frame"></div>
@@ -55,7 +58,10 @@
   </section>
 
   <section id="tasks" class="sheet" aria-labelledby="tasks-h">
-    <h2 id="tasks-h">Tasks</h2>
+    <div class="row"><h2 id="tasks-h">Tasks</h2>
+      <label class="field">Outcome <select id="pair-outcome"><option value="">All outcomes</option></select></label>
+      <label class="field">Find <input type="search" id="pair-query" placeholder="Vehicle or task ID"></label>
+      <button type="button" id="clear-tasks">Clear filters</button></div>
     <p class="caption">Each run is inspected on its own. The deadline is calculated from the recorded arrival.</p>
     <div class="pair">
       <div id="tasks-baseline" class="taskside"></div>
@@ -72,8 +78,22 @@
     </div>
   </section>
 
+  <section id="changes" class="sheet" aria-labelledby="changes-h">
+    <h2 id="changes-h">Changed settings</h2>
+    <div class="scroll"><table id="changes-table"></table></div>
+  </section>
+
+  <section id="metrics" class="sheet" aria-labelledby="metrics-h">
+    <div class="row"><h2 id="metrics-h">All measures</h2>
+      <label class="field">Filter <input type="search" id="measure-query" placeholder="Measure or status"></label></div>
+    <output id="measure-count" class="caption"></output>
+    <p class="caption">Change is variation minus baseline, computed by TrafficTwin. Missing values are shown as unavailable, never zero.</p>
+    <div class="scroll"><table id="metrics-table"></table></div>
+  </section>
+
   <section id="identity" class="sheet" aria-labelledby="identity-h">
     <h2 id="identity-h">Identity and limits</h2>
+    <p id="labels" class="labels" aria-label="Evidence labels"></p>
     <dl id="identity-list" class="ids"></dl>
     <ul id="limits" class="limits"></ul>
   </section>
