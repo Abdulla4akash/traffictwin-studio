@@ -142,8 +142,19 @@
 @media (max-width: 1100px) {
   .st-key-tt_preview { padding-inline: .8rem; }
 }
-/* Stack the readout above the trace before the table would have to squeeze. */
-@container workbench (max-width: 60rem) {
+/* Keep the trace beside its readings on laptops with the sidebar open.
+   Below that, stack the two columns before either becomes too narrow. */
+@container workbench (54rem <= width <= 62rem) {
+  .st-key-tt_pair_row .stHorizontalBlock { column-gap: 1.75rem; }
+  .st-key-tt_pair_row .stHorizontalBlock > .stColumn {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  [data-testid="stMain"] .st-key-tt_pair_row .tt-pair :is(td, th) {
+    padding-inline: .35rem .1rem;
+  }
+}
+@container workbench (width < 54rem) {
   .st-key-tt_pair_row .stHorizontalBlock > .stColumn { min-width: 100%; }
 }
 
