@@ -45,20 +45,6 @@ and ZIP workspace are cleaned after validation. Streaming chunks are provisional
 report permits import; consumers must not publish staged rows from a rejected operation. Bounds do
 not include arbitrary caller retention, validation-report growth, or all native-library memory.
 
-## TOS NPZ Inspection
-
-The optional TOS result reader treats NumPy archives as untrusted data:
-
-- package-relative paths are validated and cannot escape the selected package root;
-- NPZ members with absolute paths, traversal, backslashes, or symlink metadata are rejected;
-- decompressed archive content is capped;
-- NumPy object deserialisation is disabled with `allow_pickle=False`;
-- replay and task views load only documented keys and return bounded samples;
-- the source package is never modified or copied into the registry.
-
-The reader does not execute repository scripts or the source environment. A package Git commit and
-content fingerprint provide reproducibility references, not cryptographic trust in the producer.
-
 ## Source Immutability
 
 Validation, metrics, diagnostics, and provenance read source files without modifying them. Registry
@@ -265,25 +251,18 @@ Formal user evaluation data should be handled according to ethics approval, anon
 
 ## Current Threat-Model Limitations
 
-The optional Netlify build consumes only repository-generated synthetic workspace outputs. It does not read
-the external TOS package, copy raw bundles, or publish SQLite state. The staged site embeds escaped,
+The optional Netlify build consumes only repository-generated synthetic workspace outputs.
+It excludes raw bundles and SQLite state. The staged site embeds escaped,
 finite JSON and receives restrictive response headers through `netlify.toml`.
 
 The Streamlit Docker image contains only the standalone synthetic workspace. No credentials,
 checkpoints, external repositories, or private results are copied into the image.
 
-Public TOS atlas staging requires an explicit permission attestation. This protects against
-accidental publication but is not a substitute for obtaining permission.
-
-The optional TOS static atlas embeds precomputed aggregate values in a self-contained HTML file.
-It excludes machine-record contents, absolute external paths, raw NPZ arrays, and remote assets,
-and it renders source strings with DOM `textContent`. This reduces technical exposure but does not
-grant permission to publish source-derived results. Public hosting remains blocked until permitted.
-
 - The project is not hardened for hostile multi-user deployment.
 - Streamlit is intended for local research demonstration.
 - JSON fingerprints support reproducibility, not adversarial tamper-proofing.
-- Importing completed results never starts a simulator. The [controlled SUMO preset](integration/sumo_controlled_execution.md) and [VEC evaluator](integration/vec_one_click_execution.md) each require an explicit request and their own preflight. Only run these workflows with trusted local inputs and runtimes.
+- Importing completed results never starts a simulator. The [controlled SUMO preset](integration/sumo_controlled_execution.md) requires an explicit request and a successful preflight. Use trusted local inputs and runtimes.
+- **Benchmarks** offers packaged policies. A custom [command-line policy](open_core.md#write-a-policy) runs Python code with your account’s permissions. Review the module before running it.
 
 OPS-04 research objects use an explicit raw-evidence disclosure policy. `embed` copies exact raw
 bytes and is permitted for imported evidence only after the caller declares confirmed permission,
@@ -297,8 +276,7 @@ OPS-05 external-source discovery is intentionally shallow and read-only. It acce
 direct markers from a closed reviewed adapter registry, blocks symbolic-link roots/markers, and
 refuses unknown or ambiguous selection. Portable inspections omit absolute paths and wall-clock
 timestamps. The interface loads no uploaded adapter code and performs no launch, registry write,
-source repair, or automatic conversion. It also exposes TOS licence and redistribution permission
-as `unknown`; successful discovery or validation never grants publication rights.
+source repair, or automatic conversion. Discovery and validation never grant publication rights.
 
 Related documents:
 

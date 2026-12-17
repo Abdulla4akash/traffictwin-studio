@@ -60,9 +60,8 @@ The report's overall state uses only checks required by the invocation:
 - `degraded`: no requested required check is blocked, but at least one has a warning;
 - `blocked`: a requested required check is blocked or unavailable.
 
-The CLI exits `0` for `healthy` and `degraded`, and `1` for `blocked`. A missing optional command,
-unknown TOS permission, or deliberately unsupported launcher remains visible but does not break the
-guaranteed generic import-first workflow.
+The CLI exits `0` for `healthy` and `degraded`, and `1` for `blocked`. Missing optional
+commands remain visible without blocking generic bundle import.
 
 ## What It Checks
 
@@ -78,15 +77,10 @@ does not enable or imply a TrafficTwin SUMO launcher.
 
 ### Optional integrations and capabilities
 
-The report keeps three adapter manifests separate:
-
-- `generic_csv`: guaranteed import-first TrafficTwin functionality;
-- `sumo_results_v1`: evidenced import-only SUMO results support;
-- `tos_data_read_only`: source-specific TOS analysis with unknown/unsupported semantics retained.
-
-Each summary lists every supported, unsupported, and unknown capability. Direct and asynchronous
-launch remain blocked. Unknown TOS fixture/publication permission remains unavailable rather than
-granted.
+Doctor reports separate capability manifests for `generic_csv` (ordinary TrafficTwin bundles)
+and `sumo_results_v1` (completed SUMO results). Each lists supported, unsupported and unknown
+capabilities. Neither import path launches a simulator. The [controlled SUMO preset](integration/sumo_controlled_execution.md)
+has its own preflight.
 
 ### Workspace
 
@@ -115,8 +109,8 @@ incompatible, or corrupt entry remains untouched for explicit operator investiga
 
 ## Reading Common Results
 
-- `dependency.optional.numpy = unavailable`: ordinary TrafficTwin remains usable; only optional
-  TOS NPZ workflows are unavailable.
+- `dependency.optional.numpy = unavailable`: install the `rl` extra for the
+  [Gymnasium wrapper](open_core.md#train-with-reinforcement-learning). Ordinary imports still work.
 - `registry...integrity = blocked`: work on a copy and follow the migration/recovery guide. Doctor
   intentionally does not repair it.
 - `cache.integrity = warning` with `miss`: run normal cold validation or `bundle cache-validate` if

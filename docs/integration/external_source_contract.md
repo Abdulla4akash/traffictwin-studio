@@ -5,15 +5,14 @@ describing completed external result packages. It does not make different source
 scientifically or structurally equivalent. Each adapter publishes its own semantics, capabilities,
 provenance requirements, conversion boundary, blockers, and interpretation limits.
 
-The v1 registry contains exactly two reviewed reference adapters:
+The v1 registry has one reviewed adapter.
 
 | Adapter | Required discovery marker | Conversion profile | What it does not claim |
 |---|---|---|---|
 | `sumo_results_v1` | `sumo-source.yaml` | `partial_canonical` | Only valid departed `tripinfo` records become `TripRecord`; summary snapshots and FCD do not become canonical traffic/vehicle evidence. |
-| `tos_data_read_only` | `evals/eval_results_master.csv` | `aggregate_summary` | Producer summary rows and source-specific replay views remain source-labelled; no canonical task, vehicle, RSU, trip, or ordinary-bundle conversion is claimed. |
 
-Generic TrafficTwin run bundles remain the first-party `traffictwin bundle` workflow. They are not
-wrapped as an external reference adapter merely to increase the adapter count.
+For [generic CSV bundles](../data_contract.md), use `traffictwin bundle validate path/to/bundle`.
+External discovery looks for a SUMO manifest and will not identify an ordinary bundle.
 
 ## Shared interface
 
@@ -39,7 +38,7 @@ traffictwin integration external discover path/to/source
 traffictwin integration external discover path/to/source --format json
 ```
 
-Discovery produces one of four states:
+The protocol defines four states. Ambiguity requires more than one registered adapter.
 
 | State | Meaning |
 |---|---|
@@ -78,13 +77,12 @@ traffictwin integration external inspect path/to/source
 traffictwin integration external inspect path/to/source --deep --format json
 ```
 
-Normally the single discovery match selects the adapter. If a package deliberately contains both
-marker families, selection is ambiguous and inspection refuses to guess. An explicit selection is
-available for a known source:
+A single match selects the adapter automatically. To specify it explicitly, try the
+[completed SUMO example](sumo_output_adapter.md#try-the-included-files) from the repository root.
 
 ```bash
-traffictwin integration external inspect path/to/source \
-  --adapter tos_data_read_only \
+traffictwin integration external inspect src/traffictwin/resources/examples/sumo \
+  --adapter sumo_results_v1 \
   --deep \
   --format json
 ```
@@ -122,7 +120,7 @@ print(inspection.fingerprint())
 ```
 
 `accepted_for_declared_import` applies only to the selected adapter's documented import boundary.
-For example, accepted TOS source summaries do not imply accepted canonical task rows.
+For example, accepted SUMO trips do not establish canonical vehicle trajectories.
 
 ## Conversion profiles
 
@@ -130,10 +128,9 @@ Conversion-profile labels are non-ordinal descriptions, not grades:
 
 - `none`: no typed TrafficTwin output;
 - `source_specific`: typed source-native inspection only;
-- `aggregate_summary`: producer aggregates may enter explicitly source-labelled artifacts;
+- `aggregate_summary`: source aggregates may enter explicitly source-labelled artifacts;
 - `partial_canonical`: only the listed compatible fields enter the listed canonical records;
-- `canonical_bundle`: a complete declared canonical-bundle contract, not claimed by either v1
-  external reference adapter.
+- `canonical_bundle`: a complete declared canonical bundle. The SUMO adapter provides only partial conversion.
 
 Do not compare the labels numerically or infer scientific compatibility from them.
 
@@ -157,14 +154,13 @@ contract review, not a runtime configuration action.
 
 ## Safety and interpretation
 
-- Discovery and inspection do not launch SUMO, Randy/VEC, or another simulator.
+- Discovery and inspection never launch a simulator.
 - They do not import into the registry, repair files, rewrite manifests, or generate conversions.
 - A checksum proves byte identity, not permission, correctness, realism, or scientific validity.
 - A public-looking URL does not establish a licence or redistribution permission.
-- TOS package licence and publication permission remain `unknown` until the owner supplies them.
 - SUMO fixture provenance applies only to the declared files and supported version boundary.
 - Cross-source comparisons still require compatible metric, unit, population, method, and provenance
   contracts; this interface does not provide that compatibility by itself.
 
-See [ADR-048](../decisions/ADR-048-generalised-external-source-contract.md), the
-[SUMO adapter guide](sumo_output_adapter.md), and the [TOS adapter guide](tos_data_adapter.md).
+See the [SUMO adapter guide](sumo_output_adapter.md) for the current mapping and
+[ADR-048](../decisions/ADR-048-generalised-external-source-contract.md) for design history.

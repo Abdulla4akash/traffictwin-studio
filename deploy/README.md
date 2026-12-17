@@ -8,7 +8,7 @@ The root `netlify.toml` builds a public-safe site from repository-generated **sy
 only**. The build initialises a temporary standalone workspace and stages precomputed metrics,
 diagnostic statuses, and deterministic HTML reports under `public/`.
 
-It does not include Randy's TOS package, live data, raw bundles, SQLite state, or a Python runtime.
+It does not include live data, raw bundles, SQLite state, or a Python runtime.
 The scenario selector is client-side inspection of precomputed values; it does not calculate
 metrics in the browser.
 
@@ -30,12 +30,10 @@ docker build -t traffictwin:0.7.0 .
 docker run --rm -p 127.0.0.1:8501:8501 traffictwin:0.7.0
 ```
 
-Use [the local app](http://127.0.0.1:8501) and download reports before stopping the container. It includes completed synthetic SUMO outputs. It bundles neither an external TOS package nor a SUMO runtime.
+Use [the local app](http://127.0.0.1:8501) and download reports before stopping the container. It includes completed synthetic SUMO outputs. The container does not include a SUMO runtime.
 
-## TOS Publication Gate
+## Sharing results
 
-Private TOS supervisor packs can be generated locally. Public atlas staging is a separate command
-that refuses to run without `--confirm-publication-permission`. Supplying that flag is an explicit
-human attestation; TrafficTwin cannot infer permission.
+Check redistribution rights before sharing imported data or reports derived from it.
 
 The software is licensed under [Apache-2.0](../LICENSE). Do not describe either target as production-ready.

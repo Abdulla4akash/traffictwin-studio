@@ -1,7 +1,7 @@
 # Release Guide
 
 TrafficTwin `0.7.0` is the current research-prototype package identity on `main`. It includes the
-import-first analysis baseline, audited Randy/VEC integration, bounded Manchester source workflows,
+import-first analysis baseline, the [open simulation core](open_core.md), bounded Manchester source workflows,
 the task-oriented UI and the additive Meeting 3 platform surfaces.
 
 The [original `v0.6.0` tag](https://github.com/Abdulla4akash/traffictwin/tree/v0.6.0) remains the frozen comparison baseline. Version `0.7.0` does not imply
@@ -22,7 +22,6 @@ any operational or scientific claim.
 .venv/bin/ruff format --check .
 .venv/bin/ruff check .
 .venv/bin/mypy
-.venv/bin/python scripts/verify_research_archives.py
 .venv/bin/python scripts/build_example_archive.py --check
 .venv/bin/python examples/first_comparison.py
 .venv/bin/python -m pytest --cov=traffictwin --cov-report=term-missing
@@ -42,7 +41,7 @@ uv lock --check
 Install build tooling through the development extra:
 
 ```bash
-python -m pip install -e ".[dev,vec-runner]"
+python -m pip install -e ".[dev]"
 python -m build
 ```
 
@@ -51,7 +50,7 @@ This should create `dist/*.whl` and `dist/*.tar.gz`.
 The committed `uv.lock` pins the complete dependency graph. Recreate a development environment with:
 
 ```bash
-uv sync --locked --extra dev --extra vec-runner
+uv sync --locked --extra dev
 ```
 
 ## Clean Installation Smoke
@@ -85,8 +84,7 @@ git push origin v0.7.0
 - [ ] No private credentials or large data are committed.
 - [ ] Licence status remains explicit.
 - [ ] Synthetic Netlify site manifest reports `synthetic: true` and `live_data: false`.
-- [ ] Private TOS supervisor pack checksums pass, when the external package is available.
-- [ ] No public TOS atlas is staged without recorded publication permission.
+- [ ] **Benchmarks** labels simulated comparisons and supports JSON export and reproduction.
 - [ ] Repository `CITATION.cff` and any archive-specific authors/identifier/date are reviewed.
 - [ ] Every release research object passes `traffictwin archive verify`; imported public raw
       embed/reference has recorded permission basis and licence, otherwise use `exclude`.
@@ -100,5 +98,4 @@ Related documents:
 - [Reproducibility](reproducibility.md)
 - [Limitations and future work](limitations_and_future_work.md)
 - [Deployment](deployment.md)
-- [Supervisor and viva pack](supervisor_pack.md)
 - [RO-Crate research objects and citation](research_objects.md)

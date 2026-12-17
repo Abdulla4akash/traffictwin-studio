@@ -7,16 +7,16 @@
 | [Starter and full demo](standalone_demo.md) | Generated run bundles and precomputed examples | These illustrate software behaviour. They do not measure traffic in a city. |
 | [SUMO imports](integration/sumo_output_adapter.md) | Completed `tripinfo.xml` and `summary.xml` files | Opening results does not start a simulator. The adapter does not map FCD trajectories. |
 | [Controlled SUMO execution](integration/sumo_controlled_execution.md) | One bundled synthetic preset with a compatible local SUMO installation and a successful preflight | You cannot supply arbitrary simulator commands or networks. |
-| [TOS results](integration/tos_data_adapter.md) and [VEC execution](integration/vec_one_click_execution.md) | A read-only result adapter and a separate, request-specific evaluator workflow | The evaluator requires the audited inputs and runtime. Source-specific outcomes retain their definitions. |
+| [Benchmarks](full_product_guide.md#uc16-compare-scheduling-policies) | Policy comparisons on matched seeds in the [open simulation core](open_core.md) | Simulated outcomes depend on scenario assumptions. Individual tasks are not independent replicates. |
 | [Manchester workspaces](v07_usage.md) | Accepted observations, static infrastructure and optional source-specific context | Bus positions describe buses. Signal locations provide no phases or queues. Strategic-road feeds cover only their network. |
 
 The [release record](quality/final_release_status_20260815.md) separates software readiness from scientific evidence. E3 has no research results. Missing measurements stay unavailable.
 
 ### Interpreting individual features
 
-- OPS-05 standardises discovery and disclosure for TOS and SUMO result imports. It
-  does not make their schemas, conversion profiles, metrics, permissions, or scientific evidence
-  equivalent and does not dynamically load third-party adapters.
+- [External-source discovery](integration/external_source_contract.md) checks for the SUMO
+  manifest. A match does not establish validity, compatibility or redistribution rights.
+  Use `traffictwin bundle validate` for generic CSV bundles.
 - The manifest wizard covers the six existing generic CSV kinds only. It does not learn arbitrary
   schemas, infer units from numeric magnitude, or establish external semantic validity.
 - Streaming bounds the generic parser chunk and uses disk-backed global checks, but does not bound
@@ -30,22 +30,21 @@ The [release record](quality/final_release_status_20260815.md) separates softwar
   do not establish tail stability, a worst case, or a confidence bound; consumers must inspect the
   attached sample-count and method metadata or configure a larger minimum sample size.
 - Canonical energy metrics are available only for explicit v1.0 generic/synthetic task-energy
-  contracts. The bundled synthetic energy model is not measured power/energy evidence, TOS exposes
-  only a separate aggregate joules-per-arrival source metric, and SUMO has no compatible task
+  contracts. Synthetic energy values are modelled. SUMO results supply no compatible task
   energy. R8 can consume only the complete completed-task energy metric with the exact v1.0
   contract and a matching completed-task population. Its provisional absolute threshold is not a
   statistical anomaly test, hardware benchmark, causal attribution, external standard, or
   recommendation; no external-validity claim follows from `MET-03` or an R8 result.
 - Operational fairness metrics are available only with exact stable vehicle-tier or RSU groups,
   two groups, repeated support, and complete coverage. Vehicle tier is not a protected attribute;
-  load/completion equality can coexist with uniformly poor outcomes. Current SUMO/TOS contracts
-  remain unavailable. R7 can consume only compatible completion evidence and its provisional
+  load/completion equality can coexist with uniformly poor outcomes. SUMO results lack this
+  group evidence. R7 can consume only compatible completion evidence and its provisional
   threshold does not establish a causal conclusion, demographic fairness, or external standard.
 - Per-RSU task outcomes require an explicit exact execution-target contract and complete V2I
   target-to-RSU joins. Vehicle grid summaries require a separate named metre-based source frame,
   fixed geometry, and complete finite x/y. The implementation does not infer task positions,
-  nearest RSUs, routes, CRS/geography, or causal attribution; current SUMO/TOS contracts remain
-  unavailable. R7 can describe an exact-target operational disparity but no geographic outcome or
+  nearest RSUs, routes, CRS/geography, or causal attribution. SUMO result imports lack the
+  required fields. R7 can describe an exact-target operational disparity but no geographic outcome or
   cause follows from `MET-05`.
 - R6 is available only for a direction-declared scalar metric from a compatible complete
   `WindowedMetricSeries`. Its absolute thresholds are in that metric's unit and remain provisional;
@@ -101,18 +100,18 @@ The [release record](quality/final_release_status_20260815.md) separates softwar
   distinct counts, state-machine metrics, grouped/fairness/spatial aggregates, and plugins without
   an admitted formula receive eligible lineage with no weights. Mapping-valued differences remain
   unavailable. A reconciled calculation does not identify causality, influence, significance, or
-  external validity; current SUMO/TOS adapter boundaries do not support this generic two-bundle
+  external validity; current SUMO adapter boundaries do not support this generic two-bundle
   ledger.
 - PRO-02 is a bounded projection of an existing provenance DAG, not a causal
   analysis. Truncation is explicit, renderer layout is not deterministic evidence, path-safe mode
   is not anonymisation, and structure-only mode removes details required for value-level audit.
-  Generic and TOS traces can use the serializer; the current SUMO contract has no trace entry
+  Generic traces can use the serializer; the current SUMO contract has no trace entry
   point.
 - PRO-03 scores accepted-canonical-row lineage over the exact typed claims in one supported report
   template. It does not measure rejected raw-row coverage, truth, correctness, causal validity,
   scientific importance, or report quality. All claims have equal weight, aggregate-only claims
   receive no partial credit, and scores from different templates require their denominators.
-  Current TOS/SUMO report boundaries do not expose the required typed claim inventory and remain
+  Current SUMO report boundaries do not expose the required typed claim inventory and remain
   unavailable.
 - EXP-01 local output comes only from the labelled deterministic TrafficTwin software-fixture
   generator. External request artifacts are never executed, and neither mode establishes
@@ -139,9 +138,6 @@ The [release record](quality/final_release_status_20260815.md) separates softwar
 ## Evidence Limitations
 
 - Included bundles are synthetic.
-- TOS field meanings and trace units are source-evidenced, but exact producer provenance,
-  checkpoint/writer artifacts, local runtime behavior, persistent identity, physical completion,
-  and several decision-time outputs remain unavailable.
 - R1 lacks direct T1-by-low-tier cross-tab evidence in normal EvidencePacks.
 - R2 lacks direct task-to-saturation temporal-overlap evidence in its current whole-run
   EvidencePack. `DIA-01` adds a one-metric typed temporal projection and R6, but does not change R2
@@ -155,7 +151,7 @@ The [release record](quality/final_release_status_20260815.md) separates softwar
 
 ## Synthetic-Evaluation Limitations
 
-Synthetic fixtures verify implementation behavior and formulas. They do not establish external validity for Manchester traffic, SUMO outputs, or Randy/VEC runs.
+Synthetic fixtures verify implementation behavior and formulas. They do not establish external validity for Manchester traffic, SUMO outputs, or deployed edge systems.
 
 The public SUMO square fixture establishes parser compatibility with the documented SUMO 1.27
 contract only. It is synthetic simulated traffic and does not establish external validity.
@@ -163,20 +159,6 @@ contract only. It is synthetic simulated traffic and does not establish external
 Fault-injection precision/recall values are implementation checks over labelled synthetic cases, not research validation.
 The expanded severity/seed matrix, KPI baseline, and robustness summaries remain synthetic
 software-verification evidence.
-
-## External Integration Blockers
-
-The Phase 6 audit recorded the gaps below in the original TOS results package. These findings apply to that snapshot. The [later VEC evidence chain](integration/vec_end_to_end_research_artifact.md) and [controlled evaluator](integration/vec_one_click_execution.md) have separate contracts.
-
-- no persistent per-vehicle identifier or vehicle-tier output in the inspected arrays;
-- no eventual physical-completion field compatible with canonical `TaskRecord.completed`;
-- no action-target, action-availability, or link-quality output;
-- no trip/journey-time or raw SUMO outputs;
-- no exact producer commit, actor checkpoint, or instrumented-array writer;
-- source-specific evaluator paths and no locally verified runtime;
-- no permission yet to commit sanitised derived fixtures.
-
-See [integration/randy_gap_analysis.md](integration/randy_gap_analysis.md).
 
 ## Research Limitations
 
@@ -223,16 +205,15 @@ See [integration/randy_gap_analysis.md](integration/randy_gap_analysis.md).
 - REP-04 one-page PDF deliberately fails when all warnings and limitations do not fit. It does not
   paginate, reduce content to unreadable type, or silently omit caveats. HTML/Markdown/JSON remain
   available for the complete bounded projection.
-- The Apache-2.0 licence covers the project's own work only. Third-party and producer-derived
+- The Apache-2.0 licence covers the project's own work only. Third-party
   material keeps the terms in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Sensible Future Work
 
-1. Obtain the instrumented writer/producer commit, approved checkpoint, missing output evidence,
-   and sanitised-fixture permission.
+1. Document source versions, units and fixture permissions before introducing new mappings.
 2. Add only mappings compatible with the existing canonical semantics.
 3. Generate a standard TrafficTwin run bundle only when identifiers and units are unambiguous.
-4. Reconcile Randy's existing metric scripts against TrafficTwin formulas.
+4. Check imported metric definitions and denominators against TrafficTwin formulas.
 5. Extend EvidencePack only where real evidence requires it.
 6. Run expert review of diagnostic hypotheses.
 7. Obtain ethics/supervisory approval before participant recruitment, then pilot the draft study
@@ -248,7 +229,7 @@ See [integration/randy_gap_analysis.md](integration/randy_gap_analysis.md).
 
 ## Explicitly Rejected Scope For Now
 
-- Faking Randy/SUMO integration.
+- Claiming SUMO compatibility without validating the declared outputs.
 - Claiming live data from imported files.
 - Letting an LLM calculate metrics or invent recommendations.
 - Adding SUMO formats without an evidenced explicit mapping, permission metadata, and immutable
@@ -262,7 +243,7 @@ See [integration/randy_gap_analysis.md](integration/randy_gap_analysis.md).
 - Treating standalone synthetic reports as real-world validation.
 - Treating a valid RO-Crate or checksum as proof of permission, licence validity, authorship,
   scientific truth, or causality. OPS-04 v1 supports only complete ordinary generic bundles;
-  source-specific SUMO/TOS archival export remains unavailable.
+  source-specific SUMO archival export remains unavailable.
 
 Related documents:
 
@@ -284,4 +265,3 @@ Related documents:
 - [Accepted-row difference provenance](difference_provenance.md)
 - [RO-Crate research objects and citation](research_objects.md)
 - [General external-source contract](integration/external_source_contract.md)
-- [Draft evaluation materials](evaluation/README.md)

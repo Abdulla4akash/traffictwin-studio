@@ -79,7 +79,7 @@ A complete diagnostic report embeds the same artifact:
 uv run traffictwin diagnose report PATH_TO_BUNDLE --format json > diagnostic-report.json
 ```
 
-The commands import and analyse existing evidence only. They do not launch SUMO or TOS.
+The commands import and analyse existing evidence only. They do not launch SUMO.
 
 ## Python Usage
 
@@ -164,8 +164,8 @@ used the same relationship contract and unchanged rule outputs.
 ## Capability Boundary
 
 The generic import-first adapter declares `cross_rule_reasoning: true` because compatible core
-RuleResults can be produced from admitted generic/synthetic evidence. The current SUMO and TOS
-source manifests declare `false`: they do not provide the v1 core diagnostic relationship set.
+RuleResults can be produced from admitted generic/synthetic evidence. The SUMO results adapter
+declares `false` because its outputs lack the v1 core diagnostic relationship set.
 
 Capability support does not establish scientific calibration or external validity.
 

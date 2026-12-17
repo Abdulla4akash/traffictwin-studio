@@ -98,7 +98,7 @@ You can now run the other commands printed in the reports. If you chose a custom
 
 ## Explore the research tools
 
-Choose **Find a tool → Evidence Matrix** to inspect study coverage. The installed app carries a fixed set of public reference records for seven tools, including the matrix and **Decision Audit**. They work offline. The app reads the records from its installation or the source tree it was started from. Files with matching names in your working folder cannot replace the installed records. A prediction from **What-If Composer** is a draft for exploration. It does not run a study.
+Choose **Find a tool → Benchmarks** in the local app. Keep the built-in scenario and policy sets, then select **Run benchmark**. Each policy set sees the same workload for each seed. Compare **On-time rate** against the first policy set and choose **Download JSON** to [repeat the comparison](full_product_guide.md#uc17-reproduce-a-benchmark). These results are simulated and exploratory.
 
 ## Return to your work
 

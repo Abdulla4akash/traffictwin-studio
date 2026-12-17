@@ -1,6 +1,6 @@
 # Demo Script
 
-This supervisor-ready demonstration uses repository synthetic fixtures only. It does not require Randy, SUMO, external services, or live data.
+This demonstration uses repository synthetic fixtures only. It needs no SUMO installation, external services or live data.
 
 ## Short demonstration
 
@@ -51,8 +51,6 @@ uv run --locked traffictwin demo launch .demo
    - Choose **Start Synthetic Demo** for the presentation. For the manual workflow below, select the nine-stage **Standalone synthetic** track.
    - Explain the separation between simulation artifacts, TrafficTwin's deterministic pipeline,
      and researcher interpretation.
-   - If the authorised external package is configured, switch to **Randy/TOS imported simulation**
-     and show its read-only inventory. Do not describe this as a live connection.
    - Select **Start guided workflow** once; TrafficTwin opens Experiment Planner and keeps the
      current instruction, progress, and evidence boundary visible on every subsequent page.
 
@@ -163,23 +161,14 @@ uv run traffictwin diagnose evidence .demo/exports/trivial_multi_algorithm_evide
 
 > The standalone examples demonstrate reproducible software behaviour. The values come from generated records. They cannot establish a live traffic condition or the effect of a policy in Manchester. The SUMO adapter reads completed XML. A controlled example run has a separate confirmation step and requires a supported local simulator.
 
-## Optional TOS Results Workbench Demo
+## Optional scheduling comparison
 
-Use this only when the separately supplied package is available locally and the audience is
-authorised to see source-derived aggregate values.
-
-1. Open **TOS Data Import**, inspect the package, and show the source contract and disabled launch.
-2. Open **TOS Results**, select deadline success, and show the campaign/cell matrix.
-3. Compare `baseline` with one variation; point out exact fleet-seed pairing and neutral deltas.
-4. Show in-domain, held-out, and unknown labels without interpreting score as domain evidence.
-5. Open **TOS Mobility & RSU Replay**, play the logical timeline, then load one deliberate spatial
-   frame.
-6. Show RSU concurrency pressure and state explicitly that it is not CPU utilisation.
-7. Open **TOS Training & Audit**, show one training curve, audit blockers, and integration gates.
-8. Prepare the private supervisor ZIP and point out its manifest and checksum file.
-9. State that the TOS atlas is local and permission-gated; do not deploy it during the demo.
-
-See [integration/tos_results_workbench.md](integration/tos_results_workbench.md).
+1. Open **Find a tool → Benchmarks**. Point out the baseline and the matched seeds.
+2. Select **Run benchmark**. Compare the on-time rates for `ingress` and `least-loaded`.
+   Both use the same vehicle and scaling policies. Only the placement rule changes.
+3. Expand **What each measure divides by**. Contrast the all-task on-time rate with
+   latency over completed tasks. Keep the simulated, exploratory label visible.
+4. Choose **Download JSON** and [reproduce the comparison](full_product_guide.md#uc17-reproduce-a-benchmark).
 
 ## Fallback If Streamlit Fails
 

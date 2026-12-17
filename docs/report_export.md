@@ -146,17 +146,11 @@ visible.
 - Synthetic reports are demonstration artifacts only.
 - Render PDF pages to images and inspect them visually before dissertation submission.
 
-## TOS Imported-Simulation Exports
+## Benchmark exports
 
-The optional TOS workbench exports a deterministic report and aggregate static atlas:
-
-```bash
-traffictwin integration tos results-pack "$TOS_DATA_PATH" --output tos-results
-```
-
-This output uses source-analysis models rather than canonical Phase 3 metrics. It carries a
-publication-permission warning and must not be publicly deployed until source-data permission is
-confirmed. See [TOS Results Workbench](integration/tos_results_workbench.md).
+In **Benchmarks**, download Markdown for a summary, CSV for individual runs or JSON to
+[reproduce the comparison](full_product_guide.md#uc17-reproduce-a-benchmark).
+Keep the simulated evidence label and matched seeds with any reported differences.
 
 Related documents:
 

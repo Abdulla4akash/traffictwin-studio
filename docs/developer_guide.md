@@ -11,19 +11,13 @@ The package declares Python 3.11 or newer. CI targets Python 3.11 and 3.12. [Con
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ".[dev,vec-runner]"
-```
-
-To develop or inspect the optional external TOS Data result reader:
-
-```bash
-python -m pip install -e ".[dev,tos]"
+python -m pip install -e ".[dev]"
 ```
 
 For the committed dependency graph:
 
 ```bash
-uv sync --locked --extra dev --extra vec-runner
+uv sync --locked --extra dev
 uv lock --check
 ```
 
@@ -34,7 +28,7 @@ Runtime dependencies are declared in [pyproject.toml](../pyproject.toml):
 - Typer
 - Streamlit
 - Plotly
-- NumPy only in the optional `tos` extra, for bounded NPZ inspection
+- The optional `rl` extra adds Gymnasium and NumPy for [reinforcement learning](open_core.md#train-with-reinforcement-learning).
 
 Development dependencies:
 
@@ -69,7 +63,7 @@ src/traffictwin/
 ├── evidence/      # Evidence availability and EvidencePack builder
 ├── experiments/   # protocols, deterministic studies, rankings, gates, power, and parameter sweeps
 ├── ingestion/     # loader, manifest/inference, ordinary/batch/streaming canonicalisation, hashes
-├── integration/   # evidenced source-specific boundaries, readiness gates, private TOS packs
+├── integration/   # evidenced source-specific boundaries, readiness gates and SUMO import
 ├── metrics/       # metric definitions, calculators, comparison, aggregation
 ├── provenance/    # trace DAG, source rows, ledgers, PRO-01 differences, PRO-02 graph exports
 ├── reporting/     # typed reports, research exports, annotations, and structured report diffs
@@ -293,12 +287,8 @@ evidence. Add exact, compatible, mismatch, and unmatched tests when changing mat
 9. Update the closed registry, generated contract, architecture, assumption/open-question records,
    security, limitations, traceability, and implementation status.
 
-The read-only `integration.tos` boundary is implemented for the evidenced evaluation-summary and
-instrumented-array contracts. It must remain separate from `generic_csv`. A full canonical
-Randy/VEC adapter remains blocked by absent eventual-completion and persistent-identity fields,
-compatible canonical infrastructure evidence, trip/raw SUMO outputs, exact producer provenance,
-fixture permission, and a verified runnable package. The separate `integration.sumo` boundary
-implements the evidenced public SUMO 1.27 tripinfo/summary contract only; extend it through
+Keep `generic_csv` separate from `integration.sumo`. The latter implements the
+[SUMO 1.27 tripinfo and summary contract](integration/sumo_output_adapter.md). Extend it through
 ADR-011's version, semantics, licence, immutable-fixture, and test gates.
 
 The closed OPS-05 registry is in `integration/external/`. Do not add dynamic entry points, uploaded
@@ -306,23 +296,13 @@ adapter code, heuristic marker scores, or automatic tie-breaking. A conversion l
 produced artifacts and is not a maturity or trust score. See the
 [general external-source contract](integration/external_source_contract.md).
 
-TOS integration tests use generated schema-compatible NPZ/CSV/JSON samples. Do not copy Randy's raw
-package into this repository without explicit sanitised-fixture permission. Confirmed
-`rsu_load`/`rsu_busy_ms`/`rsu_max_concurrent` meanings are exposed only through source-specific
-models. Any future promotion to canonical metrics requires a deliberate metric/data-contract
-decision and new tests; do not reinterpret them in UI code.
+When extending source analysis, preserve these safeguards.
 
-### Extending The TOS Results Workbench
-
-Keep source-specific descriptive analysis in `src/traffictwin/integration/tos/`; do not add it to
-the canonical Phase 3 metric catalogue unless a standard canonical mapping is later evidenced.
-
-- Register source measures once in `analysis.py`.
 - Pair only exact source keys; report compatibility differences and unmatched seeds.
 - Represent non-finite source observations as unavailable rather than JSON NaN.
 - Keep UI pages on `ui.services`; do not repeat calculations in Streamlit.
 - Inject clocks in report and golden tests.
-- Use generated schema-compatible fixtures in `tests/tos_helpers.py`.
+- Use small, permission-cleared fixtures.
 - Never expose machine-record contents or absolute external paths in exports.
 
 Regenerate `docs/reference/generated/` after changing a public model or CLI command.
@@ -369,7 +349,7 @@ Use clear conventional-style messages, for example:
 
 - `feat(metrics): add trip duration metric`
 - `test(golden): update baseline expected metrics`
-- `docs(integration): document randy schema sample`
+- `docs(integration): document SUMO manifest fields`
 - `chore(docs): regenerate reference artifacts`
 
 ## Common Failure Modes
@@ -382,8 +362,6 @@ Use clear conventional-style messages, for example:
 | R3 insufficient | Single-run EvidencePack lacks experiment-level metrics | Use experiment-level evidence in future work. |
 | Direct launch disabled | No adapter reports support | Keep export/import workflow. |
 | Statistical study is insufficient/incompatible | Fewer than three exact pairs, duplicates, or contract mismatch | Inspect the pairing audit; fix source/plan evidence rather than dropping inconvenient seeds. |
-| TOS NPZ command says NumPy is required | Optional `tos` extra is absent | Install `.[dev,tos]`; the core generic-bundle workflow remains NumPy-free. |
-| TOS canonical RSU metrics are unavailable | Source semantics do not match canonical utilisation/queue fields | Inspect bounded pressure/backlog state; do not relabel it as utilisation or queue length. |
 
 ## Standalone Product Development
 
@@ -395,8 +373,7 @@ Standalone modules are wrappers around the existing pipeline:
   completed artifact families into escaped LaTeX plus deterministic SVG/PDF figures; it also
   compares compatible prose-free typed report claims before rendering.
 - `src/traffictwin/release/` stages synthetic-only static deployments and exposes release metadata.
-- `src/traffictwin/integration/tos/supervisor.py` creates private checksummed review packs.
-- `src/traffictwin/integration/tos/readiness.py` records missing evidence and permissions as gates.
+- `src/traffictwin/env/` runs simulated policy comparisons for Benchmarks and `traffictwin bench`.
 
 When adding a new synthetic scenario:
 
@@ -418,7 +395,6 @@ Related documents:
 - [LaTeX research tables and static figures](latex_research_exports.md)
 - [Structured report diffing](structured_report_diffing.md)
 - [Deployment](deployment.md)
-- [Supervisor and viva pack](supervisor_pack.md)
 - [Provenance model](provenance_model.md)
 - [Testing strategy](testing_strategy.md)
 - [Reproducibility guide](reproducibility.md)

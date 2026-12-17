@@ -7,7 +7,8 @@ Run `uv run --locked --python 3.12 traffictwin start` from a checkout or
 The sidebar has shortcuts under **Workspace**, **Analysis** and **Explore**.
 Use **Find a tool** to jump directly to a page. **All tools** opens the full
 directory with a text filter and a category list. Use the sidebar button to
-reveal it on small screens.
+reveal it on small screens. Search for **Benchmarks** (`/benchmarks`) to
+[compare scheduling policies](full_product_guide.md#uc16-compare-scheduling-policies).
 
 The [workbench entry point](../src/traffictwin/ui/workbench/app.py) registers
 the routes with `st.navigation(..., position="hidden")`. The

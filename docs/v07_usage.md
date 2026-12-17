@@ -91,6 +91,7 @@ workspace and is appropriate only when the operator explicitly wants regeneratio
 The populated demo supports the normal import-first workflow:
 
 - **Home** and **Guided Demo** for task-oriented navigation;
+- **Benchmarks** for [simulated scheduling comparisons](full_product_guide.md#uc16-compare-scheduling-policies) on matched seeds;
 - **Bundle Import & Validation** for strict bundle checks;
 - **Run Overview**, **Replay**, **Infrastructure**, **Journey Time** and the evidence
   pages for deterministic synthetic analysis;

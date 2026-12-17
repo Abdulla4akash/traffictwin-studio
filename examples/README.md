@@ -13,6 +13,7 @@ Start with a question. Each exercise is self-contained. All examples use synthet
 | How far does a fixed budget go? | [Compare queue plans](../docs/queue_planner.md#plan-under-a-budget) | A browser or local app |
 | Can I follow vehicles on SUMO lanes? | [Replay a small recording](../docs/queue_planner.md#replay-sumo-trajectories) | The local app and a network/FCD pair |
 | Can I reproduce the numbers in Python? | [First comparison](first_comparison.py) | TrafficTwin |
+| How does placement affect on-time returns? | [Compare policies in Benchmarks](../docs/full_product_guide.md#uc16-compare-scheduling-policies) | The local app |
 | Does my scheduling policy beat a baseline? | [My first policy](my_first_policy.py) · [Open simulation core](../docs/open_core.md) | TrafficTwin |
 | What happened during an incident? | [Replay a congestion incident](#replay-a-congestion-incident) | The local app |
 | Can I build my own run? | [Create and replay a 13-vehicle scenario](#create-your-own-run) | The local app |

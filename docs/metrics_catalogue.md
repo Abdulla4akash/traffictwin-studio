@@ -104,8 +104,7 @@ task energy and energy-delay product become `partial` when some completed tasks 
 evidence; partial results are not pairwise-compared.
 
 The synthetic generator's values are deterministic modelled energy for software evaluation, not
-measured consumption. TOS joules per arrival remains a separate source metric, and the SUMO/TOS
-adapters do not claim support for this canonical family.
+measured consumption. The SUMO results adapter supplies no canonical task energy.
 
 ## Infrastructure Metrics
 
@@ -258,23 +257,6 @@ The first four values support R3. The training-validation values support R5 only
 supplies explicit pairs. They are not produced by the single-run metric engine, so ordinary
 bundle-derived EvidencePacks return R3 and R5 as `insufficient_evidence`.
 
-## TOS Source-Summary Definitions
-
-The optional TOS result reader adds two source-specific definitions outside the Phase 3 canonical
-calculator catalogue:
-
-| Key | Definition | Unit |
-|---|---|---|
-| `tos.task.deadline_success.rate` | source-reported arrivals meeting their deadline / source arrivals | ratio |
-| `tos.task.deadline_success.rate_by_class` | the same source outcome grouped by T1/T2/T3 | ratio |
-
-These names prevent source deadline success from being presented as TrafficTwin
-`task.completion.rate`, whose definition is physical completion over valid canonical task records.
-The values carry the distinct implementation version
-`tos-source-summary-v2_post_nrsus_fix-1.0`, source-row metadata, and a warning that they were not
-recomputed from canonical rows. Existing diagnostic rules are unchanged and do not treat these
-source-specific keys as physical-completion evidence.
-
 ## Related Documents
 
 - [Data contract](data_contract.md)
@@ -283,5 +265,4 @@ source-specific keys as physical-completion evidence.
 - [Diagnostic rules](diagnostic_rules.md)
 - [Generated metric catalogue](reference/generated/metric_catalogue.json)
 - [Time-windowed metrics](time_windowed_metrics.md)
-- [TOS Data read-only integration](integration/tos_data_adapter.md)
 - [Experiment research tools](experiment_research_tools.md)

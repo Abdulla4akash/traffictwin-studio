@@ -30,7 +30,7 @@ Use this checklist immediately before a supervisor or viva demonstration.
 - [ ] Completed-bundle matching is read-only and distinguishes exact, compatible, mismatch, and
   unmatched metadata.
 - [ ] Registering an experiment plan creates no run and enables no simulator launch.
-- [ ] Optional imported-TOS track reports the validated package inventory and read-only boundary.
+- [ ] **Benchmarks** compares the packaged policy sets on matched seeds and offers a JSON download.
 - [ ] The synthetic workflow opens without external services.
 - [ ] Scenario Builder renders synthetic generator controls and YAML preview.
 - [ ] Scenario Builder validates before generation and does not imply simulator launch.
@@ -92,7 +92,5 @@ git status --short tests/fixtures examples
 - [ ] Diagnostic hypotheses are not proven root causes.
 - [ ] Provenance supports traceability and auditability, not proof of correctness or causality.
 - [ ] Completed SUMO output import is separate from the explicitly confirmed synthetic run. FCD has no mapping here.
-- [ ] Private VEC execution has its own prerequisites and authorisation. The demonstration never starts it.
-- [ ] Unknown TOS publication permission remains visible as an integration gate.
-- [ ] The supervisor ZIP is labelled private research material.
+- [ ] Benchmark differences describe the simulated scenario only.
 - [ ] Any public demonstration uses only the standalone synthetic static site.

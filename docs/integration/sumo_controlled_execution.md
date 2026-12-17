@@ -19,8 +19,8 @@ Contract: `docs/reference/generated/sumo_execution_contract.json`
 synthetic network (one edge tracing a 100 m square perimeter between two dead-end junctions),
 six deterministic vehicles, seed 42, 120 simulated seconds. Its three input files live in the
 repository with pinned SHA-256 hashes; the configuration may reference only those admitted
-files. It is explicitly **synthetic**: not Manchester traffic, not Randy/VEC evidence, not
-real-world validation, and not derived from Eclipse SUMO scenario files. Requests bind the
+files. This **synthetic** example uses original inputs and provides no validation against
+Manchester traffic or other real-world observations. Requests bind the
 preset, the resolved executable identity and exact version, seed, begin/end, timeout, and the
 new output and registry destinations; nothing else is representable.
 
@@ -92,11 +92,9 @@ quantity is invented.
 - Failed, timed-out, cancelled, rejected, malformed, partial, or input-mutating executions
   import nothing.
 - No arbitrary executables, shell text, `sumo-gui`, scripts, flags, environment variables,
-  URLs, dynamic modules, remote execution, queues, SLURM, installation, Git operations, live
-  feeds, or Randy/VEC controls.
+  URLs, dynamic modules, remote execution, queues, SLURM, installation, Git operations or live feeds.
 
 ## Related documents
 
 - [Eclipse SUMO output adapter](sumo_output_adapter.md)
-- [One-click VEC execution](vec_one_click_execution.md) (the sibling pattern)
 - [ADR-053](../decisions/ADR-053-controlled-one-click-sumo-execution.md)

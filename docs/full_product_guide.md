@@ -4,7 +4,7 @@
 
 Use this guide to select a workflow, check its input requirements and interpret its outputs.
 Start with **Stressed demand** to compare two runs. To inspect an existing simulation, jump to
-[SUMO output import](#option-h-inspect-and-import-existing-sumo-outputs). To design an example of
+[SUMO output import](#option-e-inspect-and-import-existing-sumo-outputs). To design an example of
 your own, try [Scenario Builder](../examples/README.md#create-your-own-run) or
 [What-If Studio](user_guide.md#what-if-studio).
 
@@ -14,9 +14,10 @@ to canonical records, calculates deterministic metrics, compares scenarios, eval
 evidence-linked diagnostic hypotheses, and traces outputs back to their source rows. It also
 provides deterministic synthetic scenarios when external data or simulators are unavailable.
 
-The optional [controlled SUMO example](integration/sumo_controlled_execution.md) and
-[Randy/VEC evaluator](integration/vec_interface.md) each check a specific request before
-running in the foreground. Neither accepts arbitrary simulation commands.
+Open [Benchmarks](#uc16-compare-scheduling-policies) to run scheduling policies on matched
+workloads with TrafficTwin’s own simulator. The optional
+[controlled SUMO example](integration/sumo_controlled_execution.md) runs one synthetic preset
+in the foreground after a successful preflight.
 [Manchester Operations](v07_usage.md) can refresh private BODS bus positions and National
 Highways operational snapshots. Configured workers run while Streamlit is active. The app
 supports manual refresh and assesses freshness using the source time. These sources have
@@ -60,12 +61,12 @@ TrafficTwin supports four practical activities:
    fingerprints and provenance, export reproducible protocols, and generate reports suitable for
    review or dissertation appendices.
 
-The product is designed around a guaranteed workflow:
+For a standard run bundle, follow this workflow.
 
 ```text
 Create or receive a scenario seed
               ↓
-Generate externally, or receive, a completed run bundle
+Generate or receive a completed run bundle
               ↓
 Validate and preserve the raw input
               ↓
@@ -80,21 +81,20 @@ Compare scenarios and evaluate deterministic rules
 Inspect provenance and export reports
 ```
 
-The repository also contains a deterministic synthetic generator. It exercises the same workflow
-without pretending to be SUMO, Randy's environment, a radio model, or a calibrated Manchester
-simulation.
+The deterministic synthetic generator exercises the bundle workflow without an external simulator.
+Its examples do not model radio propagation or calibrated Manchester traffic.
 
 ## Who Can Use It
 
 | User | Typical purpose | Useful areas |
 |---|---|---|
 | Traffic or transport analyst | Compare historical/simulated scenarios and inspect traffic or journey effects | Replay, Comparison, Journey-Time Lens, Reports |
-| VEC/offloading researcher | Analyse task completion, latency, decisions, RSU pressure, and training-validation drift | Run Overview, Infrastructure, Diagnostics, TOS Results |
+| VEC/offloading researcher | Analyse task completion, latency, decisions, RSU pressure, and training-validation drift | Run Overview, Infrastructure, Diagnostics, Benchmarks |
 | Experiment coordinator | Design matched multi-seed studies and track externally executed slots | Experiment Planner, protocol export, tracking |
-| Supervisor or examiner | Audit claims, inspect evidence, and reproduce figures or tables | Guided Demo, Provenance Explorer, PDF reports, supervisor pack |
-| Data provider | Check whether an output package satisfies a documented contract | Bundle validation, TOS contract, readiness report |
+| Supervisor or examiner | Audit claims, inspect evidence, and reproduce figures or tables | Guided Demo, Provenance Explorer, PDF reports |
+| Data provider | Check whether an output package satisfies a documented contract | Bundle validation, SUMO contract, readiness report |
 | Software developer | Extend adapters, metrics, rules, reports, or UI over tested library interfaces | Architecture, API reference, developer guide, test suite |
-| Evaluation researcher | Prepare an approved expert study and analyse only appropriately labelled data | Draft evaluation materials and synthetic-mock analyser |
+| Evaluation researcher | Prepare an approved expert study and analyse only appropriately labelled data | Mock Evaluation Analysis |
 
 The current interface is a research UI. It is not an operational traffic-control system and should
 not be used to make safety-critical or public-infrastructure decisions.
@@ -120,15 +120,13 @@ not be used to make safety-critical or public-infrastructure decisions.
 | Append-only analyst annotations | Implemented | Declared human commentary in a separate report section; not computed evidence or authenticated approval |
 | Structured report diffing | Implemented | Typed metric/rule/comparison snapshots only; rendering and annotations excluded; descriptive and non-causal |
 | One-page executive summary | Implemented | Deterministic bounded index into one typed report; all warnings/limitations retained; PDF overflow refused |
-| Read-only TOS Results Workbench | Implemented, partial | Imported historical simulation results with source-specific semantics |
+| Benchmarks | Simulated and exploratory | Paired comparisons on synthetic workloads from `traffictwin.env` |
 | SUMO 1.27.x tripinfo/summary import | Implemented, bounded | Reads completed files without starting SUMO. Floating car data (FCD) is outside this mapping. |
 | Read-only environment doctor | Implemented | Runtime/dependency versions, optional integrations, capability blockers, workspace/registry/cache integrity, and advisory permissions; no repair or launcher path |
-| RO-Crate research object | Implemented for accepted ordinary generic bundles | Permission-aware deterministic attached archive with CFF citation, checksums, typed evidence, and offline verification; SUMO/TOS unsupported in v1 |
-| General external-source contract | Implemented for reviewed SUMO/TOS references | Exact fail-closed discovery and deterministic inspection expose different semantics, provenance, conversion, and blockers without false equivalence or dynamic adapter code |
-| VEC snapshot/preprocess/evaluate workbench | Implemented, conditional | Exact pinned sources and typed requests only; foreground execution requires accepted request-specific preflight |
+| RO-Crate research object | Implemented for accepted ordinary generic bundles | Permission-aware deterministic attached archive with CFF citation, checksums, typed evidence, and offline verification; SUMO unsupported in v1 |
+| External-source contract | SUMO results | Discover the manifest and inspect semantics, provenance, conversion limits and blockers without importing data |
 | Public synthetic static site | Implemented | Precomputed synthetic values only |
-| Full Randy/VEC canonical conversion | Partial | Occupancy/task/trip source joins and admitted metrics exist, but unsupported canonical completion/energy/infrastructure/fairness fields stay unavailable |
-| Controlled execution | Adapter-specific | The exact VEC evaluator and one synthetic SUMO preset each require their own successful preflight. |
+| Controlled SUMO execution | One synthetic preset | Requires a compatible local executable, preflight and confirmation |
 | Near-live or true-live traffic | Unsupported | Imported file recency is not live operation |
 | Real participant evaluation | Not performed | Requires ethics and supervisory approval first |
 | LLM diagnosis or recommendations | Not implemented | The available prose renderer only restates computed findings |
@@ -143,7 +141,7 @@ TrafficTwin keeps presentation thin and calculations testable:
 ```mermaid
 flowchart TD
     Seed["Scenario seed or synthetic configuration"] --> External["External execution or synthetic fixture generation"]
-    External --> Raw["Immutable run bundle or TOS package"]
+    External --> Raw["Immutable run bundle"]
     Raw --> Validate["Validation report"]
     Validate -->|accepted evidence| Canonical["Canonical tables"]
     Validate -->|rejected or missing| Unavailable["Explicit unavailable state"]
@@ -223,15 +221,6 @@ traffictwin --help
 traffictwin capabilities
 ```
 
-### Optional TOS support
-
-```bash
-python -m pip install -e ".[dev,tos]"
-```
-
-The optional dependency enables local NPZ inspection. It does not install or launch Randy's
-environment or SUMO.
-
 ### Browser-audit support
 
 ```bash
@@ -290,61 +279,23 @@ traffictwin provenance metric tests/fixtures/bundles/baseline_valid \
   task.completion.rate
 ```
 
-### Option D: inspect Randy's separate TOS package
+### Option D: compare scheduling policies
+
+In the installed app choose **Find a tool → Benchmarks**. Keep the defaults and select
+**Run benchmark**. Start with the [paired differences](#uc16-compare-scheduling-policies)
+to see how each policy set compares with the first.
+
+For a command-line comparison, choose a new output directory.
 
 ```bash
-traffictwin integration tos inspect ../external/tos-data
-traffictwin integration tos validate ../external/tos-data
-traffictwin integration tos readiness ../external/tos-data --format json
+traffictwin bench run --output my-first-benchmark
 ```
 
-### Option E: use the typed VEC workbench
+Read `benchmark.md` for the summary and `benchmark.json` for the underlying numbers.
+Open the bundles under `runs/` to inspect individual runs. The [open simulation core](open_core.md)
+guide also explains how to supply a custom policy.
 
-```bash
-traffictwin integration vec snapshot \
-  --vec-repo ../external/vec_env --tos-data-repo ../external/tos-data
-traffictwin integration vec contract
-```
-
-Open **VEC Reproduction Workbench** for request validation, foreground preprocessing/evaluation,
-receipt inspection, VEC-09 comparison, and export. Execution requires a complete typed request and
-accepted request-specific preflight; there is no command field or persistent queue. See the
-[VEC-10 guide](integration/vec_interface.md).
-
-### Option F: verify or rebuild the sanitised VEC dissertation pack
-
-```bash
-uv run pytest -q tests/integration/test_vec_publication.py
-uv run python scripts/build_vec_dissertation_pack.py \
-  --tos-data-repo ../external/tos-data \
-  --vec-env-repo ../external/vec_env \
-  --scientific-report docs/reference/generated/vec_scientific_admission_report.json \
-  --output /tmp/vec-dissertation-pack
-```
-
-The destination must not exist. This publishes only three rounded pseudonymous sample rows,
-VEC-09 aggregate states, and their permission manifest. It does not publish raw identities,
-checkpoints, or SUMO assets. See the [VEC-11 guide](integration/vec_dissertation_pack.md).
-
-### Option G: verify or rebuild the complete VEC research artifact
-
-```bash
-traffictwin integration vec research-verify \
-  docs/reference/generated/vec_end_to_end_research_artifact.zip
-
-uv run python scripts/build_vec_end_to_end_artifact.py \
-  --generated-root docs/reference/generated \
-  --output /tmp/vec_end_to_end_research_artifact.zip \
-  --receipt /tmp/vec_end_to_end_research_artifact_receipt.json
-```
-
-Verification is offline and does not extract the archive. The destination ZIP and receipt must not
-exist before a rebuild. An accepted rebuild is byte-identical to the checked-in VEC-12 archive and
-binds VEC-01–VEC-11 evidence without including raw NPZ/XML, checkpoints, source repositories,
-identity mappings, private paths, or third-party SUMO assets. See the
-[VEC-12 guide](integration/vec_end_to_end_research_artifact.md).
-
-### Option H: inspect and import existing SUMO outputs
+### Option E: inspect and import existing SUMO outputs
 
 Choose **Import SUMO** to inspect the [supplied example](../examples/README.md#inspect-completed-sumo-output)
 without installing SUMO. To use the same files from a source checkout, run the commands below.
@@ -365,7 +316,7 @@ Use a separate traffic counter to measure flow. The optional
 [controlled example](integration/sumo_controlled_execution.md) runs a single synthetic preset
 and requires a supported local SUMO executable and explicit confirmation.
 
-### Option I: infer and confirm external CSV mappings
+### Option F: infer and confirm external CSV mappings
 
 ```bash
 traffictwin manifest infer raw-csv-directory \
@@ -483,8 +434,7 @@ measure for that named template, not truth, quality, causality, or rejected-row 
 
 ### UC1: Demonstrate TrafficTwin without external dependencies
 
-**Use when:** presenting the platform, testing a fresh installation, or developing without Randy's
-package.
+**Use when:** presenting the platform or testing a fresh installation with synthetic inputs.
 
 **Input:** none beyond this repository.
 
@@ -495,7 +445,7 @@ traffictwin demo initialise .demo
 traffictwin demo launch .demo
 ```
 
-In the UI, open **Guided Demo**, choose **Standalone synthetic**, and select **Start guided
+In **Guided Demo**, expand **Stage-by-stage research workflow**. Choose **Standalone synthetic** and select **Start guided
 workflow**. Action stages advance after their deterministic operation succeeds; inspection stages
 use **Reviewed — continue**. Progress through validation, metrics, replay, comparison, diagnostics,
 provenance, and reports without reopening each stage from the catalogue.
@@ -545,13 +495,13 @@ collected mode only when the full canonical result fits memory. See
 **Repeated-analysis cache variant:** use `traffictwin bundle cache-validate PATH --cache-root
 CACHE_DIRECTORY` for an accepted ordinary generic bundle. The cache stores six derived typed
 Parquet tables outside raw evidence, re-fingerprints raw bytes before every hit, and returns the
-exact cold validation result. It does not cache streaming, SUMO/TOS, metrics, rules, or reports.
+exact cold validation result. It does not cache streaming, SUMO, metrics, rules, or reports.
 See [Canonical-table caching](canonical_table_caching.md).
 
 **Read-only operational diagnosis:** run `traffictwin doctor` for the current runtime, optionally
 adding `--workspace PATH`, `--registry FILE`, or the paired `--bundle PATH --cache-root DIRECTORY`.
 JSON output is suitable for support/CI inspection. A healthy report may still show absent optional
-tools, unknown external permission, and deliberately unsupported launch capabilities. Doctor does
+tools and deliberately unsupported launch capabilities. Doctor does
 not install, initialise, migrate, repair, create, execute, launch, or change permissions. See
 [TrafficTwin doctor](doctor.md).
 
@@ -756,7 +706,7 @@ true/false positives/negatives, precision, recall, false-positive rate, specific
 split summaries, and failure IDs.
 
 Use these results as software fault-injection evidence. They do not establish diagnostic validity
-on real Manchester or Randy/VEC data.
+on measured traffic or operational edge-computing workloads.
 
 ### UC13: Generate a complete synthetic case-study pack
 
@@ -846,41 +796,30 @@ bounded omission counts, all warnings and limitations, and source/claim provenan
 not recalculate evidence, include annotations, or remove caveats to make PDF content fit. See
 [one-page executive summary](executive_summary.md).
 
-### UC16: Inspect Randy's TOS evaluation package without modifying it
+### UC16: Compare scheduling policies
 
-```bash
-export TOS_DATA_PATH=../external/tos-data
-traffictwin integration tos contract
-traffictwin integration tos validate "$TOS_DATA_PATH"
-traffictwin integration tos matrix "$TOS_DATA_PATH"
-traffictwin integration tos compare-campaigns \
-  "$TOS_DATA_PATH" baseline ukfleettrain_mappo
-traffictwin integration tos audit "$TOS_DATA_PATH"
-```
+1. Open **Benchmarks** and choose a built-in scenario. Under **Adjust scenario settings**,
+   waiting spaces limit the queue at each roadside unit (RSU). Compute units control service capacity.
+2. Keep the first policy set as the baseline. To isolate placement, compare `ingress` with
+   `least-loaded` while keeping the vehicle policy and scaling rule fixed.
+3. Choose **Matched seeds** and select **Run benchmark**. Each policy set sees the same
+   vehicles and tasks for a given seed. The seed is the unit of comparison.
+4. Under **Compare on**, select **On-time rate**. The difference is the selected policy set
+   minus the baseline. Dropped and unfinished tasks count against this rate. Latency summaries
+   cover completed tasks only. Open **Every run, with counts** to inspect individual seeds.
 
-In the UI use **TOS Data Import**, **TOS Results**, **TOS Mobility & RSU Replay**, and **TOS Training
-& Audit**.
+With fewer than three seeds the page omits intervals and p-values. Comparisons are exploratory
+and unadjusted for multiple testing. They describe the simulated scenario only.
 
-Source-specific meanings remain separate from canonical metrics. For example, `rsu_load` is an
-in-flight task count and its capacity ratio is concurrency pressure, not CPU utilisation. Vehicle
-array slots are time-local, not persistent identities.
+### UC17: Reproduce a benchmark
 
-### UC16A: Run one predeclared VEC request conditionally
+Choose **Download JSON** on **Benchmarks**. On the same software version, upload that file
+under **Reproduce an exported benchmark** and select **Re-run and compare**. The page repeats
+the runs and checks the report field by field. Use the page’s JSON export for this check.
+The CLI’s `benchmark.json` is a separate report format.
 
-First run `integration vec validate --kind run` with the request, input root, and both pinned
-repositories. Only an accepted report permits the matching `integration vec run` command or UI
-button. The operation runs in the current foreground process and publishes through VEC-07 atomic
-new-only output handling. It does not support extra flags, detachment, training, or remote jobs.
-
-### UC17: Prepare a private TOS supervisor pack
-
-```bash
-traffictwin integration tos supervisor-pack "$TOS_DATA_PATH" \
-  --output supervisor-pack --variation ukfleettrain_mappo
-```
-
-The pack contains checksummed reports, readiness gates, evaluation notes, viva material, and a
-screenshot checklist. Keep it private until permission to share Randy-derived values is recorded.
+To explore a change, choose **Load its settings into the form**, edit one setting and run
+again. Until then, the displayed results still describe the earlier configuration.
 
 ### UC18: Stage a public-safe synthetic dashboard
 
@@ -897,7 +836,7 @@ Keep registries, raw bundles, private reports and source data out of public depl
 
 ```bash
 traffictwin participant-evaluation analyse-mock \
-  docs/evaluation/mock_results.json --output mock-analysis.json
+  src/traffictwin/resources/examples/mock_results.json --output mock-analysis.json
 ```
 
 The analyser accepts only `dataset_mode: synthetic_mock`, excludes withdrawn records, and computes
@@ -1212,9 +1151,8 @@ traffictwin integration external inspect path/to/source --deep --format json
 
 Require `one_match`; no match remains unknown, ambiguity needs explicit source ownership, and
 symbolic links are blocked. Then read `accepted_for_declared_import` only within that adapter's
-scope. SUMO may expose partial canonical trips while keeping summary/FCD unavailable. TOS may expose
-aggregate summary and replay views while canonical task/RSU conversion and public rights remain
-unavailable or unknown. Do not rank conversion labels or infer cross-source compatibility. See the
+scope. SUMO maps eligible trip records to canonical trips. Summary steps retain their SUMO
+meaning and FCD is outside this import contract. See the
 [general external-source contract](integration/external_source_contract.md).
 
 ## Streamlit UI Reference
@@ -1227,7 +1165,7 @@ the controls and [how to reopen saved work](user_guide.md#reopen-saved-work).
 | Page | Primary purpose | Does not do |
 |---|---|---|
 | Home | Preview a pair, inspect traces, open a comparison, replay a variation or reopen saved work | Change the active pair on preview alone |
-| Guided Demo | Take a short tour or work through the synthetic or imported-TOS tasks | Make scientific choices or treat skips as completion |
+| Guided Demo | Take a short tour or work through the standalone synthetic tasks | Make scientific choices or treat skips as completion |
 | Experiment Manager | Browse seeds, experiments, runs, metrics, evidence, reports, tracking | Modify result data or execute runs |
 | Reports | Search/download/regenerate reports, export fingerprinted LaTeX/static figures, manage typed append-only analyst history, compare saved structured report JSON, and render bounded one-page executive summaries | Regenerate automatically, edit/delete annotation history, parse rendered prose as evidence, calculate scientific values in the page, or hide caveats to fit |
 | Search | Deterministic read-only lexical search over six labelled registry/report categories with bounded snippets and path redaction | Search raw rows/the web, rank scientific importance, or mutate an index |
@@ -1238,17 +1176,14 @@ the controls and [how to reopen saved work](user_guide.md#reopen-saved-work).
 | Manifest Inference Wizard | Suggest, review/edit, and confirm external CSV mappings | Import or analyse an unconfirmed draft |
 | Bundle Import & Validation | Validate/register one bundle, a failure-isolated explicit batch, or one opt-in chunked large bundle | Accept rejected evidence silently, hide outcomes, or imply streamed rows are final before validation |
 | Import SUMO | Inspect and register completed SUMO 1.27.x output or explicitly run the supported synthetic example | Run arbitrary SUMO configurations or infer traffic flow from occupancy |
-| TOS Data Import | Inspect and optionally register external source summaries | Canonicalise the full package or modify it |
+| Benchmarks | Run packaged policy sets on matched seeds and reproduce a JSON export | Run uploaded Python code or establish real-world performance |
 | Comparison | Describe baseline-versus-variation metric deltas | Infer causality automatically |
-| What-If Studio | Generate a deterministic synthetic baseline/intervention pair through the local generator and register it for Compare | Run SUMO/VEC/provider feeds, forecast live traffic, or promote synthetic input to observed evidence |
+| What-If Studio | Generate a deterministic synthetic baseline/intervention pair through the local generator and register it for Compare | Launch SUMO or fetch provider data, forecast live traffic, or promote synthetic input to observed evidence |
 | Consequence Lenses | Project existing comparison evidence into curated traffic and VEC consequence views with exact deltas, denominators, and reason codes | Create new metrics, rerun a simulator, zero-fill unavailable rows, or claim causality |
 | Data Contract Workbench | Observe a bounded local sample's schema, author and freeze versioned fingerprinted source contracts, and classify drift as blocked/review-required/compatible | Call providers, store credentials, auto-import data, expose raw categorical values, or treat compatibility as evidence acceptance |
 | Statistical Study | Evaluate a predeclared compatible paired contrast, per-family N-way policy ranking, paired TOST equivalence claim, approved versioned regression gate, or prospective paired power plan | Select a favourable subgroup, impute missing runs, infer a margin/tolerance/effect/variance, self-approve a golden, calculate retrospective power, treat non-significance/regression pass as equivalence, or prove causality |
 | Preregistration Studio | Freeze versioned scientific plans with immutable fingerprints and deterministic run matrices, govern pre/post-evidence amendments, attach explicitly admitted evidence, and evaluate the UNAVAILABLE/BLOCKED/READY decision gate | Execute research, approve science, admit unadmitted evidence, or treat a process exit as a decision rule |
 | Resource Strategy Explorer | Inspect admitted or explicitly synthetic resource-strategy studies with matched-cohort descriptive comparison, per-metric compatibility audit, and complete self-qualifying pairwise interpretations | Declare a winner/best/optimal strategy, aggregate incompatible metrics, accept unregistered metric contracts, or run anything |
-| TOS Results | Explore source evaluation matrix and paired campaigns | Rank algorithms causally |
-| TOS Mobility & RSU Replay | Inspect source mobility, RSU pressure, and task samples | Provide persistent vehicle identity or live state |
-| TOS Training & Audit | Review training history, generalisation labels, and exports | Retrain a policy |
 | Triviality & Winner Map | Inspect R3/R5, rankings, regret, and synthetic portfolio evidence | Train a selector |
 | Run Overview | Present task, latency, contract-gated energy, offload, and evidence KPIs | Replace unavailable metrics with zero or infer energy semantics from a unit label |
 | Temporal Metrics | Explore 60 applicable metrics over a declared fixed-window contract and download JSON | Hide empty/partial windows or call range overlap sensor completeness |
@@ -1420,12 +1355,6 @@ stored separately.
 | `error` | Invalid input; continuation depends on the explicit finding policy |
 | `fatal` | Safe validation cannot continue |
 
-### TOS package boundary
-
-The TOS package is not a standard bundle. It is handled by a separate, read-only source adapter
-with versioned semantics and a readiness report. Source evaluation measures stay distinct from the
-canonical metric catalogue.
-
 ## Outputs And How To Interpret Them
 
 | Output | Use | Interpretation boundary |
@@ -1448,7 +1377,7 @@ canonical metric catalogue.
 | LaTeX table plus SVG/PDF figure | Reproducible dissertation tables and compact static summaries | Renderer only; bars do not imply favourability/probability and final layout needs review |
 | AnalystAnnotation history | Human review context linked to a typed artifact | Append-only declared commentary; not a finding, authenticated signature, approval, or evidence rewrite |
 | Static synthetic site | Public software demonstration | Precomputed and synthetic only |
-| TOS results/supervisor pack | Private source-result review | Permission required before wider sharing |
+| Benchmark export | Compare policies by seed and reproduce a run from the page’s JSON | Simulated and exploratory |
 | Browser audit JSON/screenshots | UI regression evidence | Not formal accessibility certification |
 | Mock participant analysis | Pipeline testing | Not real participant evidence |
 
@@ -1481,12 +1410,12 @@ TrafficTwin can support dissertation chapters in the following ways:
 | Auditability | Provenance traces and complete contribution ledgers |
 | Software correctness | Test, lint, type, build, PDF, and browser-audit evidence |
 | Reproducible tables/figures | Fingerprinted LaTeX fragments and deterministic SVG/PDF figures from typed artifacts |
-| Human evaluation | Draft materials first; real results only after approval and collection |
+| Human evaluation | Synthetic mock analysis only until approval and data collection |
 
 Recommended citation discipline:
 
 - label all repository fixtures and generated case studies as synthetic;
-- label TOS outputs as imported historical simulation results;
+- label benchmark results as `SIMULATED_EXPLORATORY`;
 - distinguish source-defined measures from canonical TrafficTwin metrics;
 - describe rules as candidate diagnostic hypotheses;
 - report provisional thresholds and missing evidence;
@@ -1515,18 +1444,7 @@ Follow the [container instructions](#container-build) to run the app on this com
 Keep the port bound to `127.0.0.1`. The app can read and write local files and has no
 authentication layer.
 
-### TOS-derived output
-
-Keep Randy-derived reports private unless publication permission is recorded. Public staging is a
-separate, explicit command:
-
-```bash
-traffictwin integration tos stage-public-atlas "$TOS_DATA_PATH" \
-  --output public-tos-atlas --confirm-publication-permission
-```
-
-Do not use the attestation flag as a substitute for actual written permission. The software's
-Apache-2.0 licence does not cover source data.
+Confirm redistribution rights before publishing imported data or derived reports.
 
 ## Reproducibility And Quality Assurance
 
@@ -1572,7 +1490,7 @@ and inspect page layout before submission.
 - Do not place secrets, credentials, participant identifiers, or private host metadata in bundles.
 - Do not execute code embedded in imported archives; TrafficTwin reads only declared supported
   data files.
-- Do not publish TOS-derived values without the relevant permission.
+- Share imported results only with the relevant permission.
 - Do not recruit participants until ethics and supervisory approval permit it.
 - Honour consent, withdrawal, minimisation, and retention requirements for any future study.
 - Do not call imported files live data.
@@ -1629,11 +1547,6 @@ and documented source mapping; do not invent fields.
 Use `experiment match-bundle` and compare seed identity, policy label, random seed, run metadata,
 and fingerprint. Treat a mismatch as unresolved provenance rather than forcing the association.
 
-### TOS validation fails or a view is unavailable
-
-Use `integration tos inspect`, `validate`, `contract`, and `readiness`. Confirm optional dependencies
-are installed and the selected path is the package root. Unsupported arrays remain unavailable.
-
 ### PDF content looks correct but layout is unsuitable
 
 Render the PDF to images, inspect every page, and adjust the reporting layout rather than editing
@@ -1641,8 +1554,7 @@ the calculated values. Report content and calculation remain separate.
 
 ## Known Limitations
 
-- No complete canonical Randy/VEC converter or general SUMO launcher. The exact VEC evaluator is
-  available only through typed, request-preflight-gated foreground execution.
+- Controlled SUMO execution accepts only the bundled synthetic preset.
 - Manifest inference is limited to the six current generic CSV kinds and does not learn arbitrary
   schemas or prove external semantics.
 - Ordinary generic tables remain capped at 10,000,000 decoded bytes. Opt-in streaming
@@ -1662,8 +1574,6 @@ the calculated values. Report content and calculation remain separate.
 - No completed formal expert/operator/participant study.
 - No formal WCAG, keyboard, screen-reader, or contrast evaluation.
 - No authentication, multi-user settings, or production operations controls.
-- TOS conversion remains blocked by missing producer/writer/checkpoint, persistent identity,
-  eventual completion, action-target/link, trip/SUMO, and fixture-permission evidence.
 
 ## Recommended Workflows By Goal
 
@@ -1697,7 +1607,7 @@ the calculated values. Report content and calculation remain separate.
 7. Compare against an exact compatible baseline.
 8. Export provenance and a report.
 
-### “I need to send Randy an experiment request”
+### “I need to share an experiment protocol”
 
 1. Register/import the intended seed configurations.
 2. Create an Experiment Planner design.
@@ -1716,15 +1626,6 @@ the calculated values. Report content and calculation remain separate.
 6. Produce and visually inspect PDF reports.
 7. Separate software evidence, synthetic diagnostic evaluation, imported historical evidence, and
    any approved human evaluation in the write-up.
-
-### “I need to inspect Randy's package safely”
-
-1. Install the optional TOS dependency.
-2. Inspect and validate the external path read-only.
-3. Review the source contract and readiness gates.
-4. Use source-specific TOS views and measures.
-5. Create a private supervisor pack.
-6. Do not stage public results without permission.
 
 ## Further Documentation
 
@@ -1750,8 +1651,7 @@ Start with these documents when more detail is required:
 - [Experiment protocol](experiment_protocol.md) and
   [experiment research tools](experiment_research_tools.md);
 - [Advanced research tools](advanced_research_tools.md);
-- [TOS Data adapter](integration/tos_data_adapter.md) and
-  [TOS Results Workbench](integration/tos_results_workbench.md);
+- [Open simulation core](open_core.md) and [external-source contract](integration/external_source_contract.md);
 - [Report export](report_export.md) and [deployment](deployment.md);
 - [LaTeX research tables and static figures](latex_research_exports.md);
 - [Structured report diffing](structured_report_diffing.md);

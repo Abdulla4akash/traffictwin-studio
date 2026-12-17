@@ -1,7 +1,7 @@
 # Standalone Demo
 
-TrafficTwin can now be demonstrated without Randy's VEC environment, SUMO, live Manchester data,
-cloud services, or external APIs. The standalone demo uses deterministic synthetic run bundles that
+The standalone demo needs no SUMO installation, live Manchester data, cloud services or
+external APIs. It uses deterministic synthetic run bundles that
 conform to the same generic run-bundle contract used by imported historical data.
 
 ## Choose the size
@@ -19,8 +19,7 @@ The standalone generator creates small CSV/YAML bundles for software demonstrati
 relationships such as higher demand increasing queues, reduced capacity increasing delays, low
 offload use affecting T1 tasks on low-tier vehicles, and congestion increasing trip duration.
 
-It does not model real traffic physics, radio propagation, SUMO dynamics, Manchester sensor feeds,
-or Randy's VEC environment.
+It does not model real traffic physics, radio propagation, SUMO dynamics or Manchester sensor feeds.
 
 ## Initialise
 

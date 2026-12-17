@@ -14,8 +14,7 @@ A separate bounded extension, the
 run one closed repository-owned synthetic preset in the foreground and feed its outputs back
 through this adapter unchanged; generic `direct_launch` remains false and the capability is
 conditional on request-specific preflight and a locally installed SUMO 1.27.x binary. A successful import establishes compatibility with
-the declared XML contract, not scenario realism, Manchester validity, or compatibility with
-Randy's private VEC pipeline.
+the declared XML contract. It cannot establish scenario realism or validity for Manchester.
 
 ## Try the included files
 
@@ -161,4 +160,4 @@ generated at `docs/reference/generated/sumo_source_contract.json`.
 The same source boundary is projected through the closed OPS-05 interface as
 `sumo_results_v1` with conversion profile `partial_canonical`. See the
 [general external-source contract](external_source_contract.md); interface membership does not
-make SUMO equivalent to TOS or a complete generic bundle.
+turn SUMO results into a complete generic bundle.

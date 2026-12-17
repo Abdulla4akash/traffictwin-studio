@@ -50,23 +50,11 @@ docker build -t traffictwin:0.7.0 .
 docker run --rm -p 127.0.0.1:8501:8501 traffictwin:0.7.0
 ```
 
-Open [127.0.0.1:8501](http://127.0.0.1:8501). The app runs as a non-root user and the image includes a Streamlit health check. The disposable container contains the starter, packaged CSV and completed synthetic SUMO files. It needs no TOS data, simulator binary, checkpoint or credential. Download reports before stopping it. Files saved inside the container are removed with `--rm`.
+Open [127.0.0.1:8501](http://127.0.0.1:8501). The app runs as a non-root user and the image includes a Streamlit health check. The disposable container contains the starter, packaged CSV and completed synthetic SUMO files. It needs no simulator binary or credential. Download reports before stopping it. Files saved inside the container are removed with `--rm`.
 
 Keep this local workbench on loopback. It can read files and write outputs inside its environment. Do not expose it as an unauthenticated public service.
 
-## TOS Atlas Publication
-
-Local/private atlas generation remains available through `results-pack` and `supervisor-pack`.
-Public staging requires a separate attestation:
-
-```bash
-traffictwin integration tos stage-public-atlas TOS_DATA_PATH \
-  --output public-tos-atlas \
-  --confirm-publication-permission
-```
-
-Do not use that flag until written permission has actually been obtained. The software's Apache-2.0
-licence does not cover source data.
+Check redistribution rights before sharing imported data. The project’s Apache-2.0 licence covers its own work.
 
 ## Security Boundary
 
