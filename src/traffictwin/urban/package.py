@@ -17,7 +17,8 @@ The protocol, its trace records, design, site and zone GeoJSON, the per-trace
 QA of ``traffictwin.urban.mobility`` and the method description accept only
 their defined keys, and every label in a table must name a declared policy,
 variant, task class, block, stratum, site or zone. A re-hashed report with an
-extra field, property or label is refused.
+extra field, property or label is refused, as is a QA record whose sample counts
+break the balance that ``traffictwin.urban.mobility`` enforces at import.
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ from traffictwin.urban.inference import (
 )
 from traffictwin.urban.mobility import LIMITATIONS as TRACE_LIMITATIONS
 from traffictwin.urban.mobility import MAX_INPUT_SAMPLES
+from traffictwin.urban.mobility import _Qa as MobilityQa
 from traffictwin.urban.spatial import OUTSIDE
 from traffictwin.urban.study import LIMITATIONS as STUDY_LIMITATIONS
 
@@ -523,6 +525,22 @@ def _check_qa(qa: object, traces: list[dict[str, Any]], epsg: int) -> None:
         _check_projection(record["projection"], trace["coordinates"], epsg, where)
         if trace["qa_sha256"] != digest(record):
             raise ValueError(f"{where} disagrees with its protocol digest")
+        _check_balance(record, where)
+
+
+def _check_balance(record: Mapping[str, Any], where: str) -> None:
+    """Apply the mobility QA model, so counts no import could produce are refused.
+
+    The model's own errors may quote input values, so they are replaced. Its JSON
+    form must reproduce the record exactly: a value it had to coerce is refused.
+    """
+    try:
+        raw = canonical(record)
+        valid = canonical(read_record(MobilityQa, raw).model_dump(mode="json")) == raw
+    except (ValueError, TypeError, RecursionError):
+        valid = False
+    if not valid:
+        raise ValueError(f"{where} sample counts do not balance or are not in their exact form")
 
 
 def _check_method(method: object, design: Design, traces: int, zones: int) -> None:
@@ -786,6 +804,9 @@ def _zip(members: Mapping[str, bytes]) -> bytes:
             info.create_system = 3
             info.external_attr = 0o100644 << 16
             archive.writestr(info, raw)
+    # verify_package bounds the whole archive, headers and directory included.
+    if target.getbuffer().nbytes > MAX_PACKAGE_BYTES:
+        raise ValueError("Package exceeds 220 MB")
     return target.getvalue()
 
 

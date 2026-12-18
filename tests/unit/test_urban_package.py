@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 
 from traffictwin.env.study_plan import digest
-from traffictwin.urban import api
+from traffictwin.urban import api, package
 from traffictwin.urban.mobility import LIMITATIONS as TRACE_LIMITATIONS
 from traffictwin.urban.package import QA_FIELDS, TABLES, export_package, verify_package
 
@@ -309,6 +309,13 @@ def _delete(*path: object) -> Callable[[dict[str, Any]], None]:
     return edit
 
 
+def _multi(*changes: tuple[str, object]) -> Callable[[dict[str, Any]], None]:
+    def edit(report: dict[str, Any]) -> None:
+        report["qa"][0].update(changes)
+
+    return edit
+
+
 QA_LEAKS = {
     "identifier field": _set("qa", 0, "vehicle_id", value=4211),
     "identifier list": _set("qa", 0, "vehicle_ids", value=["veh-9"]),
@@ -444,6 +451,65 @@ def test_geographic_design_polygons_must_match_zones() -> None:
     with pytest.raises(ValueError, match="design") as caught:
         export_package(_seal(report))
     assert "veh-9" not in str(caught.value)
+
+
+QA_IMPOSSIBLE = {  # Each is in range per count, re-sealed, yet no import could write it.
+    "kept beyond input": _set("qa", 0, "kept_samples", value=11),
+    "drops not itemised": _multi(("dropped_samples", 1), ("input_samples", 11)),
+    "no spans": _set("qa", 0, "spans", value=0),
+    "spans beyond vehicles and gaps": _set("qa", 0, "spans", value=3),
+    "interpolated beyond output": _set("qa", 0, "interpolated_samples", value=43),
+    "output beyond limit": _multi(("output_samples", 300_001), ("interpolated_samples", 300_000)),
+    "vehicles beyond samples": _set("qa", 0, "vehicles", value=11),
+    "gaps beyond samples": _set("qa", 0, "gaps", value=9),
+    "count that looks private": _set("qa", 0, "input_samples", value=383000),
+}
+
+
+@pytest.mark.parametrize("edit", QA_IMPOSSIBLE.values(), ids=QA_IMPOSSIBLE.keys())
+def test_resealed_unbalanced_qa_counts_are_refused(
+    edit: Callable[[dict[str, Any]], None],
+) -> None:
+    report = _report()
+    edit(report)
+    with pytest.raises(ValueError, match="QA for trace 1 sample counts") as caught:
+        export_package(_seal(report))
+    assert not any(secret in str(caught.value) for secret in SECRETS)
+
+
+def test_qa_values_must_not_need_coercion() -> None:
+    report = copy.deepcopy(_geographic())
+    assert report["qa"][0]["projection"]["accuracy_m"] == 0.0
+    report["qa"][0]["projection"]["accuracy_m"] = 1.5  # Any float the import could record.
+    assert verify_package(export_package(_seal(report)))["valid"] is True
+    report["qa"][0]["projection"]["accuracy_m"] = 2  # The model would turn this into 2.0.
+    with pytest.raises(ValueError, match="exact form"):
+        export_package(_seal(report))
+
+
+def test_verify_applies_the_qa_balance(monkeypatch: pytest.MonkeyPatch) -> None:
+    report = _report()
+    report["qa"][0]["kept_samples"] = 11
+    forged = _seal(report)
+    with monkeypatch.context() as patch:  # A writer without the balance check.
+        patch.setattr(package, "_check_balance", lambda record, where: None)
+        raw = export_package(forged)
+    with pytest.raises(ValueError, match="sample counts"):
+        verify_package(raw)
+
+
+def test_export_bounds_the_whole_archive_as_verify_does(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = export_package(_report())
+    members = sum(len(data) for data in _members(raw).values())
+    assert members < len(raw)  # Headers and the central directory add bytes.
+    monkeypatch.setattr(package, "MAX_PACKAGE_BYTES", len(raw))
+    assert verify_package(export_package(_report()))["valid"] is True
+    monkeypatch.setattr(package, "MAX_PACKAGE_BYTES", members)
+    with pytest.raises(ValueError, match="220 MB"):
+        verify_package(raw)
+    # The members alone fit, but the archive would not verify: export refuses it.
+    with pytest.raises(ValueError, match="Package exceeds 220 MB"):
+        export_package(_report())
 
 
 def test_qa_must_match_protocol_digest() -> None:
