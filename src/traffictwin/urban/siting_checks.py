@@ -1,11 +1,28 @@
-"""Reconcile the public siting tables using counts only, without trajectory access."""
+"""Reconcile the public siting tables using counts only, without trajectory access.
+
+Besides the per-bin ledger totals, :func:`check_tables` refuses counts that the
+fixed-capacity simulator cannot produce:
+
+* Runs that share a trace, seed and task digest, in any plan or condition, offer
+  the same tasks, so their offers per task class and per origin zone and creation
+  bin are equal.
+* The simulator only drops for a full queue, an outage or a busy shared channel.
+  ``dropped_other`` is therefore zero, and channel-busy drops need a shared variant.
+* Per site and creation bin, tasks kept at their ingress cannot exceed the uploads
+  that reached it, forwarded arrivals cannot exceed what the other sites passed on
+  (so a single-site plan never forwards) and the ``ingress`` policy never forwards.
+* Unavailable rejections need an outage run with a declared outage at that site
+  that has not ended before the creation bin starts.
+* Service starts after creation, so a site has no busy time in a clock bin until
+  some of its work created in that bin or earlier was admitted.
+"""
 
 from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Final
 
 from traffictwin.env.model import MICROSECONDS
 from traffictwin.env.study_plan import canonical, digest
@@ -13,6 +30,7 @@ from traffictwin.urban.audit import audit_report
 from traffictwin.urban.contrasts import MAX_PLANS, MIN_PLANS, parse_groups
 from traffictwin.urban.design import Settings
 from traffictwin.urban.ledger import SITE_LOAD_KEYS
+from traffictwin.urban.mobility import MAX_OUTPUT_SAMPLES
 from traffictwin.urban.protocol import MAX_CELLS
 from traffictwin.urban.siting_plan import MAX_PROTOCOL, MAX_RUNS, group_source, metadata
 from traffictwin.urban.spatial import OUTSIDE
@@ -22,6 +40,12 @@ from traffictwin.urban.support import SUPPORT_COLUMNS
 Row = dict[str, Any]
 Spot = tuple[str, int, str, int]
 RUN = ("plan", *KEYS)
+MAX_CELL_SPANS: Final = MAX_OUTPUT_SAMPLES
+"""Most spans in one support cell: each span of a trace holds at least one position."""
+NO_FORWARDING: Final = "ingress"
+"""The placement policy that serves every task where it arrives."""
+SHARED_SUFFIX: Final = "shared"
+"""Variants ending in this suffix limit the wait for a shared upload channel."""
 
 
 def _rows(item: Row, name: str, limit: int) -> list[Row]:
@@ -88,7 +112,7 @@ def _exposures(protocol: Row, settings: Settings, zones: Sequence[str]) -> dict[
         count = row["spans"]
         if (
             not _integer(count)
-            or count > 300_000
+            or count > MAX_CELL_SPANS
             or covered > duration
             or duration > count * settings.bin_s * MICROSECONDS
             or duration < count
@@ -224,6 +248,82 @@ def _service(report: Row, settings: Settings, exposure: dict[Spot, Row]) -> None
     _same(_rows(report, "service", MAX_RUNS), expected, "service")
 
 
+def _paired_offers(studies: list[Row]) -> None:
+    """Runs with one trace, seed and task digest offer identical tasks in every plan."""
+    tasks = {
+        _key({"plan": s["plan"], **r}): (r["trace"], r["seed"], r["tasks_sha256"])
+        for s in studies
+        for r in s["report"]["runs"]
+    }
+    kinds: dict[tuple[Any, ...], Counter[str]] = defaultdict(Counter)
+    places: dict[tuple[Any, ...], Counter[tuple[str, int]]] = defaultdict(Counter)
+    for item in studies:
+        for row in item["report"]["class_counts"]:
+            kinds[_key({"plan": item["plan"], **row})][row["task_class"]] += row["offered"]
+        for row in item["report"]["cells"]:
+            run = _key({"plan": item["plan"], **row})
+            places[run][row["zone_id"], row["bin_start_us"]] += row["offered"]
+    for table, what in ((kinds, "task class"), (places, "origin zone and bin")):
+        first: dict[tuple[Any, ...], Counter[Any]] = {}
+        for run, counts in table.items():
+            if first.setdefault(tasks[run], counts) != counts:
+                raise ValueError(f"Runs with identical tasks offer different counts by {what}")
+
+
+def _site_balances(report: Row, settings: Settings) -> None:
+    """Refuse per-site counts that no fixed-capacity run of the simulator can produce."""
+    sites = {
+        entry["plan"]: {site["rsu_id"] for site in entry["protocol"]["design"]["sites"]}
+        for entry in report["protocol"]["plans"]
+    }
+    uploads: dict[tuple[Any, ...], Counter[str]] = defaultdict(Counter)
+    for item in report["studies"]:
+        plan = item["plan"]
+        for cell in item["report"]["cells"]:
+            if cell["dropped_other"]:
+                raise ValueError("A cell holds a drop reason that the simulator never produces")
+            if cell["dropped_channel_busy"] and not cell["variant"].endswith(SHARED_SUFFIX):
+                raise ValueError("Channel-busy drops need a shared-channel variant")
+            ingress = cell["ingress"]
+            if ingress and ingress not in sites[plan]:
+                raise ValueError("A cell ingress is not a site of its plan")
+            if ingress:
+                run = (*_key({"plan": plan, **cell}), cell["bin_start_us"])
+                uploads[run][ingress] += cell["offered"] - cell["dropped_channel_busy"]
+    groups: dict[tuple[Any, ...], list[Row]] = defaultdict(list)
+    timeline: dict[tuple[Any, ...], list[Row]] = defaultdict(list)
+    for row in report["site_load"]:
+        groups[(*_key(row), row["bin_start_us"])].append(row)
+        timeline[(*_key(row), row["site_id"])].append(row)
+    for run, rows in groups.items():
+        sent = uploads[run]
+        kept = {row["site_id"]: row["arrivals"] - row["forwarded_in"] for row in rows}
+        if any(kept[site] > sent[site] for site in kept):
+            raise ValueError("A site kept more tasks than vehicles uploaded to it")
+        passed = {site: sent[site] - kept[site] for site in kept}
+        total = sum(passed.values())
+        for row in rows:
+            forwarded, site = row["forwarded_in"], row["site_id"]
+            if forwarded and row["policy"] == NO_FORWARDING:
+                raise ValueError("The ingress placement policy never forwards tasks")
+            if forwarded > total - passed[site]:
+                raise ValueError("A site received more forwarded tasks than other sites passed on")
+            if row["rejected_unavailable"] and not (
+                row["outage"]
+                and any(
+                    item.rsu_id == site and item.end_us > row["bin_start_us"]
+                    for item in settings.outages
+                )
+            ):
+                raise ValueError("Unavailable rejections need a declared outage at that site")
+    for rows in timeline.values():
+        admitted = 0
+        for row in sorted(rows, key=lambda row: row["bin_start_us"]):
+            admitted += row["admitted"]
+            if row["busy_unit_s"] and not admitted:
+                raise ValueError("A site was busy before any of its work was admitted")
+
+
 def check_tables(report: Row) -> Settings:
     """Reconcile a closed v2 protocol with verified v1 reports and the service ledger."""
     lock = report["protocol"]
@@ -257,4 +357,6 @@ def check_tables(report: Row) -> Settings:
         _same(summary["qa"], first["qa"], "mobility QA")
         _same(summary["zones_geojson"], first["zones_geojson"], "zones")
     _service(report, settings, _exposures(lock, settings, zones))
+    _paired_offers(studies)
+    _site_balances(report, settings)
     return settings
