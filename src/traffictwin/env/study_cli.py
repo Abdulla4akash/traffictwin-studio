@@ -35,6 +35,9 @@ if TYPE_CHECKING:
 MAX_INPUT_BYTES = 16 * 1024 * 1024
 """Largest settings, protocol, manifest or placement-table file that is read."""
 
+MAX_FCD_SAMPLES = 5_000_000
+"""Vehicle samples read from all ``--fcd`` traces together (``load_fcd``'s per-file limit)."""
+
 STUDY_FILES = ("study.json", "study.md", "protocol.json", "runs.csv")
 
 RUN_COLUMNS = (
@@ -57,6 +60,12 @@ RUN_COLUMNS = (
     "window_offered",
     "window_on_time",
     "outage_drops",
+    "recovery_offered",
+    "recovery_on_time",
+    "macro_on_time_rate",
+    "status",
+    "scenario_sha256",
+    "tasks_sha256",
 )
 """Columns of ``runs.csv``: one flat row per simulated run."""
 
@@ -136,7 +145,7 @@ def freeze(
         return (
             f"{EVIDENCE_LABEL}: froze protocol {frozen.protocol_sha256} in {output}\n"
             f"Run it with: traffictwin bench run --protocol {shlex.quote(str(output))}{inputs}"
-            " --output <new directory>"
+            " --output study-results"
         )
 
     _execute(work)
@@ -202,7 +211,8 @@ def sweep(
         float | None, typer.Option(help="Tasks per vehicle per second (default 0.5).")
     ] = None,
     vehicles: Annotated[
-        int | None, typer.Option(help="Vehicles on each generated grid (default 24).")
+        int | None,
+        typer.Option(help="Vehicles on each generated grid (default 24). Not with --fcd."),
     ] = None,
     rsu: Annotated[
         list[str] | None,
@@ -218,11 +228,12 @@ def sweep(
         if config is not None:
             _reject_explicit(ctx, SWEEP_CONFIG_OPTIONS, "--config; put those settings in the file")
         _check_new(output)
-        from traffictwin.env.study_plan import freeze_study
+        from traffictwin.env.study_plan import StudyPlan, freeze_study, read_record
 
         traces = _traces(fcd or ())
         if config is not None:
-            plan = _config_plan(config, external=bool(traces))
+            # Recorded ``sites`` in the file already mean "no generated grid".
+            plan = read_record(StudyPlan, _read(config, "plan settings"))
         else:
             plan = _flag_plan(
                 external=bool(traces),
@@ -258,15 +269,19 @@ def runs_csv(report: Mapping[str, Any]) -> str:
         for row in report["runs"]:
             values: list[object] = [row[name] for name in RUN_COLUMNS[:10]]
             for name in ("T1", "T2", "T3"):
-                counts = row["classes"][name]
-                values += [counts["offered"], counts["on_time"]]
-            window = row["window"]
-            values += [None, None] if window is None else [window["offered"], window["on_time"]]
-            values.append(row["outage_drops"])
+                values += _pair(row["classes"][name])
+            values += [*_pair(row["window"]), row["outage_drops"], *_pair(row["recovery"])]
+            values += [row[name] for name in RUN_COLUMNS[-4:]]
             writer.writerow([_cell(value) for value in values])
     except (KeyError, TypeError) as exc:
         raise ValueError(f"the study report has an incomplete run row ({exc!r})") from None
     return buffer.getvalue()
+
+
+def _pair(counts: Mapping[str, object] | None) -> list[object]:
+    """``offered`` and ``on_time`` of a count block; a missing block is two empty cells."""
+
+    return [None, None] if counts is None else [counts["offered"], counts["on_time"]]
 
 
 def _cell(value: object) -> str:
@@ -348,10 +363,19 @@ def _read(path: Path, what: str) -> bytes:
 
 
 def _traces(paths: Sequence[Path]) -> tuple[MobilityTrace, ...]:
-    """Load FCD traces in order. The same content twice is not an independent trace."""
+    """Load FCD traces in order. The same content twice is not an independent trace.
 
+    At most ``MAX_TRACES`` traces, checked before any is read, holding at most
+    ``MAX_FCD_SAMPLES`` vehicle samples together.
+    """
+
+    from traffictwin.env.study_plan import MAX_TRACES
+
+    if len(paths) > MAX_TRACES:
+        raise ValueError(f"give at most {MAX_TRACES} --fcd traces, not {len(paths)}")
     seen: dict[str, Path] = {}
     traces = []
+    used = 0
     for path in paths:
         if not path.is_file():
             raise ValueError(f"--fcd {path} is not a file")
@@ -360,7 +384,17 @@ def _traces(paths: Sequence[Path]) -> tuple[MobilityTrace, ...]:
         if digest in seen:
             raise ValueError(f"--fcd {path} repeats {seen[digest]}; give each trace once")
         seen[digest] = path
-        traces.append(load_fcd(path))
+        try:
+            trace = load_fcd(path, max_samples=MAX_FCD_SAMPLES - used)
+        except ValueError as exc:
+            if not used:
+                raise
+            raise ValueError(
+                f"{exc} (the --fcd traces share {MAX_FCD_SAMPLES:,} vehicle samples "
+                f"and earlier traces hold {used:,})"
+            ) from exc
+        used += sum(len(times) for times in trace.times_us.values())
+        traces.append(trace)
     return tuple(traces)
 
 
@@ -377,19 +411,6 @@ def _policy_inputs(
     if manifest is not None:
         record = read_record(TrainingManifest, _read(manifest, "policy manifest"))
     return data, record
-
-
-def _config_plan(config: Path, *, external: bool) -> StudyPlan:
-    """Read plan settings. With FCD traces and no ``mobility_seeds`` set, use none."""
-
-    from traffictwin.env.study_plan import StudyPlan, read_record
-
-    plan = read_record(StudyPlan, _read(config, "plan settings"))
-    if external and "mobility_seeds" not in plan.model_fields_set:
-        settings = json.loads(plan.model_dump_json(exclude_unset=True))
-        settings["mobility_seeds"] = []
-        plan = StudyPlan.model_validate_json(json.dumps(settings))
-    return plan
 
 
 def _flag_plan(
@@ -414,6 +435,8 @@ def _flag_plan(
     if external:
         if mobility_seeds is not None:
             raise ValueError("--mobility-seeds generates grid traces; leave it out with --fcd")
+        if vehicles is not None:
+            raise ValueError("--vehicles sizes generated grids; leave it out with --fcd")
         if not rsu:
             raise ValueError("give at least one --rsu x,y position with --fcd")
         settings["mobility_seeds"] = []
@@ -485,8 +508,11 @@ def _write_new_file(path: Path, guard: _SignalGuard, text: str) -> None:
     if not path.parent.is_dir():
         raise ValueError(f"folder {path.parent} does not exist")
     temporary = path.with_name(f".{path.name}-{secrets.token_hex(8)}")
+    # Create the temporary file before the cleanup below owns it: if the name is
+    # already taken, that file belongs to someone else and must stay.
+    handle = temporary.open("x", encoding="utf-8", newline="\n")
     try:
-        with temporary.open("x", encoding="utf-8", newline="\n") as handle:
+        with handle:
             handle.write(text)
         if guard.pending is not None:
             from traffictwin.env.cli import _Interrupted
