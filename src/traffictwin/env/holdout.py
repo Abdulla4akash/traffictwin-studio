@@ -28,9 +28,12 @@ REPORT_SCHEMA = "traffictwin.env.holdout_check/v1"
 CONTENT_SCHEMA = "traffictwin.env.mobility_content/v1"
 
 DEFAULT_WINDOW_SAMPLES = 16
-DEFAULT_WINNOW_WINDOW = 16
+DEFAULT_WINNOW_WINDOW = 10
 DEFAULT_MIN_SHARED_SAMPLES = 60
 DEFAULT_MIN_SHARED_FRACTION = 0.5
+MAX_WINDOW_SAMPLES = 32
+MAX_WINNOW_WINDOW = 32
+MAX_MIN_SHARED_SAMPLES = 300
 BOOTSTRAP_RESAMPLES = 2000
 _BOOTSTRAP_SEED = "traffictwin.env.holdout|bootstrap|v1"
 
@@ -47,11 +50,15 @@ HOLDOUT_LIMITATIONS = (
     "window is cut from another. A trace is rejected only when, at one time shift, at "
     "least the manifest's minimum fraction of its vehicles share such a run; smaller "
     "shares are listed under notes. A track with fewer than the minimum samples but at "
-    "least window plus winnow window minus one samples counts only when the whole track "
-    "appears in the other track; shorter tracks are matched only as identical whole "
-    "tracks. The report counts such tracks on both sides under unchecked.",
+    "least window plus winnow window minus one samples is matched when the whole track "
+    "appears in the other track, and such matches count toward the same fraction, with "
+    "each reference vehicle paired with at most one evaluation vehicle at that shift; "
+    "shorter tracks are matched only as identical whole tracks. The report counts such "
+    "tracks on both sides, and any non-default segment settings, under unchecked.",
     "Synthetic traces with repetitive geometry (for example a slow vehicle on a street "
-    "grid) can contain identical runs by chance and may be rejected.",
+    "grid) can contain identical runs by chance and may be rejected. The shorter the "
+    "tracks and the fewer the vehicles, the likelier this is: with two vehicles one "
+    "chance match already reaches a fraction of one half.",
     "Workload overlap is by seed: the simulator draws each vehicle's task stream from "
     "the seed and vehicle name, so a shared seed is rejected for every scenario.",
     "Scenario fingerprints are recorded as declared and are not compared, because the "
@@ -136,9 +143,11 @@ class TrainingManifest(_Strict):
     tuning_traces: tuple[TraceIdentity, ...] | None = None
     tuning_workload_seeds: tuple[_Seed, ...] | None = None
     training_on_time_rates: tuple[_Rate, ...] | None = None
-    segment_window_samples: int = Field(default=DEFAULT_WINDOW_SAMPLES, ge=2)
-    segment_winnow_window: int = Field(default=DEFAULT_WINNOW_WINDOW, ge=1)
-    segment_min_shared_samples: int = Field(default=DEFAULT_MIN_SHARED_SAMPLES, ge=2)
+    segment_window_samples: int = Field(default=DEFAULT_WINDOW_SAMPLES, ge=2, le=MAX_WINDOW_SAMPLES)
+    segment_winnow_window: int = Field(default=DEFAULT_WINNOW_WINDOW, ge=1, le=MAX_WINNOW_WINDOW)
+    segment_min_shared_samples: int = Field(
+        default=DEFAULT_MIN_SHARED_SAMPLES, ge=2, le=MAX_MIN_SHARED_SAMPLES
+    )
     segment_min_shared_fraction: float = Field(default=DEFAULT_MIN_SHARED_FRACTION, gt=0, le=1)
 
     @model_validator(mode="after")
@@ -156,13 +165,74 @@ class TrainingManifest(_Strict):
         rates = self.training_on_time_rates
         if rates is not None and len(rates) != len(self.training_traces):
             raise ValueError("training_on_time_rates needs one rate per training trace")
-        if self.segment_min_shared_samples < self.segment_window_samples:
-            raise ValueError("segment_min_shared_samples must be at least the window")
+        _check_segment_settings(
+            window_samples=self.segment_window_samples,
+            winnow_window=self.segment_winnow_window,
+            min_shared_samples=self.segment_min_shared_samples,
+            min_shared_fraction=self.segment_min_shared_fraction,
+        )
         return self
 
     @property
     def tuning_declared(self) -> bool:
         return self.tuning_traces is not None and self.tuning_workload_seeds is not None
+
+
+def _whole_number(value: object, name: str, low: int, high: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise ValueError(f"{name} must be an integer from {low} to {high}")
+    return value
+
+
+def _check_segment_settings(
+    *,
+    window_samples: object,
+    winnow_window: object,
+    min_shared_samples: object = DEFAULT_MIN_SHARED_SAMPLES,
+    min_shared_fraction: object = DEFAULT_MIN_SHARED_FRACTION,
+) -> None:
+    """Reject segment settings outside the supported bounds, before any hashing.
+
+    The bounds keep fingerprinting cheap and stop thresholds so large that no track in
+    a bounded study could reach them, which would silently switch the check off.
+    """
+
+    window = _whole_number(window_samples, "segment window_samples", 2, MAX_WINDOW_SAMPLES)
+    _whole_number(winnow_window, "segment winnow_window", 1, MAX_WINNOW_WINDOW)
+    _whole_number(min_shared_samples, "segment min_shared_samples", window, MAX_MIN_SHARED_SAMPLES)
+    if (
+        isinstance(min_shared_fraction, bool)
+        or not isinstance(min_shared_fraction, int | float)
+        or not 0 < min_shared_fraction <= 1
+    ):
+        raise ValueError("segment min_shared_fraction must be above 0 and at most 1")
+
+
+def _segment_settings_disclosure(manifest: TrainingManifest) -> list[str]:
+    """Name every segment setting that differs from the default check."""
+
+    settings = (
+        ("window_samples", manifest.segment_window_samples, DEFAULT_WINDOW_SAMPLES),
+        ("winnow_window", manifest.segment_winnow_window, DEFAULT_WINNOW_WINDOW),
+        ("min_shared_samples", manifest.segment_min_shared_samples, DEFAULT_MIN_SHARED_SAMPLES),
+        (
+            "min_shared_fraction",
+            manifest.segment_min_shared_fraction,
+            DEFAULT_MIN_SHARED_FRACTION,
+        ),
+    )
+    changed = [
+        f"{name}={value} (default {default})"
+        for name, value, default in settings
+        if value != default
+    ]
+    if not changed:
+        return []
+    return [
+        "The manifest uses non-default segment settings: "
+        + ", ".join(changed)
+        + ". Shared recordings are detected differently from the default check."
+    ]
 
 
 def _content_digest(step_us: int, track_digests: Sequence[str]) -> str:
@@ -245,6 +315,7 @@ def trace_identity(
 ) -> TraceIdentity:
     """Describe ``trace`` by content. The label is ``trace.source`` for display only."""
 
+    _check_segment_settings(window_samples=window_samples, winnow_window=winnow_window)
     vehicles = [
         VehicleTrackIdentity(
             track_sha256=_track_digest(
@@ -300,7 +371,16 @@ def build_training_manifest(
 
     Pass ``tuning_traces=()`` and ``tuning_workload_seeds=()`` to declare that no
     tuning data was used; leaving them ``None`` records that tuning was not declared.
+    Segment settings outside the supported bounds raise ``ValueError`` before any
+    trace is fingerprinted.
     """
+
+    _check_segment_settings(
+        window_samples=segment_window_samples,
+        winnow_window=segment_winnow_window,
+        min_shared_samples=segment_min_shared_samples,
+        min_shared_fraction=segment_min_shared_fraction,
+    )
 
     def identities(traces: Sequence[MobilityTrace]) -> tuple[TraceIdentity, ...]:
         return tuple(
@@ -401,6 +481,41 @@ def _whole_track_shifts(inner: VehicleTrackIdentity, outer: VehicleTrackIdentity
     return shifts
 
 
+def _paired_vehicles(pairs: Sequence[tuple[int, int]]) -> set[int]:
+    """Return the evaluation vehicles in a largest one-to-one pairing of ``pairs``.
+
+    Each pair is ``(evaluation vehicle, reference vehicle)``. Breadth-first augmenting
+    paths find a maximum bipartite matching without recursion.
+    """
+
+    options: dict[int, list[int]] = {}
+    for vehicle, reference in sorted(set(pairs)):
+        options.setdefault(vehicle, []).append(reference)
+    owner: dict[int, int] = {}  # reference vehicle -> evaluation vehicle
+    partner: dict[int, int] = {}  # evaluation vehicle -> reference vehicle
+    for start in options:
+        reached_from: dict[int, int] = {}
+        queue = [start]
+        end: int | None = None
+        for vehicle in queue:
+            for reference in options[vehicle]:
+                if reference in reached_from:
+                    continue
+                reached_from[reference] = vehicle
+                if reference not in owner:
+                    end = reference
+                    break
+                queue.append(owner[reference])
+            if end is not None:
+                break
+        while end is not None:
+            holder = reached_from[end]
+            previous = partner.get(holder)
+            owner[end], partner[holder] = holder, end
+            end = None if holder == start else previous
+    return set(partner)
+
+
 def _bootstrap_gap(train: Sequence[float], evaluation: Sequence[float]) -> dict[str, Any]:
     train_mean = sum(train) / len(train)
     eval_mean = sum(evaluation) / len(evaluation)
@@ -453,6 +568,14 @@ def check_holdout(
     ``status == "REJECTED"`` with one entry per problem in ``reasons``.
     """
 
+    # A manifest changed with model_copy(update=...) skips validation; recheck the
+    # settings before fingerprinting any trace.
+    _check_segment_settings(
+        window_samples=manifest.segment_window_samples,
+        winnow_window=manifest.segment_winnow_window,
+        min_shared_samples=manifest.segment_min_shared_samples,
+        min_shared_fraction=manifest.segment_min_shared_fraction,
+    )
     if not traces:
         raise ValueError("give at least one evaluation trace")
     if not workload_seeds:
@@ -548,6 +671,7 @@ def check_holdout(
     unchecked: list[str] = []
     if tuning_state in {"not_declared", "partly_declared"}:
         unchecked.append("Tuning data was not fully declared; overlap with it cannot be excluded.")
+    unchecked.extend(_segment_settings_disclosure(manifest))
     reference_identities = [
         trace for _, reference_traces, _ in references for trace in reference_traces
     ]
@@ -650,10 +774,11 @@ def _trace_overlaps(
     synthetic traces can share short stretches by chance.
 
     A track too short for the minimum run but long enough for full-width winnowing
-    may instead match as a whole track inside a reference track (or the reverse).
-    Such matches reject only when, at that shift, every vehicle long enough to be
-    checked matches and the matches still reach the minimum fraction, i.e. the whole
-    recorded window is shared.
+    (``window + winnow window - 1`` samples) may instead match as a whole track inside
+    a reference track, or the reverse. Such whole-track matches count toward the same
+    fraction at their time shift, so a short window cut from a training recording is
+    rejected when enough of its vehicles were copied even if a few are new. Each
+    reference vehicle backs at most one whole-track match at a shift.
     """
 
     reasons: list[dict[str, Any]] = []
@@ -668,18 +793,14 @@ def _trace_overlaps(
             continue
         ref_tracks = {vehicle.track_sha256 for vehicle in reference.vehicles}
         by_shift: dict[int, set[int]] = {}
-        whole_by_shift: dict[int, set[int]] = {}
-        checkable: set[int] = set()
+        whole: list[tuple[int, int, int]] = []
         identical = 0
         for vehicle_index, vehicle in enumerate(identity.vehicles):
             if vehicle.track_sha256 in ref_tracks:
                 identical += 1
-                checkable.add(vehicle_index)
                 by_shift.setdefault(0, set()).add(vehicle_index)
                 continue
-            if vehicle.samples >= guaranteed:
-                checkable.add(vehicle_index)
-            for ref_vehicle in reference.vehicles:
+            for ref_vehicle_index, ref_vehicle in enumerate(reference.vehicles):
                 for shift in _shared_time_shifts(
                     vehicle,
                     ref_vehicle,
@@ -688,29 +809,24 @@ def _trace_overlaps(
                     min_samples=min_samples,
                 ):
                     by_shift.setdefault(shift, set()).add(vehicle_index)
-                whole: set[int] = set()
+                shifts: set[int] = set()
                 if guaranteed <= vehicle.samples < min_samples:
-                    whole |= _whole_track_shifts(vehicle, ref_vehicle)
+                    shifts |= _whole_track_shifts(vehicle, ref_vehicle)
                 if guaranteed <= ref_vehicle.samples < min_samples:
-                    whole |= {-shift for shift in _whole_track_shifts(ref_vehicle, vehicle)}
-                for shift in whole:
-                    whole_by_shift.setdefault(shift, set()).add(vehicle_index)
-        rejecting: list[tuple[int, set[int]]] = []
-        candidates: list[tuple[int, set[int]]] = []
-        for shift in by_shift.keys() | whole_by_shift.keys():
-            strong = by_shift.get(shift, set())
-            matched = strong | whole_by_shift.get(shift, set())
-            candidates.append((shift, matched))
-            enough = len(matched) / vehicles >= manifest.segment_min_shared_fraction
-            if len(strong) / vehicles >= manifest.segment_min_shared_fraction or (
-                enough and checkable <= matched
-            ):
-                rejecting.append((shift, matched))
-        if not candidates:
+                    shifts |= {-shift for shift in _whole_track_shifts(ref_vehicle, vehicle)}
+                whole.extend((vehicle_index, ref_vehicle_index, shift) for shift in shifts)
+        # A cut copies each reference vehicle once, so whole-track matches at one shift
+        # count as a one-to-one pairing; this stops a repetitive reference track from
+        # vouching for several evaluation tracks that fit it by chance.
+        whole_by_shift: dict[int, list[tuple[int, int]]] = {}
+        for vehicle_index, ref_vehicle_index, shift in whole:
+            if vehicle_index not in by_shift.get(shift, set()):
+                whole_by_shift.setdefault(shift, []).append((vehicle_index, ref_vehicle_index))
+        for shift, pairs in whole_by_shift.items():
+            by_shift.setdefault(shift, set()).update(_paired_vehicles(pairs))
+        if not by_shift:
             continue
-        shift, matched = max(
-            rejecting or candidates, key=lambda item: (len(item[1]), -abs(item[0]))
-        )
+        shift, matched = max(by_shift.items(), key=lambda item: (len(item[1]), -abs(item[0])))
         finding = {
             **where,
             "time_shift_us": shift,
@@ -719,7 +835,7 @@ def _trace_overlaps(
             "matched_fraction": len(matched) / vehicles,
             "identical_vehicle_tracks": identical,
         }
-        if rejecting:
+        if len(matched) / vehicles >= manifest.segment_min_shared_fraction:
             reasons.append({"code": "shared_recording_segment", **finding})
         else:
             notes.append({"code": "minor_shared_vehicle_content", **finding})

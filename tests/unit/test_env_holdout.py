@@ -11,6 +11,8 @@ import pytest
 from pydantic import ValidationError
 
 from traffictwin.env.holdout import (
+    DEFAULT_WINDOW_SAMPLES,
+    DEFAULT_WINNOW_WINDOW,
     HOLDOUT_LIMITATIONS,
     TrainingManifest,
     artifact_file_sha256,
@@ -21,6 +23,7 @@ from traffictwin.env.holdout import (
 )
 from traffictwin.env.mobility import grid_mobility
 from traffictwin.env.model import MobilityTrace
+from traffictwin.env.study_plan import StudyPlan
 
 ARTIFACT = "a" * 64
 OTHER_ARTIFACT = "b" * 64
@@ -207,6 +210,11 @@ def test_manifest_round_trips_through_json_and_is_frozen() -> None:
         ("unexpected", 1),
         ("segment_min_shared_samples", 4),
         ("segment_min_shared_fraction", 0),
+        ("segment_window_samples", 33),
+        ("segment_winnow_window", 0),
+        ("segment_winnow_window", 33),
+        ("segment_min_shared_samples", 301),
+        ("segment_min_shared_samples", 10_000),
         ("schema_version", "traffictwin.env.training_manifest/v0"),
     ],
 )
@@ -418,7 +426,17 @@ def test_same_positions_at_a_different_sampling_rate_are_not_a_shared_recording(
 # --- short tracks: whole-window matching and disclosure ---------------------------
 
 
-@pytest.mark.parametrize(("start_s", "length_s"), [(0, 31), (100, 31), (150, 45), (241, 59)])
+def test_default_segment_check_covers_the_default_study_window() -> None:
+    guaranteed = DEFAULT_WINDOW_SAMPLES + DEFAULT_WINNOW_WINDOW - 1
+    assert guaranteed == 25
+    assert StudyPlan.model_fields["duration_s"].default >= guaranteed
+
+
+@pytest.mark.parametrize(
+    ("start_s", "length_s"),
+    [(0, 25), (100, 25), (37, 30), (210, 30), (150, 45), (241, 59)],
+    ids=["25s-at-0", "25s-shifted", "30s-shifted", "30s-at-end", "45s", "59s"],
+)
 def test_short_time_shifted_windows_of_a_training_recording_are_rejected(
     start_s: int, length_s: int
 ) -> None:
@@ -432,7 +450,7 @@ def test_short_time_shifted_windows_of_a_training_recording_are_rejected(
     assert report["generalisation_gap"]["status"] == "withheld"
     assert len(report["unchecked"]) == 1
     assert report["unchecked"][0].startswith(
-        "12 evaluation vehicle track(s) have 31 to 59 samples."
+        "12 evaluation vehicle track(s) have 25 to 59 samples."
     )
 
 
@@ -450,46 +468,119 @@ def test_short_training_window_inside_an_evaluation_recording_is_rejected() -> N
     assert codes(report) == ["shared_recording_segment"]
     assert report["reasons"][0]["time_shift_us"] == -200 * SECOND
     assert report["unchecked"] == [
-        "12 reference vehicle track(s) have 31 to 59 samples. They are matched as identical "
+        "12 reference vehicle track(s) have 25 to 59 samples. They are matched as identical "
         "whole tracks or when the whole track appears time-shifted in another track; "
         "shorter shared stretches were not checked."
     ]
 
 
-def test_whole_track_matches_on_part_of_a_window_are_only_noted() -> None:
-    recording = grid(7, duration_s=600)
-    built = manifest(training_traces=[window(recording, 0, 300)], training_on_time_rates=None)
-    copied = window(recording, 100, 140)
-    fresh = window(grid(99, duration_s=600), 100, 140)
-    keep = copied.vehicles[:6]
-    mixed = MobilityTrace(
+def moved(trace: MobilityTrace, dx_m: float) -> MobilityTrace:
+    """The same motion three metres off the street grid: new tracks that match nothing."""
+
+    return MobilityTrace(
+        trace.source,
+        trace.step_us,
+        {f"new-{v}": trace.times_us[v] for v in trace.vehicles},
+        {f"new-{v}": tuple(x + dx_m for x in trace.xs_m[v]) for v in trace.vehicles},
+        {f"new-{v}": trace.ys_m[v] for v in trace.vehicles},
+    )
+
+
+def mix(copied: MobilityTrace, fresh: MobilityTrace, keep: int, total: int) -> MobilityTrace:
+    old = copied.vehicles[:keep]
+    new = fresh.vehicles[: total - keep]
+    return MobilityTrace(
         "mixed",
         SECOND,
-        {**{v: copied.times_us[v] for v in keep}, **{f"n{v}": fresh.times_us[v] for v in keep}},
-        {**{v: copied.xs_m[v] for v in keep}, **{f"n{v}": fresh.xs_m[v] for v in keep}},
-        {**{v: copied.ys_m[v] for v in keep}, **{f"n{v}": fresh.ys_m[v] for v in keep}},
+        {**{v: copied.times_us[v] for v in old}, **{v: fresh.times_us[v] for v in new}},
+        {**{v: copied.xs_m[v] for v in old}, **{v: fresh.xs_m[v] for v in new}},
+        {**{v: copied.ys_m[v] for v in old}, **{v: fresh.ys_m[v] for v in new}},
     )
-    report = check(built, [mixed])
-    assert report["status"] == "NO_OVERLAP_DETECTED"
-    [note] = report["notes"]
-    assert note["code"] == "minor_shared_vehicle_content"
-    assert note["time_shift_us"] == 100 * SECOND
-    assert note["matched_fraction"] == 0.5
+
+
+@pytest.mark.parametrize(("copied", "rejected"), [(10, True), (9, True), (5, True), (4, False)])
+def test_short_shifted_window_with_new_vehicles_uses_the_declared_fraction(
+    copied: int, rejected: bool
+) -> None:
+    """A 40-sample window of ten vehicles, some copied from a training recording."""
+
+    recording = grid(7, duration_s=600)
+    built = manifest(training_traces=[window(recording, 0, 300)], training_on_time_rates=None)
+    evaluation = mix(
+        window(recording, 100, 140), moved(window(recording, 100, 140), 3.0), copied, 10
+    )
+    report = check(built, [evaluation])
+    finding = {
+        "against": "training",
+        "evaluation_trace": 0,
+        "reference_trace": 0,
+        "time_shift_us": 100 * SECOND,
+        "matched_vehicles": copied,
+        "evaluation_vehicles": 10,
+        "matched_fraction": copied / 10,
+        "identical_vehicle_tracks": 0,
+    }
+    if rejected:
+        assert report["status"] == "REJECTED"
+        assert report["reasons"] == [{"code": "shared_recording_segment", **finding}]
+        assert report["notes"] == []
+        assert report["generalisation_gap"]["status"] == "withheld"
+    else:
+        assert report["status"] == "NO_OVERLAP_DETECTED"
+        assert report["reasons"] == []
+        assert report["notes"] == [{"code": "minor_shared_vehicle_content", **finding}]
+
+
+def test_the_declared_fraction_is_the_boundary_for_whole_track_matches() -> None:
+    recording = grid(7, duration_s=600)
+    evaluation = mix(window(recording, 100, 130), moved(window(recording, 100, 130), 3.0), 6, 10)
+    for fraction, status in ((0.6, "REJECTED"), (0.61, "NO_OVERLAP_DETECTED")):
+        built = manifest(
+            training_traces=[window(recording, 0, 300)],
+            training_on_time_rates=None,
+            segment_min_shared_fraction=fraction,
+        )
+        assert check(built, [evaluation])["status"] == status, fraction
+
+
+def test_one_reference_vehicle_backs_at_most_one_whole_track_match() -> None:
+    recording = grid(7, duration_s=600)
+    built = manifest(training_traces=[window(recording, 0, 300)], training_on_time_rates=None)
+    cut = window(recording, 100, 140)
+    fresh = moved(cut, 3.0)
+    first, second, new = cut.vehicles[0], cut.vehicles[1], fresh.vehicles[0]
+
+    def three(a: str, b: str) -> MobilityTrace:
+        return MobilityTrace(
+            "three",
+            SECOND,
+            {"a": cut.times_us[a], "b": cut.times_us[b], "n": fresh.times_us[new]},
+            {"a": cut.xs_m[a], "b": cut.xs_m[b], "n": fresh.xs_m[new]},
+            {"a": cut.ys_m[a], "b": cut.ys_m[b], "n": fresh.ys_m[new]},
+        )
+
+    distinct = check(built, [three(first, second)])
+    assert distinct["status"] == "REJECTED"
+    assert distinct["reasons"][0]["matched_vehicles"] == 2
+    doubled = check(built, [three(first, first)])
+    assert doubled["status"] == "NO_OVERLAP_DETECTED"
+    [note] = doubled["notes"]
+    assert note["matched_vehicles"] == 1
 
 
 def test_windows_too_short_for_winnowing_are_disclosed_on_both_sides() -> None:
     recording = grid(7, duration_s=600)
     built = manifest(
-        training_traces=[window(recording, 0, 300), window(recording, 400, 430)],
+        training_traces=[window(recording, 0, 300), window(recording, 400, 424)],
         training_on_time_rates=None,
     )
-    report = check(built, [window(recording, 100, 130)])
+    report = check(built, [window(recording, 100, 124)])
     assert report["status"] == "NO_OVERLAP_DETECTED"
     assert report["unchecked"] == [
-        "12 evaluation vehicle track(s) are shorter than 31 samples. They are matched only "
+        "12 evaluation vehicle track(s) are shorter than 25 samples. They are matched only "
         "as identical whole tracks (same samples at the same times); time-shifted shared "
         "segments were not reliably checked.",
-        "12 reference vehicle track(s) are shorter than 31 samples. They are matched only "
+        "12 reference vehicle track(s) are shorter than 25 samples. They are matched only "
         "as identical whole tracks (same samples at the same times); time-shifted shared "
         "segments were not reliably checked.",
     ]
@@ -501,5 +592,80 @@ def test_independent_short_windows_are_not_rejected() -> None:
     )
     for seed in range(11, 21):
         for start_s in (0, 37, 333):
-            report = check(built, [window(grid(seed, 600), start_s, start_s + 31)])
-            assert report["status"] == "NO_OVERLAP_DETECTED", (seed, start_s)
+            for length_s in (30, 40):
+                cut = window(grid(seed, 600), start_s, start_s + length_s)
+                report = check(built, [cut])
+                assert report["status"] == "NO_OVERLAP_DETECTED", (seed, start_s, length_s)
+
+
+# --- segment settings: bounds and disclosure ---------------------------------------
+
+
+class Exploding:
+    """Stands in for a trace; touching it means fingerprinting started."""
+
+    def __getattr__(self, name: str) -> object:
+        raise AssertionError(f"trace was read ({name}) before the settings were checked")
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"segment_window_samples": 33},
+        {"segment_window_samples": 1},
+        {"segment_winnow_window": 33},
+        {"segment_winnow_window": 0},
+        {"segment_min_shared_samples": 10_000},
+        {"segment_min_shared_samples": 10},
+        {"segment_min_shared_fraction": 0.0},
+        {"segment_min_shared_fraction": 1.5},
+        {"segment_winnow_window": True},
+    ],
+)
+def test_out_of_bounds_settings_fail_before_any_trace_is_fingerprinted(
+    settings: dict[str, object],
+) -> None:
+    with pytest.raises(ValueError, match="segment"):
+        manifest(training_traces=[Exploding()], training_on_time_rates=None, **settings)
+    bypassed = manifest().model_copy(update=settings)  # model_copy skips validation
+    with pytest.raises(ValueError, match="segment"):
+        check(bypassed, [Exploding()])  # type: ignore[list-item]
+
+
+def test_trace_identity_rejects_out_of_bounds_settings() -> None:
+    with pytest.raises(ValueError, match="winnow_window"):
+        trace_identity(Exploding(), winnow_window=10_000)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="window_samples"):
+        trace_identity(Exploding(), window_samples=10_000)  # type: ignore[arg-type]
+
+
+def test_non_default_settings_are_listed_under_unchecked() -> None:
+    built = manifest(
+        segment_winnow_window=16, segment_min_shared_samples=300, segment_min_shared_fraction=1.0
+    )
+    report = check(built, [grid(11)])
+    assert report["status"] == "NO_OVERLAP_DETECTED"
+    assert report["unchecked"] == [
+        "The manifest uses non-default segment settings: winnow_window=16 (default 10), "
+        "min_shared_samples=300 (default 60), min_shared_fraction=1.0 (default 0.5). "
+        "Shared recordings are detected differently from the default check."
+    ]
+    assert report["segment_check"]["winnow_window"] == 16
+
+
+def test_a_manifest_saved_with_the_old_winnow_width_still_checks_and_is_disclosed() -> None:
+    recording = grid(7, duration_s=600)
+    old = manifest(
+        training_traces=[window(recording, 0, 300)],
+        training_on_time_rates=None,
+        segment_winnow_window=16,
+    )
+    again = TrainingManifest.model_validate_json(old.model_dump_json())
+    report = check(again, [window(recording, 100, 140)])
+    assert codes(report) == ["shared_recording_segment"]
+    assert report["reasons"][0]["time_shift_us"] == 100 * SECOND
+    assert any("winnow_window=16 (default 10)" in line for line in report["unchecked"])
+    # Content identity does not depend on the segment settings.
+    assert again.training_traces[0].content_sha256 == mobility_content_sha256(
+        window(recording, 0, 300)
+    )
