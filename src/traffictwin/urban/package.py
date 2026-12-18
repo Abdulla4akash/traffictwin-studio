@@ -56,6 +56,7 @@ __all__ = [
     "QA_FIELDS",
     "TABLES",
     "export_package",
+    "load_verified_report",
     "verify_package",
 ]
 
@@ -985,8 +986,8 @@ def _check_descriptor(package: object, members: Mapping[str, bytes]) -> dict[str
     return identity
 
 
-def verify_package(raw: bytes) -> dict[str, Any]:
-    """Check a package fully in memory; return its identity or raise ``ValueError``."""
+def _verified(raw: bytes) -> tuple[dict[str, Any], dict[str, bytes], bool]:
+    """Return the rebuilt report, the members and the Parquet flag of a valid package."""
     members = _read_members(raw)
     listed: dict[str, str] = {}
     for line in members["checksums.sha256"].decode("ascii", "replace").split("\n")[:-1]:
@@ -1039,6 +1040,23 @@ def verify_package(raw: bytes) -> dict[str, Any]:
         != raw
     ):
         raise ValueError("Package differs from its canonical encoding")
+    return report, members, parquet
+
+
+def load_verified_report(raw: bytes) -> dict[str, Any]:
+    """Return the report rebuilt from a package that passes ``verify_package``.
+
+    The report is returned only after both digests, every schema check and the
+    byte-exact re-export succeed, so it is the one report whose canonical package
+    is exactly ``raw`` and whose ``report_sha256`` the package declares. Raises
+    ``ValueError`` on any package ``verify_package`` refuses.
+    """
+    return _verified(raw)[0]
+
+
+def verify_package(raw: bytes) -> dict[str, Any]:
+    """Check a package fully in memory; return its identity or raise ``ValueError``."""
+    report, members, parquet = _verified(raw)
     return {
         "valid": True,
         "report_sha256": report["report_sha256"],
