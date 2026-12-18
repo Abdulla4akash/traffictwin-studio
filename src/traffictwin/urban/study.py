@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -14,7 +14,7 @@ from traffictwin.env.study_plan import digest
 from traffictwin.urban.detectors import detector_fit
 from traffictwin.urban.inference import CELL_KEYS, RUN_KEYS, blocked_effects
 from traffictwin.urban.mobility import decode_trace
-from traffictwin.urban.protocol import MAX_CELLS, freeze_urban, prepare_run
+from traffictwin.urban.protocol import MAX_CELLS, Prepared, freeze_urban, prepare_run
 from traffictwin.urban.spatial import count_cells
 
 __all__ = ["check_mobility", "freeze_urban", "run_urban"]
@@ -59,7 +59,15 @@ def check_mobility(
 
 def run_urban(protocol: bytes, traces: Sequence[bytes]) -> dict[str, Any]:
     """Execute a verified lock. Raw positions and vehicle identifiers stay out of this report."""
-    study = prepare_run(protocol, traces)
+    return execute_prepared(prepare_run(protocol, traces))
+
+
+def execute_prepared(
+    study: Prepared,
+    *,
+    observe: Callable[[dict[str, Any], Sequence[TaskOutcome]], None] | None = None,
+) -> dict[str, Any]:
+    """Compute the v1 report and optionally observe the same outcomes for a site ledger."""
     settings = study.design.settings
     cells: list[dict[str, Any]] = []
     classes: list[dict[str, Any]] = []
@@ -70,6 +78,8 @@ def run_urban(protocol: bytes, traces: Sequence[bytes]) -> dict[str, Any]:
         row: dict[str, Any], outcomes: Sequence[TaskOutcome], trace: MobilityTrace
     ) -> None:
         key = {field: row[field] for field in KEYS}
+        if observe is not None:
+            observe(key, outcomes)
         for name, counts in row["classes"].items():
             classes.append({**key, "task_class": name, **counts})
         group = count_cells(outcomes, trace, study.zones, settings.bin_s, settings.duration_s)
