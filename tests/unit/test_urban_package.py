@@ -1,150 +1,105 @@
-"""Unit tests for the deterministic urban study export package."""
+"""Unit tests for the deterministic urban study export package.
+
+Reports come from the real pipeline: ``api.example_files`` -> ``import_local`` ->
+``freeze_urban`` -> ``run_urban``. Negative cases edit such a report and re-seal
+every digest, as a forger would, so only the schema can refuse them.
+"""
 
 from __future__ import annotations
 
 import copy
 import csv
+import functools
 import hashlib
 import io
 import json
 import zipfile
+from collections.abc import Callable
 from typing import Any
 
 import pytest
 
 from traffictwin.env.study_plan import digest
-from traffictwin.urban.package import TABLES, export_package, verify_package
+from traffictwin.urban import api
+from traffictwin.urban.mobility import LIMITATIONS as TRACE_LIMITATIONS
+from traffictwin.urban.package import QA_FIELDS, TABLES, export_package, verify_package
 
-KEY = {"seed": 7, "age_ms": 0, "variant": "independent", "outage": False}
-SQUARE = [[[-2.25, 53.47], [-2.24, 53.47], [-2.24, 53.48], [-2.25, 53.48], [-2.25, 53.47]]]
+pyproj = pytest.importorskip("pyproj")  # Every manifest EPSG is checked with pyproj.
+
+SECRETS = ("veh-9", "/home", "private", "383000", "08:14")
+SLASHED = "axis order change (2D) + Inverse of WGS 84 to ETRS89/DREF91/2016 (1) + UTM zone 30N"
 
 
-def _zones() -> dict[str, Any]:
-    feature = {
-        "type": "Feature",
-        "properties": {"zone_id": "r0c0"},
-        "geometry": {"type": "Polygon", "coordinates": SQUARE},
-    }
-    return {"type": "FeatureCollection", "features": [feature]}
+def _run(files: dict[str, bytes], *, zones: bytes | None = None) -> dict[str, Any]:
+    trace, _ = api.import_local(files["mobility.csv"], files["manifest.json"])
+    protocol = api.freeze_urban(
+        files["settings.json"],
+        [trace],
+        files["sites.csv"],
+        classes=files["classes.csv"],
+        zones=zones,
+    )
+    return api.run_urban(json.dumps(protocol).encode(), [trace])
+
+
+@functools.cache
+def _planar() -> dict[str, Any]:
+    return _run(api.example_files())
+
+
+@functools.cache
+def _geographic() -> dict[str, Any]:
+    """The example corridor given in lon/lat degrees, with private GeoJSON zone attributes."""
+    from pyproj.network import is_network_enabled  # type: ignore[attr-defined, unused-ignore]
+
+    if is_network_enabled():
+        pytest.skip("PROJ network access must be off for a local projection")
+    files = api.example_files()
+    to_degrees = pyproj.Transformer.from_crs(32630, 4326, always_xy=True)
+    lines = ["vehicle_id,t_utc,lon,lat"]
+    for row in files["mobility.csv"].decode().splitlines()[1:]:
+        vehicle, clock, x, y = row.split(",")
+        lon, lat = to_degrees.transform(float(x), float(y))
+        lines.append(f"{vehicle},{clock},{lon:.9f},{lat:.9f}")
+    manifest = {**json.loads(files["manifest.json"]), "coordinates": "lonlat"}
+    settings = json.loads(files["settings.json"])
+    del settings["grid"]
+    features = []
+    for index, x0 in enumerate((500_000, 500_100)):
+        corners = [(x0, 5_900_000), (x0 + 100, 5_900_000), (x0 + 100, 5_900_100), (x0, 5_900_100)]
+        ring = [[round(v, 9) for v in to_degrees.transform(*corner)] for corner in corners]
+        features.append(
+            {
+                "type": "Feature",
+                "id": f"private-{index}",
+                "properties": {"zone_id": f"zone-{index}", "owner": "private note veh-9"},
+                "geometry": {"type": "Polygon", "coordinates": [[*ring, ring[0]]]},
+            }
+        )
+    files.update(
+        {
+            "mobility.csv": ("\n".join(lines) + "\n").encode(),
+            "manifest.json": json.dumps(manifest).encode(),
+            "settings.json": json.dumps(settings).encode(),
+        }
+    )
+    zones = {"type": "FeatureCollection", "features": features}
+    return _run(files, zones=json.dumps(zones).encode())
 
 
 def _report() -> dict[str, Any]:
-    qa = [{"rows_dropped_count": 0, "vehicles_count": 3, "gap_fraction": 0.25}] * 2
-    zones = _zones()
-    protocol: dict[str, Any] = {
-        "format": "traffictwin.urban.protocol.v1",
-        "software_version": "0.0.0",
-        "model_version": "1",
-        "evidence": "SIMULATED_EXPLORATORY",
-        "mobility_source_class": "synthetic",
-        "epsg": 27700,
-        "design": {"settings": {"policies": ["ingress", "random"]}},
-        "traces": [{"trace": i, "qa_sha256": digest(item)} for i, item in enumerate(qa, 1)],
-        "run_count": 4,
-        "expected_tasks": 40,
-        "sites_geojson": {
-            "type": "FeatureCollection",
-            "features": [
-                {
-                    "type": "Feature",
-                    "geometry": {"type": "Point", "coordinates": [-2.245, 53.475]},
-                    "properties": {"site_id": "rsu-1", "zone_id": "r0c0", "capacity": 2},
-                }
-            ],
-        },
-        "zones_geojson_sha256": digest(zones),
-    }
-    protocol["protocol_sha256"] = digest(protocol)
-    runs, classes, cells, means = [], [], [], []
-    for trace in (1, 2):
-        for policy, on_time in (("ingress", 6), ("random", 8)):
-            key = {"trace": trace, "policy": policy, **KEY}
-            counts = {"offered": 10, "on_time": on_time, "dropped": 1}
-            runs.append(
-                {
-                    **key,
-                    **counts,
-                    "on_time_rate": on_time / 10,
-                    "status": "complete",
-                    "tasks_sha256": "a" * 64,
-                    "scenario_sha256": "b" * 64,
-                }
-            )
-            classes.append({**key, "task_class": "default", **counts, "on_time_rate": 0.6})
-            for zone, offered, done, ingress in (
-                ("r0c0", 10, on_time, "rsu-1"),
-                ("outside", 0, 0, ""),
-            ):
-                cells.append(
-                    {
-                        **key,
-                        "zone_id": zone,
-                        "ingress": ingress,
-                        "bin_start_us": 0,
-                        "offered": offered,
-                        "on_time": done,
-                        "dropped": 1 if offered else 0,
-                        "dropped_queue_full": 1 if offered else 0,
-                        "dropped_rsu_unavailable": 0,
-                        "dropped_channel_busy": 0,
-                        "dropped_other": 0,
-                        "status": "complete" if offered else "no_offers",
-                        "on_time_rate": done / offered if offered else None,
-                        "bin_start_utc": "2026-03-02T08:00:00Z",
-                        "bin_start_local": "2026-03-02T08:00:00+00:00",
-                        "bin_s": 600,
-                    }
-                )
-        means.append(
-            {
-                "scope": "overall",
-                "zone_id": "",
-                "stratum": "weekday/am",
-                "trace": trace,
-                "block_id": f"week-{trace}",
-                "policy": "random",
-                "age_ms": 0,
-                "variant": "independent",
-                "outage": False,
-                "mean": 0.2,
-            }
-        )
-    effect = {
-        "scope": "overall",
-        "zone_id": "",
-        "stratum": "",
-        "policy": "random",
-        "age_ms": 0,
-        "variant": "independent",
-        "outage": False,
-        "mean": 0.2,
-        "n_units": 2,
-        "status": "too_few_blocks",
-        "lower": None,
-        "upper": None,
-        "p_value": None,
-        "holm_p_value": None,
-    }
-    report: dict[str, Any] = {
-        "format": "traffictwin.urban.report.v1",
-        "protocol": protocol,
-        "evidence": "SIMULATED_EXPLORATORY",
-        "mobility_source_class": "synthetic",
-        "baseline": "ingress",
-        "limitations": "Exploratory placement simulation on fixed mobility.",
-        "runs": runs,
-        "cells": cells,
-        "class_counts": classes,
-        "zones_geojson": zones,
-        "qa": qa,
-        "effects": [effect, {**effect, "stratum": "weekday/am", "zone_id": ""}],
-        "trace_means": means,
-        "method": {"baseline": "ingress", "metric": "on-time fraction on_time / offered"},
-    }
-    return _seal(report)
+    return copy.deepcopy(_planar())
 
 
-def _seal(report: dict[str, Any]) -> dict[str, Any]:
+def _seal(report: dict[str, Any], *, protocol: bool = True) -> dict[str, Any]:
+    """Re-hash QA, zones and protocol into the protocol, then the report."""
+    if protocol:
+        frozen = report["protocol"]
+        for trace, qa in zip(frozen["traces"], report["qa"], strict=True):
+            trace["qa_sha256"] = digest(qa)
+        frozen["zones_geojson_sha256"] = digest(report["zones_geojson"])
+        body = {key: value for key, value in frozen.items() if key != "protocol_sha256"}
+        frozen["protocol_sha256"] = digest(body)
     body = {key: value for key, value in report.items() if key != "report_sha256"}
     return {**body, "report_sha256": digest(body)}
 
@@ -171,6 +126,11 @@ def _repack(members: dict[str, bytes], name: str, content: bytes) -> bytes:
     return target.getvalue()
 
 
+def test_reseal_reproduces_real_reports() -> None:
+    for report in (_planar(), _geographic()):
+        assert _seal(copy.deepcopy(report)) == report  # Negative cases fail only by their edit.
+
+
 def test_default_package_is_deterministic_tidy_and_verifies() -> None:
     report = _report()
     raw = export_package(report)
@@ -183,25 +143,27 @@ def test_default_package_is_deterministic_tidy_and_verifies() -> None:
     assert result["protocol_sha256"] == report["protocol"]["protocol_sha256"]
     assert result["evidence"] == "SIMULATED_EXPLORATORY"
     assert result["mobility_source_class"] == "synthetic"
-    assert result["rows"] == {
-        "runs": 4,
-        "class_counts": 4,
-        "cells": 8,
-        "trace_means": 2,
-        "effects": 2,
-    }
+    assert result["rows"] == {name: len(report[name]) for name in TABLES}
+    assert all(result["rows"].values())
+    # The real mobility QA, with its vehicle count and full limitations, is exported.
+    qa = json.loads(members["qa.json"])
+    assert qa == report["qa"] and set(qa[0]) == QA_FIELDS
+    assert qa[0]["vehicles"] == 2 and qa[0]["limitations"] == TRACE_LIMITATIONS
+    assert len(TRACE_LIMITATIONS) > 200 and qa[0]["projection"] is None
     cells = list(csv.DictReader(io.StringIO(members["cells.csv"].decode())))
-    assert cells[1]["ingress"] == "" and cells[1]["on_time_rate"] == ""  # null preserved
+    empty = [row for row in cells if row["offered"] == "0"]
+    assert empty and all(row["on_time_rate"] == "" for row in empty)  # null preserved
+    assert any(row["ingress"] == "" for row in cells)
     package = json.loads(members["datapackage.json"])
-    tables = [r for r in package["resources"] if r["path"].endswith(".csv")]
+    tables = {r["path"]: r for r in package["resources"] if r["path"].endswith(".csv")}
     assert len(tables) == len(TABLES)
-    for resource in tables:
-        header = members[resource["path"]].decode().split("\n", 1)[0].split(",")
+    for path, resource in tables.items():
+        header = members[path].decode().split("\n", 1)[0].split(",")
         fields = resource["schema"]["fields"]
         assert [field["name"] for field in fields] == header
         assert len(set(header)) == len(header)
         assert all(field["unit"] and field["type"] for field in fields)
-    units = {f["name"]: f["unit"] for f in tables[0]["schema"]["fields"]}  # cells
+    units = {f["name"]: f["unit"] for f in tables["cells.csv"]["schema"]["fields"]}
     assert units["bin_start_us"] == "us" and units["outage"] == "flag"
     assert units["on_time_rate"] == "fraction" and units["offered"] == "count"
     crate = json.loads(members["ro-crate-metadata.json"])
@@ -209,6 +171,26 @@ def test_default_package_is_deterministic_tidy_and_verifies() -> None:
     assert json.loads(members["sites.geojson"]) == report["protocol"]["sites_geojson"]
     for name in ("vehicle", "trajectory", "lat"):
         assert not any(name in path for path in members)
+    assert b"example-0" not in raw and b"example-1" not in raw  # Input vehicle ids.
+
+
+@pytest.mark.parametrize("parquet", [False, True])
+def test_geographic_projection_study_round_trips(parquet: bool) -> None:
+    if parquet:
+        pytest.importorskip("pyarrow")
+    report = copy.deepcopy(_geographic())
+    projection = report["qa"][0]["projection"]
+    assert projection["source_crs"] == "EPSG:4326" and projection["target_crs"] == "EPSG:32630"
+    assert report["protocol"]["design"]["polygons"] == report["zones_geojson"]
+    raw = export_package(report, parquet=parquet)
+    assert raw == export_package(copy.deepcopy(report), parquet=parquet)
+    assert verify_package(raw)["parquet"] is parquet
+    assert b"private" not in raw and b"veh-9" not in raw  # Zone attributes were dropped.
+    # PROJ operation names may contain '/'. Such a report still exports and verifies.
+    report["qa"][0]["projection"]["operation"] = SLASHED
+    raw = export_package(_seal(report), parquet=parquet)
+    assert json.loads(_members(raw)["qa.json"])[0]["projection"]["operation"] == SLASHED
+    assert verify_package(raw)["valid"] is True
 
 
 def test_parquet_tables_are_deterministic_and_typed() -> None:
@@ -217,7 +199,9 @@ def test_parquet_tables_are_deterministic_and_typed() -> None:
     assert raw == export_package(_report(), parquet=True)
     assert verify_package(raw)["parquet"] is True
     table = pq.read_table(io.BytesIO(_members(raw)["cells.parquet"]))
-    assert table.column("on_time_rate").to_pylist()[1] is None
+    offered = table.column("offered").to_pylist()
+    rates = table.column("on_time_rate").to_pylist()
+    assert 0 in offered and all(r is None for o, r in zip(offered, rates, strict=True) if o == 0)
     assert table.schema.field("bin_start_us").metadata[b"unit"] == b"us"
 
 
@@ -246,15 +230,23 @@ def test_resigned_edits_are_refused() -> None:
     runs = members["runs.csv"].decode().replace("scenario_sha256\n", "scenario_sha256,note\n", 1)
     with pytest.raises(ValueError, match="columns differ"):
         verify_package(_repack(members, "runs.csv", runs.encode()))
-    edited = members["runs.csv"].replace(b",0.6,", b",0.7,", 1)
+    lines = list(csv.reader(io.StringIO(members["runs.csv"].decode())))
+    lines[1][lines[0].index("on_time")] = str(int(lines[1][lines[0].index("on_time")]) - 1)
+    edited = io.StringIO()
+    csv.writer(edited, lineterminator="\n").writerows(lines)
     with pytest.raises(ValueError, match="digest"):
-        verify_package(_repack(members, "runs.csv", edited))
+        verify_package(_repack(members, "runs.csv", edited.getvalue().encode()))
     package = json.loads(members["datapackage.json"])
     package["traffictwin"]["evidence"] = "OBSERVED"
     with pytest.raises(ValueError, match="forged"):
         verify_package(_repack(members, "datapackage.json", json.dumps(package).encode()))
     with pytest.raises(ValueError, match="members"):
         verify_package(_repack(members, "report.json", b"{}"))
+    qa = json.loads(members["qa.json"])
+    qa[0]["vehicle_ids"] = ["veh-9"]
+    with pytest.raises(ValueError) as caught:
+        verify_package(_repack(members, "qa.json", json.dumps(qa).encode()))
+    assert "veh-9" not in str(caught.value)
 
 
 def test_export_refuses_bad_reports() -> None:
@@ -286,6 +278,10 @@ def test_export_refuses_bad_reports() -> None:
     report = _report()
     report["protocol"]["run_count"] = 5
     with pytest.raises(ValueError, match="Protocol digest"):
+        export_package(_seal(report, protocol=False))
+    report = _report()
+    report["protocol"]["run_count"] += 1
+    with pytest.raises(ValueError, match="run count"):
         export_package(_seal(report))
     report = _report()
     report["cells"][0]["on_time_rate"] = float("nan")
@@ -293,31 +289,165 @@ def test_export_refuses_bad_reports() -> None:
         export_package(_seal(report))
 
 
-@pytest.mark.parametrize(
-    "qa",
-    [
-        {"vehicle_id": 4211},
-        {"vehicles_count": 3, "first_track": "veh-9"},
-        {"note": "/home/user/private/trace.csv"},
-        {"note": "gap at 2026-03-02T08:14:03"},
-        {"positions": [[383000.5, 398000.25]]},
-        {"Unknown Key": 1},
-    ],
-)
-def test_qa_leaks_are_refused_without_echoing_values(qa: dict[str, Any]) -> None:
+def _set(*path: object, value: object) -> Callable[[dict[str, Any]], None]:
+    def edit(report: dict[str, Any]) -> None:
+        target: Any = report
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = value
+
+    return edit
+
+
+def _delete(*path: object) -> Callable[[dict[str, Any]], None]:
+    def edit(report: dict[str, Any]) -> None:
+        target: Any = report
+        for key in path[:-1]:
+            target = target[key]
+        del target[path[-1]]
+
+    return edit
+
+
+QA_LEAKS = {
+    "identifier field": _set("qa", 0, "vehicle_id", value=4211),
+    "identifier list": _set("qa", 0, "vehicle_ids", value=["veh-9"]),
+    "text in a count": _set("qa", 0, "vehicles", value="veh-9"),
+    "boolean count": _set("qa", 0, "spans", value=True),
+    "negative count": _set("qa", 0, "gaps", value=-1),
+    "path in limitations": _set("qa", 0, "limitations", value="/home/user/private/trace.csv"),
+    "time in limitations": _set("qa", 0, "limitations", value="gap at 2026-03-02T08:14:03"),
+    "positions": _set("qa", 0, "positions", value=[[383000.5, 398000.25]]),
+    "unknown key": _set("qa", 0, "Unknown Key", value=1),
+    "missing count": _delete("qa", 0, "kept_samples"),
+    "unbound digest": _set("qa", 0, "source_sha256", value="0" * 64),
+    "wrong format": _set("qa", 0, "format", value="private"),
+    "projection on planar input": _set(
+        "qa",
+        0,
+        "projection",
+        value={
+            "source_crs": "EPSG:4326",
+            "target_crs": "EPSG:32630",
+            "operation": "UTM zone 30N",
+            "accuracy_m": 0.0,
+            "proj_version": "9.5.1",
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("edit", QA_LEAKS.values(), ids=QA_LEAKS.keys())
+def test_qa_leaks_are_refused_without_echoing_values(
+    edit: Callable[[dict[str, Any]], None],
+) -> None:
     report = _report()
-    report["qa"] = [qa, report["qa"][1]]
-    report["protocol"]["traces"][0]["qa_sha256"] = digest(qa)
-    protocol = {k: v for k, v in report["protocol"].items() if k != "protocol_sha256"}
-    report["protocol"]["protocol_sha256"] = digest(protocol)
+    edit(report)
     with pytest.raises(ValueError, match="QA") as caught:
         export_package(_seal(report))
-    message = str(caught.value)
-    assert not any(secret in message for secret in ("4211", "veh-9", "/home", "08:14", "383000"))
+    assert not any(secret in str(caught.value) for secret in (*SECRETS, "4211"))
+
+
+PROJECTION_LEAKS = {
+    "path operation": _set("operation", value="/home/user/private/grid.tif"),
+    "url operation": _set("operation", value="https://cdn.proj.org/veh-9"),
+    "doubled slash": _set("operation", value="UTM zone 30N//private"),
+    "backslash": _set("operation", value="C\\private\\veh-9"),
+    "long operation": _set("operation", value="UTM zone 30N " * 30),
+    "extra key": _set("input_file", value="private.csv"),
+    "other target": _set("target_crs", value="EPSG:27700"),
+    "other source": _set("source_crs", value="EPSG:3857"),
+    "negative accuracy": _set("accuracy_m", value=-1.0),
+    "text accuracy": _set("accuracy_m", value="veh-9"),
+    "version path": _set("proj_version", value="9.5.1/private"),
+    "missing": _delete("proj_version"),
+}
+
+
+@pytest.mark.parametrize("edit", PROJECTION_LEAKS.values(), ids=PROJECTION_LEAKS.keys())
+def test_projection_leaks_are_refused(edit: Callable[[dict[str, Any]], None]) -> None:
+    report = copy.deepcopy(_geographic())
+    edit(report["qa"][0]["projection"])
+    with pytest.raises(ValueError, match="QA for trace 1 projection") as caught:
+        export_package(_seal(report))
+    assert not any(secret in str(caught.value) for secret in SECRETS)
+
+
+def test_geographic_trace_must_record_its_projection() -> None:
+    report = copy.deepcopy(_geographic())
+    report["qa"][0]["projection"] = None
+    with pytest.raises(ValueError, match="QA for trace 1 projection"):
+        export_package(_seal(report))
+
+
+SITE = ("protocol", "sites_geojson", "features", 0)
+ZONE = ("zones_geojson", "features", 0)
+REPORT_LEAKS = {
+    "protocol key": _set("protocol", "input_path", value="/home/user/private/trace.csv"),
+    "protocol version": _set("protocol", "software_version", value="/home/private"),
+    "trace key": _set("protocol", "traces", 0, "path", value="/home/user/private"),
+    "trace fleet": _set("protocol", "traces", 0, "fleet_population", value="/home/private"),
+    "trace start": _set("protocol", "traces", 0, "start_utc", value="2026-01-05T08:14:03.5Z"),
+    "trace terms": _set("protocol", "traces", 0, "terms_sha256", value="private"),
+    "design key": _set("protocol", "design", "notes", value="private veh-9"),
+    "design site key": _set("protocol", "design", "sites", 0, "owner", value="veh-9"),
+    "design settings key": _set("protocol", "design", "settings", "path", value="/home"),
+    "design polygons": _set("protocol", "design", "polygons", value={"owner": "veh-9"}),
+    "site property": _set(*SITE, "properties", "owner", value="private veh-9"),
+    "site value": _set(*SITE, "properties", "units", value=63),
+    "site zone": _set(*SITE, "properties", "zone_id", value="veh-9"),
+    "site feature id": _set(*SITE, "id", value="veh-9"),
+    "site geometry key": _set(*SITE, "geometry", "crs", value="private"),
+    "site third coordinate": _set(*SITE, "geometry", "coordinates", value=[-3.0, 53.2, 383000]),
+    "site collection key": _set("protocol", "sites_geojson", "name", value="private"),
+    "zone property": _set(*ZONE, "properties", "owner", value="private veh-9"),
+    "zone feature id": _set(*ZONE, "id", value="veh-9"),
+    "zone bbox": _set(*ZONE, "geometry", "bbox", value=[383000, 0, 383001, 1]),
+    "zone geometry type": _set(*ZONE, "geometry", "type", value="LineString"),
+    "zone projected ring": _set(
+        *ZONE, "geometry", "coordinates", value=[[[383000, 1], [383001, 1], [383000, 2]]]
+    ),
+    "zone collection key": _set("zones_geojson", "crs", value="private"),
+    "method key": _set("method", "input_file", value="/home/user/private"),
+    "method path": _set("method", "metric", value="/home/user/private"),
+    "method time": _set("method", "unit", value="block at 08:14"),
+    "method families": _set("method", "holm_families", value=["/home/private"]),
+    "method statuses": _set("method", "statuses", "available", value="private veh-9"),
+    "method strata": _set("method", "strata", 0, "owner", value="veh-9"),
+    "method columns": _set("method", "extra_columns", value=["veh-9"]),
+    "limitations": _set("limitations", value="Exploratory. Input at /home/user/private."),
+    "baseline": _set("baseline", value="least-loaded"),
+    "undeclared policy": _set("runs", 0, "policy", value="random"),
+    "undeclared ingress": _set("cells", 0, "ingress", value="veh-9"),
+    "undeclared zone": _set("cells", 0, "zone_id", value="veh-9"),
+    "undeclared class": _set("class_counts", 0, "task_class", value="veh-9"),
+    "undeclared block": _set("trace_means", 0, "block_id", value="veh-9"),
+    "undeclared stratum": _set("effects", 1, "stratum", value="veh-9/PM"),
+    "undeclared age": _set("runs", 0, "age_ms", value=383000),
+}
+
+
+@pytest.mark.parametrize("edit", REPORT_LEAKS.values(), ids=REPORT_LEAKS.keys())
+def test_resealed_unrecognised_content_is_refused_without_echoing(
+    edit: Callable[[dict[str, Any]], None],
+) -> None:
+    report = _report()
+    edit(report)
+    with pytest.raises(ValueError) as caught:
+        export_package(_seal(report))
+    assert not any(secret in str(caught.value) for secret in SECRETS)
+
+
+def test_geographic_design_polygons_must_match_zones() -> None:
+    report = copy.deepcopy(_geographic())
+    report["protocol"]["design"]["polygons"]["features"][0]["properties"]["owner"] = "veh-9"
+    with pytest.raises(ValueError, match="design") as caught:
+        export_package(_seal(report))
+    assert "veh-9" not in str(caught.value)
 
 
 def test_qa_must_match_protocol_digest() -> None:
     report = _report()
-    report["qa"] = [{"vehicles_count": 4}, report["qa"][1]]
+    report["qa"][0]["vehicles"] = 1
     with pytest.raises(ValueError, match="protocol digest"):
-        export_package(_seal(report))
+        export_package(_seal(report, protocol=False))

@@ -11,6 +11,13 @@ Everything stays in memory. Results are always ``SIMULATED_EXPLORATORY``; the
 mobility source class is reported separately. Packages carry aggregate labels
 only: no vehicle identifier, path, location trail, journey timestamp or input
 row, and error messages never echo values.
+
+Every embedded document has a closed schema matching what ``run_urban`` writes.
+The protocol, its trace records, design, site and zone GeoJSON, the per-trace
+QA of ``traffictwin.urban.mobility`` and the method description accept only
+their defined keys, and every label in a table must name a declared policy,
+variant, task class, block, stratum, site or zone. A re-hashed report with an
+extra field, property or label is refused.
 """
 
 from __future__ import annotations
@@ -28,13 +35,23 @@ from datetime import datetime
 from typing import Any, Final
 
 from traffictwin.benchmark_json import unique_object
-from traffictwin.env.study_plan import canonical, digest
+from traffictwin.env.study_plan import canonical, digest, read_record
+from traffictwin.urban.design import Design
+from traffictwin.urban.inference import (
+    CONFIDENCE,
+    EFFECT_COLUMNS,
+    MINIMUM_BLOCKS,
+    STATUSES,
+    TRACE_MEAN_COLUMNS,
+)
+from traffictwin.urban.mobility import LIMITATIONS as TRACE_LIMITATIONS
+from traffictwin.urban.mobility import MAX_INPUT_SAMPLES
+from traffictwin.urban.spatial import OUTSIDE
+from traffictwin.urban.study import LIMITATIONS as STUDY_LIMITATIONS
 
 __all__ = [
     "MAX_PACKAGE_BYTES",
-    "QA_COUNT_TOKENS",
-    "QA_ID_TOKENS",
-    "QA_SENSITIVE_TOKENS",
+    "QA_FIELDS",
     "TABLES",
     "export_package",
     "verify_package",
@@ -47,8 +64,6 @@ EVIDENCE: Final = "SIMULATED_EXPLORATORY"
 SOURCE_CLASSES: Final = frozenset({"observed", "simulated", "synthetic"})
 MAX_PACKAGE_BYTES: Final = 220_000_000
 MAX_JSON_BYTES: Final = 16_000_000
-MAX_QA_BYTES: Final = 1_000_000
-MAX_LIMITATIONS: Final = 20_000
 RO_CRATE_CONTEXT: Final = "https://w3id.org/ro/crate/1.3/context"
 RO_CRATE_SPECIFICATION: Final = "https://w3id.org/ro/crate/1.3"
 DATA_PACKAGE_PROFILE: Final = "https://datapackage.org/profiles/2.0/datapackage.json"
@@ -72,28 +87,75 @@ REPORT_KEYS: Final = frozenset(
         "report_sha256",
     }
 )
-# A QA key containing one of these underscore-separated tokens must also contain a
-# QA_COUNT_TOKENS token and hold a number. Identifier tokens are refused outright.
-QA_SENSITIVE_TOKENS: Final = frozenset(
+PROTOCOL_KEYS: Final = frozenset(
     {
-        "vehicle", "vehicles", "id", "ids", "path", "paths", "file", "files", "filename",
-        "url", "uri", "trail", "trails", "trajectory", "trajectories", "track", "tracks",
-        "journey", "journeys", "route", "routes", "lat", "lon", "latitude", "longitude",
-        "x", "y", "position", "positions", "point", "points", "timestamp", "timestamps",
-        "time", "times", "row", "rows", "raw", "sample", "samples", "example", "examples",
+        "format", "software_version", "model_version", "evidence", "mobility_source_class",
+        "epsg", "design", "traces", "run_count", "expected_tasks", "sites_geojson",
+        "zones_geojson_sha256", "protocol_sha256",
     }
 )  # fmt: skip
-
-QA_COUNT_TOKENS: Final = frozenset({"n", "count", "counts", "fraction", "share", "rate", "total"})
-QA_ID_TOKENS: Final = frozenset({"id", "ids", "uid", "identifier", "identifiers"})
+TRACE_DIGESTS: Final = (
+    "terms_sha256",
+    "source_sha256",
+    "content_sha256",
+    "execution_sha256",
+    "manifest_sha256",
+    "qa_sha256",
+)
+TRACE_KEYS: Final = frozenset(
+    {
+        "trace", "start_utc", "fleet_population", "penetration", "step_s", "gap_ceiling_s",
+        "speed_flag_mps", "coordinates", *TRACE_DIGESTS,
+    }
+)  # fmt: skip
+# The per-trace QA written by traffictwin.urban.mobility: aggregate counts, content
+# digests, the projection record and its fixed limitations text, and nothing else.
+QA_FORMAT: Final = "traffictwin.mobility.qa.v1"
+QA_COUNTS: Final = (
+    "input_samples", "kept_samples", "dropped_samples", "dropped_duplicate_samples",
+    "dropped_off_grid_samples", "gaps", "speed_flags", "output_samples",
+    "interpolated_samples", "vehicles", "spans",
+)  # fmt: skip
+QA_DIGESTS: Final = {  # QA field -> protocol trace field holding the same digest
+    "source_sha256": "source_sha256",
+    "manifest_sha256": "manifest_sha256",
+    "trace_sha256": "content_sha256",
+    "execution_trace_sha256": "execution_sha256",
+}
+QA_FIELDS: Final = frozenset({"format", *QA_COUNTS, *QA_DIGESTS, "projection", "limitations"})
+PROJECTION_FIELDS: Final = frozenset(
+    {"source_crs", "target_crs", "operation", "accuracy_m", "proj_version"}
+)
+METHOD_TEXT: Final = (
+    "metric", "difference", "zone_metric", "unit", "weighting", "cross_stratum_rule",
+    "interval_method", "test_method", "stratum_rows",
+)  # fmt: skip
+METHOD_KEYS: Final = frozenset(
+    {
+        *METHOD_TEXT, "holm_families", "statuses", "baseline", "strata", "n_blocks",
+        "n_traces", "n_zones", "complete_blocks", "minimum_blocks", "confidence",
+        "repetitions", "seed", "effect_columns", "trace_mean_columns", "extra_columns",
+    }
+)  # fmt: skip
+STRATUM_KEYS: Final = frozenset({"stratum", "weight", "n_blocks"})
+FEATURE_KEYS: Final = frozenset({"type", "geometry", "properties"})
+GEOMETRY_KEYS: Final = frozenset({"type", "coordinates"})
+COLLECTION_KEYS: Final = frozenset({"type", "features"})
+NESTING: Final = {"Point": 0, "Polygon": 2, "MultiPolygon": 3}
 
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 STRATUM = re.compile(rf"{IDENTIFIER.pattern}/{IDENTIFIER.pattern}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 INTEGER = re.compile(r"-?(?:0|[1-9][0-9]*)")
 INSTANT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?")
-QA_KEY = re.compile(r"[a-z][a-z0-9_]{0,63}")
-QA_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}|[0-9]{2}:[0-9]{2}:[0-9]{2}")
+START = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+FLEET = re.compile(r"[\w][\w .(),&-]{0,127}")  # As accepted by freeze_urban.
+VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]{0,39}")
+PROJ_VERSION = re.compile(r"[0-9]{1,4}(?:\.[0-9]{1,4}){0,3}")
+# PROJ operation names may contain '/', as in "WGS 84 / UTM zone 30N". No leading,
+# trailing or doubled slash, backslash, colon, tilde or '@', so no path or URL.
+OPERATION = re.compile(r"[A-Za-z0-9(][A-Za-z0-9 ,;'_.()+-]*(?:/[A-Za-z0-9 ,;'_.()+-]+)*")
+PROSE = re.compile(r"(?:[A-Za-z0-9 ,;'_.()-]| / )+")  # Method text; '/' only as " / ".
 FORMULA = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -273,100 +335,251 @@ def _sha(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _feature_collection(value: object, where: str, properties: set[str] | None) -> None:
-    if not isinstance(value, dict) or value.get("type") != "FeatureCollection":
-        raise ValueError(f"{where} must be a GeoJSON FeatureCollection")
-    features = value.get("features")
-    if set(value) - {"type", "features"} or not isinstance(features, list):
-        raise ValueError(f"{where} must hold only a features list")
-    for feature in features:
+def _fields(value: object, keys: frozenset[str], where: str) -> dict[str, Any]:
+    """Return ``value`` if it is an object with exactly ``keys``. Never name other keys."""
+    if not isinstance(value, dict) or set(value) != keys:
+        raise ValueError(f"{where} has missing or unrecognised fields")
+    return value
+
+
+def _is_int(value: object, low: int, high: int) -> bool:
+    return type(value) is int and low <= value <= high
+
+
+def _is_number(value: object, low: float, high: float) -> bool:
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and low <= value <= high
+    )
+
+
+def _is_text(value: object, pattern: re.Pattern[str], limit: int = 64) -> bool:
+    return isinstance(value, str) and len(value) <= limit and pattern.fullmatch(value) is not None
+
+
+def _positions(value: object, depth: int) -> bool:
+    """Nested non-empty lists of ``[longitude, latitude]`` pairs, ``depth`` levels deep."""
+    if not isinstance(value, list) or not value:
+        return False
+    if depth == 0:
+        return len(value) == 2 and _is_number(value[0], -180, 180) and _is_number(value[1], -90, 90)
+    return all(_positions(item, depth - 1) for item in value)
+
+
+def _properties(value: object, where: str, kinds: frozenset[str]) -> list[object]:
+    """Check a FeatureCollection holding only plain geometry; return feature properties."""
+    collection = _fields(value, COLLECTION_KEYS, where)
+    features = collection["features"]
+    if collection["type"] != "FeatureCollection" or not isinstance(features, list) or not features:
+        raise ValueError(f"{where} must be a non-empty GeoJSON FeatureCollection")
+    found = []
+    for item in features:
+        feature = _fields(item, FEATURE_KEYS, f"{where} feature")
+        geometry = _fields(feature["geometry"], GEOMETRY_KEYS, f"{where} geometry")
+        kind = geometry["type"]
         if (
-            not isinstance(feature, dict)
-            or set(feature) != {"type", "geometry", "properties"}
-            or feature["type"] != "Feature"
-            or not isinstance(feature["properties"], dict)
-            or not isinstance(feature["geometry"], dict)
-            or (properties is not None and set(feature["properties"]) != properties)
+            feature["type"] != "Feature"
+            or not isinstance(kind, str)
+            or kind not in kinds
+            or not _positions(geometry["coordinates"], NESTING[kind])
         ):
             raise ValueError(f"{where} has an unexpected feature")
+        found.append(feature["properties"])
+    return found
 
 
-def _qa_value(value: object, key: str, depth: int) -> None:
-    tokens = set(key.split("_"))
-    if tokens & QA_ID_TOKENS:
-        raise ValueError(f"QA field {key} looks like an identifier and is not exported")
-    numeric = value is None or isinstance(value, bool | int | float)
-    if tokens & QA_SENSITIVE_TOKENS and not (numeric and tokens & QA_COUNT_TOKENS):
-        raise ValueError(f"QA field {key} may hold only a count, share or rate")
-    if numeric:
-        if isinstance(value, float) and not math.isfinite(value):
-            raise ValueError("QA holds a non-finite number")
-        return
-    if depth > 4:
-        raise ValueError("QA is nested too deeply")
-    if isinstance(value, str):
+def _check_zones(value: object) -> frozenset[str]:
+    ids = []
+    for properties in _properties(value, "Zones", frozenset({"Polygon", "MultiPolygon"})):
+        zone = _fields(properties, frozenset({"zone_id"}), "Zone properties")["zone_id"]
+        if not _is_text(zone, IDENTIFIER) or zone == OUTSIDE:
+            raise ValueError("Zone identifiers must be plain labels")
+        ids.append(zone)
+    if len(set(ids)) != len(ids):
+        raise ValueError("Zone identifiers repeat")
+    return frozenset(ids)
+
+
+def _check_design(value: object, zones_geojson: object) -> Design:
+    try:
+        design = read_record(Design, canonical(value))
+    except (ValueError, TypeError, RecursionError):
+        raise ValueError("Protocol design is not a valid urban study design") from None
+    if design.model_dump(mode="json") != value or design.polygons not in (None, zones_geojson):
+        raise ValueError("Protocol design has unrecognised fields or zones")
+    return design
+
+
+def _check_sites(value: object, design: Design, zones: frozenset[str]) -> frozenset[str]:
+    found = _properties(value, "Protocol sites", frozenset({"Point"}))
+    if len(found) != len(design.sites):
+        raise ValueError("Protocol sites differ from the design sites")
+    for site, properties in zip(design.sites, found, strict=True):
+        zone = properties.get("zone_id") if isinstance(properties, dict) else None
+        expected = {
+            "site_id": site.rsu_id,
+            "zone_id": zone,
+            **site.model_dump(mode="json", exclude={"rsu_id", "zone_id"}),
+        }
         if (
-            len(value) > 200
-            or any(mark in value for mark in ("/", "\\", "://"))
-            or QA_TIME.search(value)
-            or not value.isprintable()
+            not isinstance(zone, str)
+            or zone not in zones | {OUTSIDE}
+            or site.zone_id not in (None, zone)
+            or properties != expected
         ):
-            raise ValueError(f"QA field {key} holds text that may identify a journey or file")
-    elif isinstance(value, list):
-        if len(value) > 1000:
-            raise ValueError(f"QA field {key} holds too many items")
-        for item in value:
-            _qa_value(item, key, depth + 1)
-    elif isinstance(value, dict):
-        _qa_object(value, depth + 1)
-    else:
-        raise ValueError("QA holds an unsupported value")
+            raise ValueError("Protocol sites differ from the design sites")
+    return frozenset(site.rsu_id for site in design.sites)
 
 
-def _qa_object(value: Mapping[str, object], depth: int) -> None:
-    for key, item in value.items():
-        if not isinstance(key, str) or not QA_KEY.fullmatch(key):
-            raise ValueError("QA keys must be lower-case snake_case names")
-        _qa_value(item, key, depth)
+def _check_trace(value: object, index: int) -> dict[str, Any]:
+    trace = _fields(value, TRACE_KEYS, f"Protocol trace {index}")
+    penetration, speed = trace["penetration"], trace["speed_flag_mps"]
+    if not (
+        _is_int(trace["trace"], index, index)
+        and _is_text(trace["start_utc"], START)
+        and _is_text(trace["fleet_population"], FLEET, 128)
+        and (penetration == "unknown" or (_is_number(penetration, 0, 1) and penetration > 0))
+        and _is_int(trace["step_s"], 1, 3600)
+        and _is_int(trace["gap_ceiling_s"], 1, 86_400)
+        and _is_number(speed, 0, 1000)
+        and speed > 0
+        and trace["coordinates"] in ("xy", "lonlat")
+        and all(_is_text(trace[key], SHA256) for key in TRACE_DIGESTS)
+    ):
+        raise ValueError(f"Protocol trace {index} holds a value outside its schema")
+    return trace
 
 
-def _check_qa(qa: object, protocol: Mapping[str, Any]) -> None:
-    traces = protocol["traces"]
-    if not isinstance(qa, list) or len(qa) != len(traces):
-        raise ValueError("QA must hold one object per protocol trace")
-    for index, (item, trace) in enumerate(zip(qa, traces, strict=True), 1):
-        if not isinstance(item, dict) or len(canonical(item)) > MAX_QA_BYTES:
-            raise ValueError(f"QA for trace {index} must be an object of at most 1 MB")
-        _qa_object(item, 0)
-        if not isinstance(trace, dict) or trace.get("qa_sha256") != digest(item):
-            raise ValueError(f"QA for trace {index} disagrees with its protocol digest")
-
-
-def _check_protocol(protocol: object, report: Mapping[str, Any]) -> dict[str, Any]:
+def _check_protocol(
+    protocol: object, report: Mapping[str, Any]
+) -> tuple[Design, list[dict[str, Any]], frozenset[str], frozenset[str]]:
+    """Return the design, trace records, zone identifiers and site identifiers."""
     if not isinstance(protocol, dict) or protocol.get("format") != PROTOCOL_FORMAT:
         raise ValueError("Report must embed a frozen urban study protocol")
     body = {key: value for key, value in protocol.items() if key != "protocol_sha256"}
     claimed = protocol.get("protocol_sha256")
     if not isinstance(claimed, str) or claimed != digest(body):
         raise ValueError("Protocol digest does not match its content")
-    if protocol.get("evidence") != EVIDENCE:
+    _fields(protocol, PROTOCOL_KEYS, "Protocol")
+    if protocol["evidence"] != EVIDENCE:
         raise ValueError(f"Protocol evidence must be {EVIDENCE}")
-    if protocol.get("mobility_source_class") != report["mobility_source_class"]:
+    if protocol["mobility_source_class"] != report["mobility_source_class"]:
         raise ValueError("Protocol and report disagree on the mobility source class")
-    if protocol.get("zones_geojson_sha256") != digest(report["zones_geojson"]):
+    if protocol["zones_geojson_sha256"] != digest(report["zones_geojson"]):
         raise ValueError("Zones do not match the protocol digest")
-    traces = protocol.get("traces")
-    if not isinstance(traces, list) or not 1 <= len(traces) <= 10_000:
+    records = protocol["traces"]
+    if not isinstance(records, list) or not 1 <= len(records) <= 10_000:
         raise ValueError("Protocol must list its traces")
-    if protocol.get("run_count") != len(report["runs"]):
+    if not _is_int(protocol["run_count"], len(report["runs"]), len(report["runs"])):
         raise ValueError("Run table does not match the protocol run count")
-    if not isinstance(protocol.get("software_version"), str):
-        raise ValueError("Protocol must name its software version")
-    _feature_collection(protocol.get("sites_geojson"), "Protocol sites", None)
-    return protocol
+    if not (
+        _is_text(protocol["software_version"], VERSION, 40)
+        and _is_text(protocol["model_version"], IDENTIFIER)
+        and _is_int(protocol["epsg"], 1024, 32767)
+        and _is_int(protocol["expected_tasks"], 0, COUNT)
+    ):
+        raise ValueError("Protocol holds an invalid version, EPSG code or task count")
+    zones = _check_zones(report["zones_geojson"])
+    design = _check_design(protocol["design"], report["zones_geojson"])
+    sites = _check_sites(protocol["sites_geojson"], design, zones)
+    traces = [_check_trace(record, index) for index, record in enumerate(records, 1)]
+    if len(traces) != len(design.settings.contexts):
+        raise ValueError("Protocol must list one trace per design context")
+    return design, traces, zones, sites
 
 
-def _check_rows(name: str, rows: object, traces: int) -> None:
+def _check_projection(value: object, coordinates: str, epsg: int, where: str) -> None:
+    if value is None and coordinates == "xy":
+        return
+    projection = _fields(value, PROJECTION_FIELDS, f"{where} projection")
+    accuracy = projection["accuracy_m"]
+    if not (
+        coordinates == "lonlat"
+        and projection["source_crs"] == "EPSG:4326"
+        and projection["target_crs"] == f"EPSG:{epsg}"
+        and _is_text(projection["operation"], OPERATION, 300)
+        and (accuracy is None or _is_number(accuracy, 0, math.inf))
+        and _is_text(projection["proj_version"], PROJ_VERSION, 40)
+    ):
+        raise ValueError(f"{where} projection holds a value outside its schema")
+
+
+def _check_qa(qa: object, traces: list[dict[str, Any]], epsg: int) -> None:
+    if not isinstance(qa, list) or len(qa) != len(traces):
+        raise ValueError("QA must hold one object per protocol trace")
+    for index, (item, trace) in enumerate(zip(qa, traces, strict=True), 1):
+        where = f"QA for trace {index}"
+        record = _fields(item, QA_FIELDS, where)
+        if not (
+            record["format"] == QA_FORMAT
+            and all(_is_int(record[key], 0, MAX_INPUT_SAMPLES) for key in QA_COUNTS)
+            and all(record[key] == trace[field] for key, field in QA_DIGESTS.items())
+            and record["limitations"] == TRACE_LIMITATIONS
+        ):
+            raise ValueError(f"{where} holds a value outside its aggregate schema")
+        _check_projection(record["projection"], trace["coordinates"], epsg, where)
+        if trace["qa_sha256"] != digest(record):
+            raise ValueError(f"{where} disagrees with its protocol digest")
+
+
+def _check_method(method: object, design: Design, traces: int, zones: int) -> None:
+    item = _fields(method, METHOD_KEYS, "Method")
+    settings = design.settings
+    families, strata = item["holm_families"], item["strata"]
+    if not (
+        all(_is_text(item[key], PROSE, 400) for key in METHOD_TEXT)
+        and isinstance(families, list)
+        and len(families) <= 4
+        and all(_is_text(family, PROSE, 400) for family in families)
+        and item["statuses"] == STATUSES
+        and item["baseline"] == settings.policies[0]
+        and isinstance(strata, list)
+        and all(
+            isinstance(row, dict)
+            and set(row) == STRATUM_KEYS
+            and _is_int(row["n_blocks"], 0, traces)
+            and isinstance(row["stratum"], str)
+            for row in strata
+        )
+        and len(strata) == len(settings.weights)
+        and {row["stratum"]: row["weight"] for row in strata} == settings.weights
+        and _is_int(item["n_blocks"], 0, traces)
+        and item["n_traces"] == traces
+        and _is_int(item["n_zones"], 0, zones + 1)
+        and type(item["complete_blocks"]) is bool
+        and item["minimum_blocks"] == MINIMUM_BLOCKS
+        and item["confidence"] == CONFIDENCE
+        and item["repetitions"] == settings.repetitions
+        and item["seed"] == settings.resampling_seed
+        and item["effect_columns"] == list(EFFECT_COLUMNS)
+        and item["trace_mean_columns"] == list(TRACE_MEAN_COLUMNS)
+        and item["extra_columns"] == []
+    ):
+        raise ValueError("Method holds a value outside its schema")
+
+
+def _labels(
+    design: Design, zones: frozenset[str], sites: frozenset[str]
+) -> dict[str, frozenset[object]]:
+    """Declared values for every table label column."""
+    settings = design.settings
+    return {
+        "policy": frozenset(settings.policies),
+        "variant": frozenset(settings.variants),
+        "age_ms": frozenset(settings.ages_ms),
+        "task_class": frozenset(demand.name for demand in design.classes),
+        "block_id": frozenset(context.block_id for context in settings.contexts),
+        "stratum": frozenset({"", *settings.weights}),
+        "zone_id": zones | {OUTSIDE, ""},
+        "ingress": sites | {""},
+    }
+
+
+def _check_rows(
+    name: str, rows: object, traces: int, labels: Mapping[str, frozenset[object]]
+) -> None:
     columns = TABLES[name]
     names = {column.name for column in columns}
     if not isinstance(rows, list):
@@ -375,7 +588,8 @@ def _check_rows(name: str, rows: object, traces: int) -> None:
         if not isinstance(row, dict) or set(row) != names:
             raise ValueError(f"{name}[{index}] has missing or unrecognised columns")
         for column in columns:
-            if not column.check(row[column.name], traces):
+            value, allowed = row[column.name], labels.get(column.name)
+            if not column.check(value, traces) or (allowed is not None and value not in allowed):
                 raise ValueError(f"{name}[{index}].{column.name} is invalid")
 
 
@@ -396,20 +610,16 @@ def _check_report(report: object) -> dict[str, Any]:
         raise ValueError("Report holds a value that is not finite JSON") from None
     if report["report_sha256"] != expected:
         raise ValueError("Report digest does not match its content")
-    protocol = _check_protocol(report["protocol"], report)
-    _feature_collection(report["zones_geojson"], "Zones", {"zone_id"})
-    _check_qa(report["qa"], protocol)
-    baseline, method, text = report["baseline"], report["method"], report["limitations"]
-    if not isinstance(baseline, str) or not IDENTIFIER.fullmatch(baseline):
-        raise ValueError("Baseline must be a policy identifier")
-    if not isinstance(method, dict) or method.get("baseline") != baseline:
-        raise ValueError("Method must describe the same baseline")
-    if not isinstance(text, str) or not 0 < len(text) <= MAX_LIMITATIONS:
-        raise ValueError("Limitations must be non-empty text")
-    if not all(char.isprintable() or char == "\n" for char in text):
-        raise ValueError("Limitations hold control characters")
+    design, traces, zones, sites = _check_protocol(report["protocol"], report)
+    _check_qa(report["qa"], traces, report["protocol"]["epsg"])
+    if report["baseline"] != design.settings.policies[0]:
+        raise ValueError("Baseline must be the first declared policy")
+    if report["limitations"] != STUDY_LIMITATIONS:
+        raise ValueError("Limitations must be the standard urban study text")
+    _check_method(report["method"], design, len(traces), len(zones))
+    labels = _labels(design, zones, sites)
     for name in TABLES:
-        _check_rows(name, report[name], len(protocol["traces"]))
+        _check_rows(name, report[name], len(traces), labels)
     return report
 
 
