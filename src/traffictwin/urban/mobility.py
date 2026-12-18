@@ -8,7 +8,9 @@ holds and never opens a path, a URL or a subprocess, and it runs no tasks.
 of the declared EPSG) or ``vehicle_id,t_utc,lon,lat`` (``coordinates="lonlat"``:
 degrees in EPSG:4326, projected here to the declared EPSG). ``t_utc`` is either
 ISO-8601 UTC text ending in ``Z`` or epoch seconds, one form per file, with at
-most microsecond precision.
+most microsecond precision. Every sample must lie in the area of use of the
+declared EPSG, checked offline on the declared or projected coordinates; an
+encoded trace is checked against a rectangle holding that area.
 
 **Processing.** Times become whole microseconds after ``wall_clock_start_utc``;
 a sample before the start is an error. Exact repeats of a vehicle, time and
@@ -58,6 +60,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from traffictwin.env.holdout import mobility_content_sha256
 from traffictwin.env.model import MICROSECONDS, MobilityTrace
 from traffictwin.env.study_plan import Digest, canonical, digest, read_record
+from traffictwin.urban.spatial import count_outside_area, count_outside_degrees
 
 if TYPE_CHECKING:
     from pyproj import CRS
@@ -332,6 +335,14 @@ def import_mobility(
     xs, ys = firsts, seconds
     if lonlat:
         xs, ys, projection = _project(firsts, seconds, manifest.epsg)
+    else:
+        _require_local_proj()
+        outside = count_outside_area(manifest.epsg, firsts, seconds)
+        if outside:
+            raise ValueError(
+                f"{outside:,} samples lie outside the area of use of EPSG:{manifest.epsg}; "
+                "check the declared EPSG and that the columns are easting then northing"
+            )
 
     step_us = manifest.step_s * MICROSECONDS
     ceiling_us = manifest.gap_ceiling_s * MICROSECONDS
@@ -474,6 +485,20 @@ def _assemble(
             raise ValueError("positions must be finite metres rounded to one millimetre")
     if not 1 <= total <= MAX_OUTPUT_SAMPLES:
         raise ValueError(f"a trace holds 1 to {MAX_OUTPUT_SAMPLES:,} positions")
+    # Grid positions interpolate accepted samples, so only the convex projected
+    # envelope of the area of use is checked here. It still refuses a decoded or
+    # edited trace whose positions belong to another CRS or have swapped axes.
+    _require_local_proj()
+    outside = count_outside_area(
+        manifest.epsg,
+        [x for _, xs, _ in spans for x in xs],
+        [y for _, _, ys in spans for y in ys],
+        envelope_only=True,
+    )
+    if outside:
+        raise ValueError(
+            f"{outside:,} positions lie outside the area of use of EPSG:{manifest.epsg}"
+        )
     step_us = manifest.step_s * MICROSECONDS
     named = {f"span-{number:06d}": span for number, span in enumerate(sorted(spans), 1)}
     trace = MobilityTrace(
@@ -712,6 +737,19 @@ def _metric_crs(epsg: int) -> CRS:
     return crs
 
 
+def _require_local_proj() -> None:
+    """Refuse before any transformation when PROJ may fetch data over the network."""
+
+    # pyproj re-exports this function without declaring it in its type stubs.
+    from pyproj.network import is_network_enabled  # type: ignore[attr-defined, unused-ignore]
+
+    if is_network_enabled():
+        raise ValueError(
+            "PROJ network access is on; set PROJ_NETWORK=OFF so that positions are "
+            "projected with local data only"
+        )
+
+
 def _project(
     lons: Sequence[float], lats: Sequence[float], epsg: int
 ) -> tuple[list[float], list[float], dict[str, Any]]:
@@ -719,35 +757,17 @@ def _project(
 
     import pyproj
     from pyproj.exceptions import ProjError
-
-    # pyproj re-exports this function without declaring it in its type stubs.
-    from pyproj.network import is_network_enabled  # type: ignore[attr-defined, unused-ignore]
     from pyproj.transformer import AreaOfInterest, TransformerGroup
 
-    if is_network_enabled():
-        raise ValueError(
-            "PROJ network access is on; set PROJ_NETWORK=OFF so that positions are "
-            "projected with local data only"
-        )
+    _require_local_proj()
     target = _metric_crs(epsg)
     area = target.area_of_use
-    if area is not None:
-        outside = sum(
-            not (
-                area.south <= lat <= area.north
-                and (
-                    area.west <= lon <= area.east
-                    if area.west <= area.east
-                    else lon >= area.west or lon <= area.east
-                )
-            )
-            for lon, lat in zip(lons, lats, strict=True)
+    outside = count_outside_degrees(None if area is None else area.bounds, lons, lats)
+    if outside:
+        raise ValueError(
+            f"{outside:,} samples lie outside the area of use of EPSG:{epsg}; check "
+            "the declared EPSG and that the columns are lon then lat"
         )
-        if outside:
-            raise ValueError(
-                f"{outside:,} samples lie outside the area of use of EPSG:{epsg}; check "
-                "the declared EPSG and that the columns are lon then lat"
-            )
     try:
         with warnings.catch_warnings():
             # A missing optional grid is reported through the recorded operation instead.

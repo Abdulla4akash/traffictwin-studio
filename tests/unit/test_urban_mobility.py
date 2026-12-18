@@ -360,6 +360,88 @@ def test_lonlat_is_projected_from_epsg_4326_with_a_recorded_local_operation(
     _refused(_csv(rows, LONLAT), "PROJ_NETWORK=OFF", coordinates="lonlat")
 
 
+# Manchester city centre, as British National Grid and as UTM zone 30N metres.
+CITY_BNG = (383_000.0, 398_000.0)
+CITY_UTM = (553_000.0, 5_925_000.0)
+
+
+def _xy_rows(*points: tuple[float, float]) -> list[Row]:
+    return [("PLATE-A", index, x_m, y_m) for index, (x_m, y_m) in enumerate(points)]
+
+
+def _refused_quietly(raw: bytes, match: str, **changes: object) -> None:
+    with pytest.raises(ValueError, match=match) as caught:
+        import_mobility(raw, _manifest(**changes))
+    _private(caught.value)
+    assert not any(str(int(value))[:4] in str(caught.value) for value in (*CITY_BNG, *CITY_UTM))
+
+
+def test_declared_xy_positions_must_lie_in_the_area_of_use_of_the_epsg() -> None:
+    # The British National Grid false origin is real ground off the Isles of Scilly.
+    near_zero = import_mobility(_csv(_xy_rows((0.0, 0.0), (10.0, -500.0))), _manifest())
+    assert near_zero.trace.xs_m["span-000001"] == (0.0, 10.0)
+    assert decode_trace(encode_trace(near_zero)) == near_zero
+    city = import_mobility(_csv(_xy_rows(CITY_BNG)), _manifest())
+    assert city.trace.ys_m["span-000001"] == (CITY_BNG[1],)
+    utm = import_mobility(_csv(_xy_rows(CITY_UTM)), _manifest(epsg=32630))
+    assert decode_trace(encode_trace(utm)) == utm
+
+    swapped_utm = _csv(_xy_rows(CITY_UTM, CITY_UTM[::-1]))
+    _refused_quietly(swapped_utm, "1 samples lie outside the area of use of EPSG:32630", epsg=32630)
+    # UTM metres declared as national grid, and national grid metres far off the area.
+    _refused_quietly(_csv(_xy_rows(CITY_UTM)), "1 samples lie outside .* EPSG:27700")
+    aberdeen_swapped = (806_000.0, 394_000.0)
+    _refused_quietly(_csv(_xy_rows(CITY_BNG, aberdeen_swapped)), "1 samples lie outside")
+    _refused_quietly(_csv(_xy_rows((0.0, -2000.0), (-9e7, 9e7))), "2 samples lie outside")
+    # An off-grid sample is checked too, although no grid position uses it.
+    off_grid = [*_xy_rows(CITY_BNG), ("PLATE-B", 0.5, *CITY_UTM)]
+    _refused_quietly(_csv(off_grid), "1 samples lie outside")
+
+
+def test_area_check_runs_offline_in_bounded_chunks_before_any_transform(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from traffictwin.urban import spatial
+
+    monkeypatch.setattr(spatial, "_AREA_CHUNK", 2)
+    points = [CITY_BNG, (0.0, -2000.0), CITY_BNG, (806_000.0, 394_000.0), CITY_BNG]
+    with pytest.raises(ValueError, match="2 samples lie outside"):
+        import_mobility(_csv(_xy_rows(*points)), _manifest(gap_ceiling_s=86_400))
+    assert spatial.count_outside_area(27700, [p[0] for p in points], [p[1] for p in points]) == 2
+    transformers: list[int] = []
+    real = spatial._crs
+
+    def counted(epsg: int) -> spatial._Crs:
+        transformers.append(epsg)
+        return real(epsg)
+
+    monkeypatch.setattr(spatial, "_crs", counted)
+    spatial.count_outside_area(27700, [CITY_BNG[0]] * 9, [CITY_BNG[1]] * 9)
+    assert transformers == [27700]  # one pair of transformers per call, not per point
+
+    monkeypatch.setattr("pyproj.network.is_network_enabled", lambda: True)
+    monkeypatch.setattr(mobility, "count_outside_area", lambda *_, **__: pytest.fail("used"))
+    _refused(_csv(_xy_rows(CITY_BNG)), "PROJ_NETWORK=OFF")
+
+
+def test_decoded_traces_with_positions_outside_the_epsg_area_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    utm = json.loads(encode_trace(import_mobility(_csv(_xy_rows(CITY_UTM)), _manifest(epsg=32630))))
+    utm["spans"][0][1:] = [[CITY_UTM[1]], [CITY_UTM[0]]]
+    near_zero = json.loads(encode_trace(import_mobility(_csv(TWO_VEHICLES), _manifest())))
+    near_zero["manifest"]["epsg"] = 32630
+    for data in (utm, near_zero):
+        with pytest.raises(ValueError, match="positions lie outside the area of use") as caught:
+            decode_trace(_reseal(data))
+        _private(caught.value)
+        assert "5925" not in str(caught.value)
+    raw = encode_trace(import_mobility(_csv(TWO_VEHICLES), _manifest()))
+    monkeypatch.setattr("pyproj.network.is_network_enabled", lambda: True)
+    with pytest.raises(ValueError, match="PROJ_NETWORK=OFF"):
+        decode_trace(raw)
+
+
 def test_parquet_gives_the_same_trace_as_csv_and_refuses_other_schemas() -> None:
     pa = pytest.importorskip("pyarrow")
     pq = pytest.importorskip("pyarrow.parquet")

@@ -375,16 +375,103 @@ class _Crs:
     to_degrees: Transformer
 
     def check_degrees(self, lons: Sequence[float], lats: Sequence[float]) -> None:
-        if self.bounds is None:
-            return
-        west, south, east, north = self.bounds
-        if any(not south <= lat <= north for lat in lats) or (
-            any(
-                not (west <= lon <= east if west <= east else lon >= west or lon <= east)
-                for lon in lons
-            )
-        ):
+        if count_outside_degrees(self.bounds, lons, lats):
             raise ValueError(f"coordinates lie outside the area of use of EPSG:{self.epsg}")
+
+
+def count_outside_degrees(
+    bounds: tuple[float, float, float, float] | None,
+    lons: Sequence[float],
+    lats: Sequence[float],
+) -> int:
+    """Count lon/lat pairs outside ``bounds`` (west, south, east, north in degrees).
+
+    A non-finite pair is outside. ``bounds`` of ``None`` means no declared area.
+    """
+    if bounds is None:
+        return 0
+    west, south, east, north = bounds
+    return sum(
+        not (
+            south <= lat <= north
+            and (west <= lon <= east if west <= east else lon >= west or lon <= east)
+        )
+        for lon, lat in zip(lons, lats, strict=True)
+    )
+
+
+_AREA_CHUNK: Final = 65_536
+_ENVELOPE_DENSIFY: Final = 101
+_ENVELOPE_PAD: Final = 0.01
+
+
+def _envelope(crs: _Crs) -> tuple[float, float, float, float] | None:
+    """Return a padded easting/northing rectangle holding the whole area of use.
+
+    The rectangle is convex, so a straight line between two positions in it stays
+    in it. ``None`` when the CRS declares no area or the area cannot be bounded.
+    """
+    from pyproj.exceptions import ProjError
+
+    if crs.bounds is None:
+        return None
+    try:
+        x0, y0, x1, y1 = crs.to_metres.transform_bounds(*crs.bounds, densify_pts=_ENVELOPE_DENSIFY)
+    except ProjError:
+        return None
+    if not all(math.isfinite(v) for v in (x0, y0, x1, y1)) or x0 > x1 or y0 > y1:
+        return None
+    pad_x = _ENVELOPE_PAD * (x1 - x0) + 1.0
+    pad_y = _ENVELOPE_PAD * (y1 - y0) + 1.0
+    return x0 - pad_x, y0 - pad_y, x1 + pad_x, y1 + pad_y
+
+
+def count_outside_area(
+    epsg: int, xs: Sequence[float], ys: Sequence[float], *, envelope_only: bool = False
+) -> int:
+    """Count positions in EPSG metres that lie outside the EPSG area of use.
+
+    Uses local PROJ data only: it raises ``ValueError`` when PROJ network access is
+    on. A position is outside when it is beyond a padded rectangle holding the
+    projected area of use. Unless ``envelope_only``, a position inside that rectangle
+    is also converted back to lon/lat, in bounded chunks with one transformer, and is
+    outside when it cannot be converted or its lon/lat falls outside the area. The
+    rectangle alone accepts every straight-line interpolation between accepted
+    positions. Only the count is returned, never a coordinate.
+    """
+    if len(xs) != len(ys):
+        raise ValueError("eastings and northings must have the same length")
+    crs = _crs(epsg)
+    if crs.bounds is None:
+        return 0
+    envelope = _envelope(crs)
+    if envelope is None:
+        if envelope_only:
+            return 0
+        candidates = list(range(len(xs)))
+    else:
+        x0, y0, x1, y1 = envelope
+        candidates = [
+            index
+            for index, (x, y) in enumerate(zip(xs, ys, strict=True))
+            if x0 <= x <= x1 and y0 <= y <= y1
+        ]
+    outside = len(xs) - len(candidates)
+    if envelope_only:
+        return outside
+    from pyproj.exceptions import ProjError
+
+    for start in range(0, len(candidates), _AREA_CHUNK):
+        chunk = candidates[start : start + _AREA_CHUNK]
+        try:
+            lons, lats = crs.to_degrees.transform(
+                [xs[index] for index in chunk], [ys[index] for index in chunk]
+            )
+        except ProjError:
+            outside += len(chunk)
+            continue
+        outside += count_outside_degrees(crs.bounds, lons, lats)
+    return outside
 
 
 def _crs(epsg: int) -> _Crs:
