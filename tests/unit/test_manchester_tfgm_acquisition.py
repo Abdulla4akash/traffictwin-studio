@@ -108,6 +108,9 @@ def csv_bytes(rows: list[list[str]]) -> bytes:
     return ("﻿" + "\r\n".join(lines) + "\r\n").encode("utf-8")
 
 
+SYNTHETIC_ZIP_MEMBER_DATE_TIME = (2026, 1, 1, 0, 0, 0)
+
+
 def build_zip(
     members: dict[str, bytes] | None = None,
     *,
@@ -128,7 +131,12 @@ def build_zip(
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, payload in members.items():
-            archive.writestr(name, payload)
+            # A fixed member timestamp keeps the synthetic archive byte-identical
+            # across calls; writestr(name, ...) would stamp local wall-clock time.
+            member = zipfile.ZipInfo(name, date_time=SYNTHETIC_ZIP_MEMBER_DATE_TIME)
+            member.compress_type = zipfile.ZIP_DEFLATED
+            member.external_attr = 0o600 << 16
+            archive.writestr(member, payload)
         for info, payload in extra_infos or []:
             archive.writestr(info, payload)
     return buffer.getvalue()
