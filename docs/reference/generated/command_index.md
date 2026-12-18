@@ -4,7 +4,7 @@
 
 Use `traffictwin start` to open the app. For options and required arguments, append `-h` to any entry. For example, try `traffictwin report compare -h`.
 
-[archive](#archive) · [baseline](#baseline) · [bench](#bench) · [bundle](#bundle) · [capsule](#capsule) · [city](#city) · [demo](#demo) · [diagnose](#diagnose) · [evidence](#evidence) · [evidence-admission](#evidence-admission) · [experiment](#experiment) · [integration](#integration) · [manifest](#manifest) · [metric-contract](#metric-contract) · [metrics](#metrics) · [participant-evaluation](#participant-evaluation) · [provenance](#provenance) · [registry](#registry) · [release](#release) · [replay](#replay) · [report](#report) · [synthetic](#synthetic) · [workspace](#workspace)
+[archive](#archive) · [baseline](#baseline) · [bench](#bench) · [bundle](#bundle) · [capsule](#capsule) · [city](#city) · [demo](#demo) · [diagnose](#diagnose) · [evidence](#evidence) · [evidence-admission](#evidence-admission) · [experiment](#experiment) · [integration](#integration) · [manifest](#manifest) · [metric-contract](#metric-contract) · [metrics](#metrics) · [mobility](#mobility) · [participant-evaluation](#participant-evaluation) · [provenance](#provenance) · [registry](#registry) · [release](#release) · [replay](#replay) · [report](#report) · [study](#study) · [synthetic](#synthetic) · [workspace](#workspace)
 
 ## Top-level commands
 
@@ -33,6 +33,8 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | [`traffictwin participant-evaluation`](#participant-evaluation) | Analyse explicitly labelled synthetic mock participant results. |
 | [`traffictwin manifest`](#manifest) | Deterministic, confirmation-gated CSV manifest inference. |
 | [`traffictwin city`](#city) | Inspect or fetch public SUMO example inputs. |
+| [`traffictwin mobility`](#mobility) | Import local mobility traces privately and check them against detector counts. |
+| [`traffictwin study`](#study) | Freeze, run, export and verify urban trace studies (simulated, exploratory). |
 | [`traffictwin bench`](#bench) | Compare scheduling policies on the open simulation core (simulated, exploratory). |
 | [`traffictwin baseline`](#baseline) | Manage baseline candidates, approvals, and promotion workflow. |
 | [`traffictwin evidence-admission`](#evidence-admission) | Evidence admission inbox — human review queue for preregistration attachment |
@@ -264,6 +266,13 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | `traffictwin metrics report` | Emit complete machine-readable metric JSON for a bundle. |
 | `traffictwin metrics windows` | Compute declared metrics over aligned half-open fixed windows. |
 
+## mobility
+
+| Command | Purpose |
+| --- | --- |
+| `traffictwin mobility import` | Import a local mobility file into a private trace and an aggregate QA summary. |
+| `traffictwin mobility check` | Compare a private trace with local detector counts and write aggregate results. |
+
 ## participant-evaluation
 
 | Command | Purpose |
@@ -353,6 +362,16 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | `traffictwin report latex-comparison` | Export an existing pairwise metric comparison as LaTeX and an optional figure. |
 | `traffictwin report latex-study` | Export a strict saved STA-01 study as LaTeX and an optional static figure. |
 | `traffictwin report latex-rules` | Export deterministic bundle diagnostics as LaTeX and an optional status figure. |
+
+## study
+
+| Command | Purpose |
+| --- | --- |
+| `traffictwin study example` | Write the synthetic corridor example without running a simulation. |
+| `traffictwin study freeze` | Check settings and inputs, then write a frozen urban study protocol. |
+| `traffictwin study run` | Run a frozen urban study protocol on its traces and write the report. |
+| `traffictwin study export` | Package a study report as a verifiable .zip file of aggregate results. |
+| `traffictwin study verify` | Check a study package's contents against its recorded digests. |
 
 ## synthetic
 
