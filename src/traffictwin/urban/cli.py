@@ -32,7 +32,7 @@ MAX_SMALL_BYTES: Final = 16_000_000
 MAX_OBSERVATION_BYTES: Final = 20_000_000
 """Largest detector observations file that is read."""
 
-MAX_RAW_BYTES: Final = 128_000_000
+MAX_RAW_BYTES: Final = 64_000_000
 """Largest raw local mobility file (.csv or .parquet) that ``mobility import`` reads."""
 
 MAX_TRACE_BYTES: Final = 128_000_000
@@ -79,12 +79,30 @@ def register(app: typer.Typer) -> None:
         no_args_is_help=True,
         help="Freeze, run, export and verify urban trace studies (simulated, exploratory).",
     )
+    study.command("example")(example_command)
     study.command("freeze")(freeze_command)
     study.command("run")(run_command)
     study.command("export")(export_command)
     study.command("verify")(verify_command)
     app.add_typer(mobility, name="mobility")
     app.add_typer(study, name="study")
+
+
+def example_command(
+    output: Annotated[
+        Path, typer.Option("--output", help="New directory for six input templates.")
+    ],
+) -> None:
+    """Write the synthetic corridor example without running a simulation."""
+
+    def work() -> str:
+        _check_new(output)
+        from traffictwin.urban import api
+
+        _publish_directory(output, api.example_files())
+        return f"Wrote synthetic inputs to {output}. All positions and counts are illustrative."
+
+    _execute(work)
 
 
 def import_command(

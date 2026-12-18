@@ -159,6 +159,18 @@ def changed_settings(current: StudyPlan, reference: StudyPlan) -> list[str]:
 def render_study_panel() -> None:
     """Render the design form, the frozen plan, the run control and the latest report."""
 
+    source = st.radio(
+        "Mobility source",
+        ["Generated grid", "Local data"],
+        horizontal=True,
+        key="trace_study_source",
+        help="Local data accepts processed trajectories, site tables and custom study areas.",
+    )
+    if source == "Local data":
+        from traffictwin.ui.urban_panel import render_urban_panel
+
+        render_urban_panel()
+        return
     st.caption(
         "A trace study repeats one placement comparison on several independently generated "
         "sets of vehicle paths. Each rule is compared with the baseline at every age of load "
@@ -1203,7 +1215,7 @@ def _command_line() -> None:
         )
         st.code(HOLDOUT_COMMAND, language="bash")
         st.markdown(
-            "**Recorded SUMO traces.** This page generates grid traces only. To compare "
+            "**Recorded SUMO traces.** This mode generates grid traces only. To compare "
             "rules on recorded floating car data, give one `--fcd` file per independent "
             "trace and one `--rsu x,y` position in metres per roadside unit."
         )

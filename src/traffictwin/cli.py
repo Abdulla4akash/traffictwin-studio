@@ -514,6 +514,7 @@ from traffictwin.synthetic.experiments import (
 )
 from traffictwin.synthetic.scenarios import list_preset_names, preset_config
 from traffictwin.synthetic.validation import verify_synthetic_path
+from traffictwin.urban.cli import register as register_urban
 from traffictwin.workspace_activation.cli import app as workspace_activation_cli_app
 
 app = typer.Typer(
@@ -642,6 +643,7 @@ app.add_typer(integration_app, name="integration", rich_help_panel="Prepare data
 app.add_typer(participant_app, name="participant-evaluation", rich_help_panel="Analyse runs")
 app.add_typer(manifest_app, name="manifest", rich_help_panel="Prepare data")
 register_cities(app)
+register_urban(app)
 app.add_typer(env_cli_app, name="bench", rich_help_panel="Analyse runs")
 app.add_typer(
     baseline_registry_cli_app,
