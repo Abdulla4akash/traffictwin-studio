@@ -2,7 +2,8 @@
 
 The view orchestrates :mod:`traffictwin.urban.api` and presents what it returns. It imports
 a local trajectory table, optionally compares a trace with detector counts, freezes a study
-protocol, runs it on explicit request and offers a portable package. Every statistic on
+protocol (or checks processed traces, uploaded in any order, against a saved one), runs
+it on explicit request and offers a portable package. Every statistic on
 screen is read from an API result; the view only selects, renames and sums report counts.
 
 Privacy: uploaded files are processed by the local Studio server. Processed traces are
@@ -22,7 +23,7 @@ from typing import Any, TypeVar
 
 import streamlit as st
 
-from traffictwin.urban import api
+from traffictwin.urban import api, replay
 
 Row = dict[str, Any]
 T = TypeVar("T")
@@ -34,6 +35,7 @@ MODES = (EXAMPLE, LOCAL)
 IMPORT_RAW = "Import a CSV or Parquet table"
 USE_PROCESSED = "Use processed trace.json files"
 TRACE_SOURCES = (IMPORT_RAW, USE_PROCESSED)
+USE_SAVED = "Use a saved protocol"
 QA_KEYS = (
     "input_samples",
     "kept_samples",
@@ -95,6 +97,10 @@ CLI_NOTE = (
     "keep the processed traces in the same order and run the urban study with the "
     "TrafficTwin command line. Use traffictwin study run, then traffictwin study export. "
     "The resulting ZIP can be checked below with Verify a package."
+)
+COMMAND_NOTE = (
+    "Copy this command for a manual run. Replace each placeholder path with the private "
+    "trace.json of that study trace (see Trace hash in the crosswalk above)."
 )
 _MARKDOWN = re.compile(r"([\\`*_{}\[\]()<>#+\-.!|~$:])")
 
@@ -303,6 +309,7 @@ class Traces:
 
     items: tuple[bytes, ...]
     identity: str
+    saved: bool = False
 
 
 def _examples() -> dict[str, bytes]:
@@ -390,7 +397,7 @@ def _import_trace(mode: str, examples: dict[str, bytes] | None) -> Traces | None
     return Traces((trace,), token(mode, "traces", sha256(trace)))
 
 
-def _processed_traces(mode: str) -> Traces | None:
+def _processed_traces(mode: str, saved: bool) -> Traces | None:
     files = st.file_uploader(
         "Processed trace.json files",
         type=["json"],
@@ -400,6 +407,21 @@ def _processed_traces(mode: str) -> Traces | None:
     )
     if not files:
         return None
+    if saved:
+        uploads = tuple(item.getvalue() for item in files)
+        st.caption(
+            "Upload the traces in any order. The saved protocol fixes the study order; "
+            "file names are not used."
+        )
+        st.dataframe(
+            [
+                {"Upload": index, "File SHA-256 prefix": _short(sha256(item))}
+                for index, item in enumerate(uploads, 1)
+            ],
+            hide_index=True,
+            key=_key("upload_table"),
+        )
+        return Traces(uploads, token(mode, "uploads", *map(sha256, uploads)), saved=True)
     named = [(f"{index}. {item.name}", item.getvalue()) for index, item in enumerate(files, 1)]
     labels = [label for label, _ in named]
     order = st.multiselect(
@@ -433,7 +455,13 @@ def _traces(mode: str, examples: dict[str, bytes] | None) -> Traces | None:
     source = st.radio("Trace source", TRACE_SOURCES, key=_key("trace_source"), horizontal=True)
     if source == IMPORT_RAW:
         return _import_trace(f"{mode}/{source}", None)
-    return _processed_traces(f"{mode}/{source}")
+    saved = st.checkbox(
+        USE_SAVED,
+        key=_key("use_saved"),
+        help="Replay a downloaded protocol JSON on its processed traces instead of freezing "
+        "a new study. Traces are matched to the protocol by content fingerprint.",
+    )
+    return _processed_traces(f"{mode}/{source}/{'saved' if saved else 'new'}", saved)
 
 
 # -- detector check ----------------------------------------------------------------------
@@ -549,7 +577,34 @@ def _design_files(examples: dict[str, bytes] | None) -> tuple[bytes | None, ...]
     return settings, sites, classes, zones
 
 
-def _show_protocol(protocol: Row) -> Row:
+def _crosswalk(protocol: Row, uploads: Sequence[int] | None = None) -> None:
+    """Study order and timing of every trace, with a command for a manual run."""
+
+    try:
+        rows = replay.crosswalk(protocol, uploads)
+        pairs = replay.overlaps(protocol)
+    except ValueError:
+        st.caption("The trace order crosswalk is unavailable for this protocol.")
+        return
+    zone = protocol.get("design", {}).get("settings", {}).get("time_zone", "UTC")
+    st.markdown("**Trace order and timing**")
+    st.caption(
+        f"Local times are in {plain(zone)} with their UTC offset. Study trace k uses "
+        "context k of the settings."
+        + (" Upload is the position of the matching uploaded file." if uploads else "")
+    )
+    st.dataframe(rows, hide_index=True, key=_key("crosswalk"))
+    if pairs:
+        listed = ", ".join(f"{first} and {second}" for first, second in pairs[:10])
+        st.warning(
+            f"Observation windows overlap in time for study traces {listed}. Overlapping "
+            "windows may not be independent; check the block assignment."
+        )
+    st.code(replay.cli_command(len(rows)), language="bash")
+    st.caption(COMMAND_NOTE)
+
+
+def _show_protocol(protocol: Row, uploads: Sequence[int] | None = None) -> Row:
     shape = study_shape(protocol)
     st.markdown(f"Protocol digest `{plain(protocol.get('protocol_sha256', ''))}`")
     columns = st.columns(6)
@@ -576,6 +631,7 @@ def _show_protocol(protocol: Row) -> Row:
             "Not every block covers every stratum. Weighted rows will report a point estimate "
             "without an interval."
         )
+    _crosswalk(protocol, uploads)
     _download(
         "Download protocol JSON",
         json_bytes(protocol),
@@ -610,6 +666,58 @@ def _freeze(mode: str, traces: Traces | None, examples: dict[str, bytes] | None)
     return {"protocol": protocol, "identity": identity, "shape": _show_protocol(protocol)}
 
 
+def _saved_mode(examples: dict[str, bytes] | None) -> bool:
+    state = st.session_state
+    return (
+        examples is None
+        and state.get(_key("trace_source")) == USE_PROCESSED
+        and bool(state.get(_key("use_saved")))
+    )
+
+
+def _saved(mode: str, traces: Traces | None) -> tuple[Row | None, Traces | None]:
+    """Load a saved protocol and, on request, match the uploads to it in its order."""
+
+    st.subheader("3. Check against the saved protocol")
+    raw = _upload(
+        "Saved protocol (JSON)",
+        ("json",),
+        "saved_protocol",
+        "A protocol downloaded from Check and freeze. It is read, never executed.",
+    )
+    identity = token(mode, "saved", traces.identity if traces else "", sha256(raw or b""))
+    if traces is None:
+        st.caption("Upload the processed traces first.")
+    if st.button(
+        "Check traces against protocol",
+        key=_key("match"),
+        disabled=raw is None or traces is None,
+        type="primary",
+    ):
+        assert raw is not None and traces is not None
+        matched = attempt(lambda: replay.match_protocol(raw, traces.items))
+        if matched is not None:
+            keep("matched", identity, matched)
+    matched = fresh("matched", identity, tuple)
+    if matched is None:
+        if raw is not None:
+            preview = attempt(lambda: replay.read_protocol(raw))
+            if preview is not None:
+                st.caption("Saved protocol loaded. Check the traces against it to enable the run.")
+                _crosswalk(preview)
+        return None, None
+    assert traces is not None
+    lock, ordered = matched
+    positions = {sha256(item): index for index, item in enumerate(traces.items, 1)}
+    uploads = [positions[sha256(item)] for item in ordered]
+    st.success(
+        f"All {len(ordered)} uploaded traces match the saved protocol and reproduce it.",
+        icon=":material/verified:",
+    )
+    frozen = {"protocol": lock, "identity": identity, "shape": _show_protocol(lock, uploads)}
+    return frozen, Traces(ordered, token(identity, "ordered"))
+
+
 def _run(frozen: Row | None, traces: Traces | None) -> Row | None:
     st.subheader("4. Run")
     identity = frozen["identity"] if frozen else ""
@@ -621,7 +729,7 @@ def _run(frozen: Row | None, traces: Traces | None) -> Row | None:
         )
         st.caption(CLI_NOTE)
     elif frozen is None:
-        st.caption("Freeze the study to enable the run.")
+        st.caption("Freeze the study, or check a saved protocol, to enable the run.")
     if st.button(
         "Run study", key=_key("run"), disabled=not allowed or traces is None, type="primary"
     ):
@@ -801,7 +909,10 @@ def render_urban_panel() -> None:
     st.divider()
     _detectors(traces, examples)
     st.divider()
-    frozen = _freeze(mode, traces, examples)
+    if _saved_mode(examples):
+        frozen, traces = _saved(mode, traces)
+    else:
+        frozen = _freeze(mode, traces, examples)
     st.divider()
     report = _run(frozen, traces)
     if report is not None:
