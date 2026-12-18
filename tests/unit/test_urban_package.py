@@ -166,8 +166,8 @@ def test_default_package_is_deterministic_tidy_and_verifies() -> None:
     units = {f["name"]: f["unit"] for f in tables["cells.csv"]["schema"]["fields"]}
     assert units["bin_start_us"] == "us" and units["outage"] == "flag"
     assert units["on_time_rate"] == "fraction" and units["offered"] == "count"
-    crate = json.loads(members["ro-crate-metadata.json"])
-    assert crate["@context"] == "https://w3id.org/ro/crate/1.3/context"
+    assert "ro-crate-metadata.json" not in members and result["ro_crate"] is False
+    assert not {"publication_date", "license_text"}.intersection(package["traffictwin"])
     assert json.loads(members["sites.geojson"]) == report["protocol"]["sites_geojson"]
     for name in ("vehicle", "trajectory", "lat"):
         assert not any(name in path for path in members)
@@ -451,3 +451,40 @@ def test_qa_must_match_protocol_digest() -> None:
     report["qa"][0]["vehicles"] = 1
     with pytest.raises(ValueError, match="protocol digest"):
         export_package(_seal(report, protocol=False))
+
+
+def test_crate_requires_explicit_metadata_and_binds_it_to_the_package() -> None:
+    raw = export_package(_report(), publication_date="2026-09-30", license_text="CC-BY-4.0")
+    assert verify_package(raw)["ro_crate"] is True
+    members = _members(raw)
+    crate = json.loads(members["ro-crate-metadata.json"])
+    assert crate["@context"] == "https://w3id.org/ro/crate/1.3/context"
+    root = next(item for item in crate["@graph"] if item["@id"] == "./")
+    assert root["datePublished"] == "2026-09-30" and root["license"] == "CC-BY-4.0"
+    assert {part["@id"] for part in root["hasPart"]} == set(members) - {
+        "checksums.sha256",
+        "ro-crate-metadata.json",
+    }
+    root["license"] = "CC0-1.0"
+    with pytest.raises(ValueError, match="canonical"):
+        verify_package(_repack(members, "ro-crate-metadata.json", json.dumps(crate).encode()))
+
+
+@pytest.mark.parametrize(
+    ("when", "terms"),
+    [
+        (None, "CC0-1.0"),
+        ("2026-01-01", None),
+        ("2026-02-29", "CC0-1.0"),
+        ("20261224", "CC0-1.0"),
+        ("2026-02-12", ""),
+        ("2026-02-12", "x" * 241),
+        ("2026-02-12", "/private/terms"),
+        ("2026-02-12", "A\\nB"),
+    ],
+)
+def test_crate_refuses_ambiguous_publication_statements(
+    when: str | None, terms: str | None
+) -> None:
+    with pytest.raises(ValueError, match="license|date"):
+        export_package(_report(), publication_date=when, license_text=terms)

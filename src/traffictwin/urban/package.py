@@ -3,7 +3,7 @@
 ``export_package`` turns a report from ``traffictwin.urban.study.run_urban`` into
 a ZIP of tidy CSV tables (optionally Parquet), GeoJSON, protocol, QA, methods,
 limitations, a Data Package descriptor with a type and unit for every column,
-checksums and RO-Crate metadata. ``verify_package`` rebuilds the report from
+checksums and optional RO-Crate metadata. ``verify_package`` rebuilds the report from
 the tables, checks both digests and re-exports it: the package is valid only if
 the re-encoding is byte-for-byte identical, so any changed byte is refused.
 
@@ -31,7 +31,7 @@ import re
 import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Final
 
 from traffictwin.benchmark_json import unique_object
@@ -313,7 +313,6 @@ BASE_MEMBERS: Final = frozenset(
         *JSON_MEMBERS,
         "limitations.txt",
         "datapackage.json",
-        "ro-crate-metadata.json",
         "checksums.sha256",
     }
 )
@@ -325,7 +324,9 @@ PARQUET_MEMBERS: Final = frozenset(f"{name}.parquet" for name in TABLES)
 
 def _json(value: object) -> bytes:
     try:
-        text = json.dumps(value, allow_nan=False, sort_keys=True, indent=2, ensure_ascii=True)
+        text = json.dumps(
+            value, allow_nan=False, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        )
     except (TypeError, ValueError, RecursionError):
         raise ValueError("Report holds a value that is not finite JSON") from None
     return (text + "\n").encode("ascii")
@@ -724,7 +725,12 @@ def _identity(report: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _crate(report: Mapping[str, Any], members: Mapping[str, bytes]) -> bytes:
+def _crate(
+    report: Mapping[str, Any],
+    members: Mapping[str, bytes],
+    publication_date: str,
+    license_text: str,
+) -> bytes:
     files = [
         {
             "@id": path,
@@ -746,6 +752,8 @@ def _crate(report: Mapping[str, Any], members: Mapping[str, bytes]) -> bytes:
         {
             "@id": "./",
             "@type": "Dataset",
+            "datePublished": publication_date,
+            "license": license_text,
             "name": "TrafficTwin urban trace study (simulated exploratory)",
             "description": (
                 f"Aggregate {EVIDENCE} placement study on {report['mobility_source_class']} "
@@ -781,8 +789,34 @@ def _zip(members: Mapping[str, bytes]) -> bytes:
     return target.getvalue()
 
 
-def export_package(report: dict[str, Any], *, parquet: bool = False) -> bytes:
+def _publication(publication_date: str | None, license_text: str | None) -> dict[str, str]:
+    """Leave working copies unlicensed. Both statements come from the exporting researcher."""
+    if publication_date is None and license_text is None:
+        return {}
+    if not isinstance(publication_date, str) or not isinstance(license_text, str):
+        raise ValueError("Provide both a publication date and a license for an RO-Crate")
+    try:
+        if date.fromisoformat(publication_date).isoformat() != publication_date:
+            raise ValueError
+    except ValueError:
+        raise ValueError("Publication date must be a valid YYYY-MM-DD date") from None
+    if (
+        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,;()+_-]{0,239}", license_text)
+        or license_text != license_text.strip()
+    ):
+        raise ValueError("Use a short license identifier or plain terms (1–240 characters)")
+    return {"publication_date": publication_date, "license_text": license_text}
+
+
+def export_package(
+    report: dict[str, Any],
+    *,
+    parquet: bool = False,
+    publication_date: str | None = None,
+    license_text: str | None = None,
+) -> bytes:
     """Return a deterministic ZIP for a checked report; raise ``ValueError`` otherwise."""
+    publication = _publication(publication_date, license_text)
     checked = _check_report(report)
     data: dict[str, bytes] = {f"{name}.csv": _csv(name, checked[name]) for name in TABLES}
     if parquet:
@@ -798,14 +832,17 @@ def export_package(report: dict[str, Any], *, parquet: bool = False) -> bytes:
         "name": "traffictwin-urban-study",
         "id": f"urn:sha256:{checked['report_sha256']}",
         "title": "TrafficTwin urban trace study (simulated exploratory)",
-        "traffictwin": _identity(checked),
+        "traffictwin": {**_identity(checked), **publication},
         "resources": [
             _resource(path, raw, MEDIA[path.rsplit(".", 1)[1]])
             for path, raw in sorted(data.items())
         ],
     }
     data["datapackage.json"] = _json(package)
-    data["ro-crate-metadata.json"] = _crate(checked, data)
+    if publication:
+        data["ro-crate-metadata.json"] = _crate(
+            checked, data, publication["publication_date"], publication["license_text"]
+        )
     data["checksums.sha256"] = "".join(
         f"{_sha(raw)}  {path}\n" for path, raw in sorted(data.items())
     ).encode("ascii")
@@ -824,7 +861,10 @@ def _read_members(raw: bytes) -> dict[str, bytes]:
             names = [info.filename for info in infos]
             if len(names) != len(set(names)):
                 raise ValueError("Package repeats a member")
-            if set(names) not in (BASE_MEMBERS, BASE_MEMBERS | PARQUET_MEMBERS):
+            if set(names) - {"ro-crate-metadata.json"} not in (
+                BASE_MEMBERS,
+                BASE_MEMBERS | PARQUET_MEMBERS,
+            ):
                 raise ValueError("Package members differ from the expected set")
             if sum(info.file_size for info in infos) > MAX_PACKAGE_BYTES or any(
                 info.compress_type != zipfile.ZIP_STORED for info in infos
@@ -955,7 +995,15 @@ def verify_package(raw: bytes) -> dict[str, Any]:
         raise ValueError("sites.geojson differs from the protocol sites")
     _check_report(report)  # Includes both digests.
     parquet = "runs.parquet" in members
-    if export_package(report, parquet=parquet) != raw:
+    if (
+        export_package(
+            report,
+            parquet=parquet,
+            publication_date=identity.get("publication_date"),
+            license_text=identity.get("license_text"),
+        )
+        != raw
+    ):
         raise ValueError("Package differs from its canonical encoding")
     return {
         "valid": True,
@@ -964,6 +1012,7 @@ def verify_package(raw: bytes) -> dict[str, Any]:
         "evidence": EVIDENCE,
         "mobility_source_class": report["mobility_source_class"],
         "parquet": parquet,
+        "ro_crate": "ro-crate-metadata.json" in members,
         "rows": {name: len(report[name]) for name in TABLES},
         "members": sorted(members),
     }
