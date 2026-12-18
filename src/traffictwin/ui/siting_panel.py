@@ -379,7 +379,7 @@ def read_windows(files: Mapping[str, bytes], time_zone: str) -> Windows:
         contexts=files["contexts.json"],
         time_zone=zone,
         duration_s=duration if isinstance(duration, int) else None,
-        audit={name: counts.get(name) for name, _ in AUDIT_KEYS},
+        audit={name: counts[name] for name, _ in AUDIT_KEYS if name in counts},
         rows=tuple(rows),
         private_zip=private_zip(files),
     )

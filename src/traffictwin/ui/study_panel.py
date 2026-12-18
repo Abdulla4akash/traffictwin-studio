@@ -167,14 +167,11 @@ def render_study_panel() -> None:
         help="Use Local data to compare scheduling rules. Choose Site plans to compare "
         "infrastructure alternatives on the same journeys and task arrivals.",
     )
-    # A study can hold private movements in memory. Drop its saved analysis when
-    # leaving that study type, even if the browser later submits the same files.
-    for key in list(st.session_state):
-        name = str(key)
-        if (source != "Site plans" and name.startswith(("siting_saved_", "siting_disclosure"))) or (
-            source != "Local data" and name.startswith(("urban_result_", "urban_disclosure"))
-        ):
-            st.session_state.pop(key, None)
+    # The site comparison can hold all the private windows in memory.
+    if source != "Site plans":
+        for key in list(st.session_state):
+            if str(key).startswith(("siting_saved_", "siting_disclosure")):
+                st.session_state.pop(key, None)
     if source == "Site plans":
         from traffictwin.ui.siting_panel import render_siting_panel
 
