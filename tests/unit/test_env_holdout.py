@@ -389,6 +389,8 @@ def test_undeclared_tuning_and_short_tracks_are_reported_as_unchecked() -> None:
         {"on_time_rates": [0.5, 0.5]},
         {"on_time_rates": [1.5]},
         {"on_time_rates": [float("nan")]},
+        {"on_time_rates": [True]},
+        {"on_time_rates": ["0.5"]},
     ],
 )
 def test_malformed_evaluation_input_raises(overrides: dict[str, Any]) -> None:
@@ -411,3 +413,93 @@ def test_same_positions_at_a_different_sampling_rate_are_not_a_shared_recording(
     report = check(built, [slowed])
     assert report["status"] == "NO_OVERLAP_DETECTED"
     assert report["notes"] == []
+
+
+# --- short tracks: whole-window matching and disclosure ---------------------------
+
+
+@pytest.mark.parametrize(("start_s", "length_s"), [(0, 31), (100, 31), (150, 45), (241, 59)])
+def test_short_time_shifted_windows_of_a_training_recording_are_rejected(
+    start_s: int, length_s: int
+) -> None:
+    recording = grid(7, duration_s=600)
+    built = manifest(training_traces=[window(recording, 0, 300)], training_on_time_rates=None)
+    report = check(built, [window(recording, start_s, start_s + length_s)])
+    assert codes(report) == ["shared_recording_segment"]
+    finding = report["reasons"][0]
+    assert finding["time_shift_us"] == start_s * SECOND
+    assert finding["matched_fraction"] == 1.0
+    assert report["generalisation_gap"]["status"] == "withheld"
+    assert len(report["unchecked"]) == 1
+    assert report["unchecked"][0].startswith(
+        "12 evaluation vehicle track(s) have 31 to 59 samples."
+    )
+
+
+def test_truncated_copy_of_a_training_trace_is_rejected_at_zero_shift() -> None:
+    report = check(manifest(), [window(grid(2), 0, 40)])
+    assert codes(report) == ["shared_recording_segment"]
+    assert report["reasons"][0]["reference_trace"] == 1
+    assert report["reasons"][0]["time_shift_us"] == 0
+
+
+def test_short_training_window_inside_an_evaluation_recording_is_rejected() -> None:
+    recording = grid(7, duration_s=600)
+    built = manifest(training_traces=[window(recording, 200, 240)], training_on_time_rates=None)
+    report = check(built, [recording])
+    assert codes(report) == ["shared_recording_segment"]
+    assert report["reasons"][0]["time_shift_us"] == -200 * SECOND
+    assert report["unchecked"] == [
+        "12 reference vehicle track(s) have 31 to 59 samples. They are matched as identical "
+        "whole tracks or when the whole track appears time-shifted in another track; "
+        "shorter shared stretches were not checked."
+    ]
+
+
+def test_whole_track_matches_on_part_of_a_window_are_only_noted() -> None:
+    recording = grid(7, duration_s=600)
+    built = manifest(training_traces=[window(recording, 0, 300)], training_on_time_rates=None)
+    copied = window(recording, 100, 140)
+    fresh = window(grid(99, duration_s=600), 100, 140)
+    keep = copied.vehicles[:6]
+    mixed = MobilityTrace(
+        "mixed",
+        SECOND,
+        {**{v: copied.times_us[v] for v in keep}, **{f"n{v}": fresh.times_us[v] for v in keep}},
+        {**{v: copied.xs_m[v] for v in keep}, **{f"n{v}": fresh.xs_m[v] for v in keep}},
+        {**{v: copied.ys_m[v] for v in keep}, **{f"n{v}": fresh.ys_m[v] for v in keep}},
+    )
+    report = check(built, [mixed])
+    assert report["status"] == "NO_OVERLAP_DETECTED"
+    [note] = report["notes"]
+    assert note["code"] == "minor_shared_vehicle_content"
+    assert note["time_shift_us"] == 100 * SECOND
+    assert note["matched_fraction"] == 0.5
+
+
+def test_windows_too_short_for_winnowing_are_disclosed_on_both_sides() -> None:
+    recording = grid(7, duration_s=600)
+    built = manifest(
+        training_traces=[window(recording, 0, 300), window(recording, 400, 430)],
+        training_on_time_rates=None,
+    )
+    report = check(built, [window(recording, 100, 130)])
+    assert report["status"] == "NO_OVERLAP_DETECTED"
+    assert report["unchecked"] == [
+        "12 evaluation vehicle track(s) are shorter than 31 samples. They are matched only "
+        "as identical whole tracks (same samples at the same times); time-shifted shared "
+        "segments were not reliably checked.",
+        "12 reference vehicle track(s) are shorter than 31 samples. They are matched only "
+        "as identical whole tracks (same samples at the same times); time-shifted shared "
+        "segments were not reliably checked.",
+    ]
+
+
+def test_independent_short_windows_are_not_rejected() -> None:
+    built = manifest(
+        training_traces=[grid(s, 600) for s in range(1, 4)], training_on_time_rates=None
+    )
+    for seed in range(11, 21):
+        for start_s in (0, 37, 333):
+            report = check(built, [window(grid(seed, 600), start_s, start_s + 31)])
+            assert report["status"] == "NO_OVERLAP_DETECTED", (seed, start_s)
