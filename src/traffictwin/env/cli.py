@@ -25,6 +25,7 @@ from traffictwin.env.options import configure_scenario
 from traffictwin.env.policies import PLACEMENTS, SCALINGS, VEHICLE_POLICIES
 from traffictwin.env.scenarios import SCENARIOS, scenario_from_mobility
 from traffictwin.env.simulator import RunResult
+from traffictwin.env.study_cli import ArtifactOption, ManifestOption, register, run_protocol
 from traffictwin.env.sumo_inputs import configure_cli
 
 app = typer.Typer(
@@ -290,6 +291,7 @@ def policies() -> None:
 
 @app.command("run")
 def run(
+    ctx: typer.Context,
     output: Annotated[Path, typer.Option("--output", "-o", help="New directory for results.")],
     scenario: Annotated[str, typer.Option(help="Built-in scenario name.")] = "grid-small",
     policy: Annotated[
@@ -302,7 +304,11 @@ def run(
         bool, typer.Option(help="Also write every run as a bundle that Studio opens.")
     ] = True,
     fcd: Annotated[
-        Path | None, typer.Option(help="SUMO FCD XML file to use instead of a built-in scenario.")
+        list[Path] | None,
+        typer.Option(
+            help="SUMO FCD XML file to use instead of a built-in scenario. "
+            "With --protocol, repeat for each trace in the frozen order."
+        ),
     ] = None,
     rsu: Annotated[
         list[str] | None, typer.Option(help="Roadside unit position x,y in metres (with --fcd).")
@@ -331,9 +337,28 @@ def run(
     target_power: Annotated[
         float, typer.Option(min=0.5, max=0.999, help="Desired power for --power-effect.")
     ] = 0.8,
+    protocol: Annotated[
+        Path | None,
+        typer.Option(help="Frozen study protocol from bench plan freeze. Fixes every setting."),
+    ] = None,
+    policy_artifact: ArtifactOption = None,
+    policy_manifest: ManifestOption = None,
 ) -> None:
-    """Run policy sets on matched seeds and write a paired comparison."""
+    """Run policy sets on matched seeds and write a paired comparison.
 
+    With --protocol, run a frozen study instead (see bench plan freeze).
+    """
+
+    if protocol is not None:
+        run_protocol(
+            ctx,
+            protocol=protocol,
+            output=output,
+            fcd=fcd or [],
+            policy_artifact=policy_artifact,
+            policy_manifest=policy_manifest,
+        )
+        return
     # A policy written in the working directory must be importable as module:Class.
     # It goes last on the path so that it cannot shadow an installed module.
     if "" not in sys.path and str(Path.cwd()) not in sys.path:
@@ -346,8 +371,12 @@ def run(
             guard.install()
             if output.exists() or output.is_symlink():
                 raise _already_exists(output)
-            if fcd is not None:
-                chosen = _fcd_scenario(fcd, rsu or [], duration, rate)
+            if policy_artifact is not None or policy_manifest is not None:
+                raise ValueError("--policy-artifact and --policy-manifest need --protocol")
+            if fcd and len(fcd) > 1:
+                raise ValueError("give one --fcd without --protocol, or use bench sweep")
+            if fcd:
+                chosen = _fcd_scenario(fcd[0], rsu or [], duration, rate)
             elif scenario in SCENARIOS:
                 chosen = SCENARIOS[scenario]()
             else:
@@ -367,7 +396,7 @@ def run(
                 seed_list,
                 bundles=bundles,
                 analysis=analysis,
-                include_mobility_digest=fcd is not None,
+                include_mobility_digest=bool(fcd),
             )
         except (ValueError, OSError, ImportError, AttributeError, TypeError) as exc:
             error = exc
@@ -457,3 +486,6 @@ def _write(
 def _discard(target: _Output) -> None:
     for path in target.discard():
         typer.echo(f"Could not remove {path}; check it and remove it yourself.", err=True)
+
+
+register(app)
