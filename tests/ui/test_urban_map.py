@@ -254,3 +254,25 @@ def test_render_offers_a_rule_selector_and_handles_mock_reports(report: dict[str
     assert not app.exception and "no zone geometry" in app.info[0].value
     app = AppTest.from_function(_page, args=({}, CONDITION), default_timeout=60).run()
     assert not app.exception and "no zone effects" in app.info[0].value
+
+
+def test_empty_multipolygon_shows_warning_instead_of_rendering(report: dict[str, Any]) -> None:
+    broken = copy.deepcopy(report)
+    broken["zones_geojson"]["features"][0]["geometry"] = {"type": "MultiPolygon", "coordinates": []}
+    with pytest.raises(ValueError, match="MultiPolygon"):
+        build_map(broken, CONDITION, "least-loaded")
+    app = AppTest.from_function(_page, args=(broken, CONDITION), default_timeout=60).run()
+    assert not app.exception and not app.get("plotly_chart")
+    assert "zone map is unavailable" in app.warning[0].value
+
+
+def test_map_rechecks_offline_mode_before_projection(
+    report: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unexpected_transform(*args: object, **kwargs: object) -> None:
+        pytest.fail("Attempted to create a transformer while PROJ network access was enabled")
+
+    monkeypatch.setattr("pyproj.network.is_network_enabled", lambda: True)
+    monkeypatch.setattr("pyproj.Transformer.from_crs", unexpected_transform)
+    with pytest.raises(ValueError, match="PROJ_NETWORK=OFF"):
+        build_map(report, CONDITION, "least-loaded")

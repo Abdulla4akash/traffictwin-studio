@@ -207,7 +207,9 @@ def _feature_polygons(feature: object) -> tuple[str, list[list[list[Point]]]]:
     kind, coordinates = geometry.get("type"), geometry.get("coordinates")
     if kind == "Polygon":
         parts = [coordinates]
-    elif kind == "MultiPolygon" and isinstance(coordinates, list):
+    elif kind == "MultiPolygon":
+        if not isinstance(coordinates, list) or not coordinates:
+            raise ValueError("A MultiPolygon needs at least one polygon")
         parts = coordinates
     else:
         raise ValueError("Zone geometries must be Polygon or MultiPolygon")
@@ -220,16 +222,17 @@ def _feature_polygons(feature: object) -> tuple[str, list[list[list[Point]]]]:
 
 
 def _projector(epsg: int) -> Transformer:
-    from pyproj import CRS, Transformer  # lazy: only needed when a map is drawn
-    from pyproj.exceptions import CRSError
+    from pyproj import Transformer
+    from pyproj.exceptions import ProjError
 
+    from traffictwin.urban.mobility import _metric_crs, _require_local_proj
+
+    # Network settings may have changed since the original study was frozen.
+    _require_local_proj()
     try:
-        crs = CRS.from_epsg(epsg)
-    except CRSError:
+        return Transformer.from_crs("EPSG:4326", _metric_crs(epsg), always_xy=True)
+    except ProjError:
         raise ValueError("The study coordinate reference system is not available") from None
-    if not crs.is_projected or any(axis.unit_name != "metre" for axis in crs.axis_info[:2]):
-        raise ValueError("The zone map needs a projected study CRS with axes in metres")
-    return Transformer.from_crs(CRS.from_epsg(4326), crs, always_xy=True)
 
 
 def _project(transformer: Transformer, points: Sequence[Point]) -> Ring:
