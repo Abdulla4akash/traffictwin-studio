@@ -84,6 +84,9 @@ def register(app: typer.Typer) -> None:
     study.command("run")(run_command)
     study.command("export")(export_command)
     study.command("verify")(verify_command)
+    from traffictwin.urban.siting_cli import register_siting
+
+    register_siting(app, mobility=mobility, study=study)
     app.add_typer(mobility, name="mobility")
     app.add_typer(study, name="study")
 
