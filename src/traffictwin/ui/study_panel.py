@@ -160,12 +160,26 @@ def render_study_panel() -> None:
     """Render the design form, the frozen plan, the run control and the latest report."""
 
     source = st.radio(
-        "Mobility source",
-        ["Generated grid", "Local data"],
+        "Study type",
+        ["Generated grid", "Local data", "Site plans"],
         horizontal=True,
         key="trace_study_source",
-        help="Local data accepts processed trajectories, site tables and custom study areas.",
+        help="Use Local data to compare scheduling rules. Choose Site plans to compare "
+        "infrastructure alternatives on the same journeys and task arrivals.",
     )
+    # A study can hold private movements in memory. Drop its saved analysis when
+    # leaving that study type, even if the browser later submits the same files.
+    for key in list(st.session_state):
+        name = str(key)
+        if (source != "Site plans" and name.startswith(("siting_saved_", "siting_disclosure"))) or (
+            source != "Local data" and name.startswith(("urban_result_", "urban_disclosure"))
+        ):
+            st.session_state.pop(key, None)
+    if source == "Site plans":
+        from traffictwin.ui.siting_panel import render_siting_panel
+
+        render_siting_panel()
+        return
     if source == "Local data":
         from traffictwin.ui.urban_panel import render_urban_panel
 

@@ -35,7 +35,7 @@ Row = dict[str, Any]
 T = TypeVar("T")
 
 PREFIX = "siting_"
-RESULT = f"{PREFIX}result_"
+RESULT = f"{PREFIX}saved_"
 SEEN = f"{PREFIX}seen_results"
 EXAMPLE = "Built-in synthetic example"
 LOCAL = "My data"
@@ -84,6 +84,7 @@ AUDIT_KEYS = (
     ("input_rows", "Input rows"),
     ("outside_rows", "Rows outside windows"),
     ("window_rows", "Rows in windows"),
+    ("edge_truncated_spans", "Truncated spans"),
 )
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 PRIVACY = (
@@ -163,6 +164,8 @@ def keep(name: str, identity: str, value: object) -> None:
 def _sweep() -> None:
     """Delete every stored result that this page run did not ask for."""
 
+    if RESULT + "report" not in st.session_state:
+        st.session_state.pop(_key("disclosure"), None)
     seen = st.session_state.get(SEEN, set())
     for key in list(st.session_state.keys()):
         name = str(key)
@@ -365,13 +368,19 @@ def read_windows(files: Mapping[str, bytes], time_zone: str) -> Windows:
     duration = header.get("duration_s")
     starts = [local_start(trace, zone) for trace in traces]
     audit = _json_object(files["window-audit.json"], "window audit")
+    counts = audit.get("counts", audit)
+    rows = window_rows(contexts, qa, starts)
+    details = audit.get("windows")
+    if isinstance(details, list):
+        for row, detail in zip(rows, details, strict=True):
+            row["Truncated spans"] = detail["edge_truncated_spans"]
     return Windows(
         traces=tuple(traces),
         contexts=files["contexts.json"],
         time_zone=zone,
         duration_s=duration if isinstance(duration, int) else None,
-        audit={name: audit.get(name) for name, _ in AUDIT_KEYS},
-        rows=tuple(window_rows(contexts, qa, starts)),
+        audit={name: counts.get(name) for name, _ in AUDIT_KEYS},
+        rows=tuple(rows),
         private_zip=private_zip(files),
     )
 
@@ -474,7 +483,9 @@ def resolution_notes(resolution: Mapping[str, Any]) -> list[str]:
         )
     min_p = resolution.get("min_p")
     if min_p is None:
-        notes.append("No p-value can be computed with this design.")
+        notes.append("No p-value is available for the weighted comparison.")
+    elif resolution.get("method") == "Monte Carlo sign flips":
+        notes.append(f"The Monte Carlo p-value floor is {float(min_p):.4g} at this draw count.")
     else:
         notes.append(
             f"The smallest attainable p-value is {float(min_p):.4g}. A small sample cannot "
@@ -551,7 +562,9 @@ def _review_windows(windows: Windows, identity: str) -> bool:
     st.caption(
         f"Local times in {plain(windows.time_zone)}"
         + (f", {windows.duration_s} s per window." if windows.duration_s else ".")
-        + " Rows outside every window are discarded."
+        + " Each window includes its start and excludes its end. The importer ignores "
+        "rows outside every window. Truncated spans end or start at a window boundary "
+        "without borrowing positions from across it."
     )
     st.dataframe(list(windows.rows), hide_index=True, key=_key("window_table"))
     if any(row["Flags"] != "none" for row in windows.rows):
@@ -1035,7 +1048,10 @@ def _headline(report: Row) -> None:
 
 
 def _export(report: Row, identity: str) -> None:
+    from traffictwin.ui.urban_sharing import sharing_review
+
     st.markdown("**Aggregate package**")
+    sharing_review(report, siting=True)
     st.warning(EXPORT_WARNING, icon=":material/privacy_tip:")
     package_identity = token(identity, report.get("report_sha256", ""))
     if st.button("Prepare package", key=_key("package")):
@@ -1131,6 +1147,18 @@ def render_siting_panel() -> None:
     _verify()
     with st.expander("Larger studies outside the browser"):
         st.caption(CLI_NOTE)
+        st.caption(
+            "Unzip the private windows into a folder named private. Save the frozen "
+            "protocol alongside that folder, then run these commands locally."
+        )
+        st.code(
+            "traffictwin siting run --protocol protocol.json --windows-dir private "
+            "--output report.json\n"
+            "traffictwin siting export --report report.json --output siting_package.zip\n"
+            "traffictwin siting verify siting_package.zip",
+            language="bash",
+        )
+        st.caption("For Python, place numbered traces and protocol.json in the same folder.")
         count = len(traces.items) if traces else 1
         st.code(cli_snippet(count), language="python")
     _sweep()

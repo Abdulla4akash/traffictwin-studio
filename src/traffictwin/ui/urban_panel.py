@@ -455,6 +455,7 @@ def _traces(mode: str, examples: dict[str, bytes] | None) -> Traces | None:
     source = st.radio("Trace source", TRACE_SOURCES, key=_key("trace_source"), horizontal=True)
     if source == IMPORT_RAW:
         return _import_trace(f"{mode}/{source}", None)
+    st.session_state.pop(_result("imported"), None)
     saved = st.checkbox(
         USE_SAVED,
         key=_key("use_saved"),
@@ -812,6 +813,9 @@ def _zones_and_time(report: Row, condition: tuple[int, str, bool]) -> None:
 
 
 def _export(report: Row) -> None:
+    from traffictwin.ui.urban_sharing import sharing_review
+
+    sharing_review(report)
     st.markdown("**Downloads**")
     _download(
         "Download report JSON",
@@ -888,6 +892,29 @@ def _verify() -> None:
                 f"Report digest {result.get('report_sha256', '')}\n"
                 f"Protocol digest {result.get('protocol_sha256', '')}"
             )
+        if st.button(
+            "Recalculate from the package tables", key=_key("audit"), disabled=raw is None
+        ):
+            from traffictwin.urban.audit import audit_package
+
+            assert raw is not None
+            summary = attempt(lambda: audit_package(raw))
+            if summary is not None:
+                keep("audit", identity, summary)
+        summary = fresh("audit", identity, dict)
+        if summary is not None:
+            st.success(
+                f"Recalculation matched {summary['effects']:,} effect rows across "
+                f"{summary['runs']:,} runs."
+            )
+            st.caption(summary["limitations"])
+            _download(
+                "Download arithmetic audit",
+                json_bytes(summary),
+                "audit.json",
+                "audit_download",
+                "application/json",
+            )
 
 
 # -- page --------------------------------------------------------------------------------
@@ -910,14 +937,19 @@ def render_urban_panel() -> None:
     _detectors(traces, examples)
     st.divider()
     if _saved_mode(examples):
+        st.session_state.pop(_result("protocol"), None)
         frozen, traces = _saved(mode, traces)
     else:
+        st.session_state.pop(_result("matched"), None)
         frozen = _freeze(mode, traces, examples)
     st.divider()
     report = _run(frozen, traces)
     if report is not None:
         st.divider()
         _results(report)
+    else:
+        st.session_state.pop(_result("package_bytes"), None)
+        st.session_state.pop(_key("disclosure"), None)
     st.divider()
     _verify()
     with st.expander("Heavier studies from the command line"):

@@ -129,7 +129,10 @@ def window_command(
             [
                 f"Wrote {len(traces)} private window traces, their QA summaries, "
                 f"{CONTEXTS} and {AUDIT} in {output}",
-                *_counts(files[AUDIT], ("input_rows", "outside_rows", "window_rows")),
+                *_counts(
+                    files[AUDIT],
+                    ("input_rows", "outside_rows", "window_rows", "edge_truncated_spans"),
+                ),
             ]
         )
 
@@ -456,7 +459,37 @@ def _read_folder(folder: Path, *, want_contexts: bool) -> tuple[list[bytes], byt
         if CONTEXTS not in names:
             raise ValueError(f"{what} has no {CONTEXTS}")
         contexts = _read_entry(folder / CONTEXTS, f"{what}: {CONTEXTS}", base.MAX_SMALL_BYTES)
+    if AUDIT in names:
+        raw_audit = _read_entry(folder / AUDIT, AUDIT, base.MAX_SMALL_BYTES)
+        _check_window_order(raw_audit, list(seen), contexts)
     return traces, contexts
+
+
+def _check_window_order(raw: bytes, hashes: list[str], contexts: bytes | None) -> None:
+    """Catch an accidental reorder or mix of private files before freezing the pairing."""
+    from traffictwin.urban.protocol import read_json
+    from traffictwin.urban.windows import AUDIT_FORMAT
+
+    audit = read_json(raw)
+    rows = audit.get("windows")
+    if (
+        audit.get("format") != AUDIT_FORMAT
+        or not isinstance(rows, list)
+        or len(rows) != len(hashes)
+        or not all(isinstance(row, dict) for row in rows)
+    ):
+        raise ValueError("Invalid window audit or number of traces. Cut the windows again.")
+    for index, (row, file_hash) in enumerate(zip(rows, hashes, strict=True), 1):
+        if row.get("index") != index or row.get("trace_file_sha256") != file_hash:
+            raise ValueError(f"Trace {index} does not match its window audit. Check file order.")
+    if contexts is not None:
+        expected = {
+            "time_zone": audit.get("time_zone"),
+            "duration_s": audit.get("duration_s"),
+            "contexts": [row.get("context") for row in rows],
+        }
+        if read_json(contexts) != expected:
+            raise ValueError("The contexts do not match the window audit. Check file order.")
 
 
 def _read_entry(path: Path, what: str, limit: int) -> bytes:
@@ -550,7 +583,7 @@ def _counts(raw: bytes, keys: Sequence[str]) -> list[str]:
         data = json.loads(raw)
     except (ValueError, RecursionError):
         return []
-    return _whole_numbers(data, keys)
+    return _whole_numbers(base._mapping(data).get("counts", data), keys)
 
 
 def _whole_numbers(data: object, keys: Sequence[str]) -> list[str]:

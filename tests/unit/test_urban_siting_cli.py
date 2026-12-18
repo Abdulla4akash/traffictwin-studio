@@ -75,7 +75,9 @@ def _windows_dir(tmp_path: Path, count: int, name: str = "windows") -> Path:
     folder = tmp_path / name
     folder.mkdir()
     for file_name, data in _window_files(count).items():
-        _write(folder / file_name, data)
+        # A hand-prepared folder can have nonpadded names and has no cutter audit.
+        if file_name != "window-audit.json":
+            _write(folder / file_name, data)
     return folder
 
 
