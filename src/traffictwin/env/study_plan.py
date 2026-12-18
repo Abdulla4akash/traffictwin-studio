@@ -272,14 +272,10 @@ def freeze_study(
     )
 
 
-def _lock(
-    plan: StudyPlan,
-    mobility: Sequence[MobilityTrace],
-    artifact: bytes | None,
-    manifest: TrainingManifest | None,
-    parent_sha256: str | None,
-    amendment: str | None,
-) -> FrozenStudy:
+def study_inputs(
+    plan: StudyPlan, mobility: Sequence[MobilityTrace]
+) -> tuple[int, int, tuple[str, ...], Sequence[MobilityTrace]]:
+    """Check the execution budget and both full and within-horizon identities."""
     runs, total = _check_cost(plan, [_expected(plan, trace) for trace in mobility])
     windows = study_windows(plan, mobility)
     identities = tuple(mobility_content_sha256(trace) for trace in mobility)
@@ -288,6 +284,18 @@ def _lock(
         and len({mobility_content_sha256(t) for t in windows}) != len(mobility)
     ):
         raise ValueError("duplicate traffic trace in study window, even after renaming")
+    return runs, total, identities, windows
+
+
+def _lock(
+    plan: StudyPlan,
+    mobility: Sequence[MobilityTrace],
+    artifact: bytes | None,
+    manifest: TrainingManifest | None,
+    parent_sha256: str | None,
+    amendment: str | None,
+) -> FrozenStudy:
+    runs, total, identities, windows = study_inputs(plan, mobility)
     if ("learned" in plan.policies) != (artifact is not None):
         raise ValueError("learned policy requires a matching placement table and vice versa")
     if manifest is not None and artifact is None:

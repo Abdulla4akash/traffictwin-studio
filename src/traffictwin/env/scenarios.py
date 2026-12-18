@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from traffictwin.env.mobility import grid_mobility
 from traffictwin.env.model import Link, MobilityTrace, Rsu, Scenario, TaskClass, Workload
 
-_CLASSES = (
+DEFAULT_TASK_CLASSES = (
     TaskClass(name="T1", weight=0.5, cycles=30_000_000, size_bytes=20_000, deadline_ms=150),
     TaskClass(name="T2", weight=0.3, cycles=120_000_000, size_bytes=100_000, deadline_ms=300),
     TaskClass(
@@ -50,8 +50,9 @@ def scenario_from_mobility(
     duration_s: int,
     arrival_rate_per_vehicle_s: float = 0.5,
     description: str = "User scenario.",
+    classes: tuple[TaskClass, ...] = DEFAULT_TASK_CLASSES,
 ) -> Scenario:
-    """Build a scenario around recorded positions with the default workload."""
+    """Build a scenario around recorded positions and a weighted task mix."""
 
     return Scenario(
         name=name,
@@ -59,7 +60,7 @@ def scenario_from_mobility(
         duration_s=duration_s,
         mobility=mobility,
         rsus=rsus,
-        workload=Workload(arrival_rate_per_vehicle_s=arrival_rate_per_vehicle_s, classes=_CLASSES),
+        workload=Workload(arrival_rate_per_vehicle_s=arrival_rate_per_vehicle_s, classes=classes),
         link=Link(),
     )
 

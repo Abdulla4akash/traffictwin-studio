@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from itertools import product
 from statistics import fmean
 from typing import Any
 
 from traffictwin.env.bench import PolicySet, run_policy_set
 from traffictwin.env.holdout import TrainingManifest, check_holdout
-from traffictwin.env.model import EVIDENCE_LABEL, Link, MobilityTrace, Scenario
-from traffictwin.env.scenarios import scenario_from_mobility
+from traffictwin.env.model import EVIDENCE_LABEL, Link, MobilityTrace, Scenario, TaskClass
+from traffictwin.env.scenarios import DEFAULT_TASK_CLASSES, scenario_from_mobility
 from traffictwin.env.simulator import PlacementRequest, TaskOutcome, generate_tasks
 from traffictwin.env.study_analysis import analyse
 from traffictwin.env.study_plan import (
@@ -110,7 +110,12 @@ def _measure(
 
 
 def _cell(
-    plan: StudyPlan, mobility: MobilityTrace, variant: str, age: int, outage: bool
+    plan: StudyPlan,
+    mobility: MobilityTrace,
+    variant: str,
+    age: int,
+    outage: bool,
+    classes: tuple[TaskClass, ...] = DEFAULT_TASK_CLASSES,
 ) -> Scenario:
     scenario = scenario_from_mobility(
         "study",
@@ -118,6 +123,7 @@ def _cell(
         plan.rsus(),
         duration_s=plan.duration_s,
         arrival_rate_per_vehicle_s=plan.rate,
+        classes=classes,
     )
     # All variants use the same arrivals and fixed compute capacity.
     link = Link(
@@ -133,9 +139,15 @@ def _cell(
     )
 
 
-def _collect(
-    plan: StudyPlan, mobility: Sequence[MobilityTrace], artifact: bytes | None
+def collect_study_runs(
+    plan: StudyPlan,
+    mobility: Sequence[MobilityTrace],
+    artifact: bytes | None,
+    *,
+    classes: tuple[TaskClass, ...] = DEFAULT_TASK_CLASSES,
+    on_run: Callable[[dict[str, Any], Sequence[TaskOutcome], MobilityTrace], None] | None = None,
 ) -> list[dict[str, Any]]:
+    """Run a checked design, optionally aggregating each task cohort before releasing it."""
     table = read_record(PlacementTable, artifact) if artifact is not None else None
 
     def learned(request: PlacementRequest) -> str:
@@ -150,11 +162,11 @@ def _collect(
     for index, trace in enumerate(mobility):
         # The legacy single-run summariser rejects an empty workload. Preserve
         # the planned cell here with an explicit zero denominator and no rate.
-        template = _cell(plan, trace, plan.variants[0], 0, False)
+        template = _cell(plan, trace, plan.variants[0], 0, False, classes)
         empty = {seed for seed in plan.seeds(index) if not generate_tasks(template, seed)}
         expected: dict[int, str] = {}
         for variant, outage, age in product(plan.variants, outage_states, plan.ages_ms):
-            scenario = _cell(plan, trace, variant, age, outage)
+            scenario = _cell(plan, trace, variant, age, outage, classes)
             fingerprint = scenario.fingerprint()
             for seed in plan.seeds(index):
                 for policy in policies:
@@ -178,6 +190,8 @@ def _collect(
                             **row,
                         }
                     )
+                    if on_run is not None:
+                        on_run(rows[-1], outcomes, trace)
     return rows
 
 
@@ -266,7 +280,7 @@ def run_study(
     expected = _lock(plan, mobility, artifact, manifest, frozen.parent_sha256, frozen.amendment)
     if frozen != expected:
         raise ValueError("inputs differ from frozen protocol. Supply the original inputs or amend")
-    rows = _collect(plan, mobility, artifact)
+    rows = collect_study_runs(plan, mobility, artifact)
     if len(rows) != frozen.run_count:
         raise ValueError("study missing a scheduled run")
     report = {
