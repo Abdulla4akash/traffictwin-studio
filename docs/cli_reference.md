@@ -1181,7 +1181,15 @@ The Studio extra provides `traffictwin mobility import` and `mobility check` for
 local positions and detector counts. Start with `traffictwin study example --output inputs`.
 Use `study freeze`, `study run`, `study export` and `study verify` in order.
 The [urban study workflow](urban_studies.md) includes complete commands, file
-schemas and a standalone reanalysis.
+schemas and a standalone reanalysis. Use `study audit` to check the arithmetic
+of a verified package and screen small counts.
+
+For a [site comparison](siting_studies.md), start with `traffictwin siting example`.
+Use `mobility window` to prepare the private traces and `siting freeze` to
+bind two to four plans to the same workload. Add `--pairwise` at freeze
+time to compare every pair. The remaining commands are `siting run`,
+`siting export`, `siting verify` and `siting audit`. Keep the single-plan
+and site comparison package formats separate.
 
 ## Standalone Synthetic Commands
 

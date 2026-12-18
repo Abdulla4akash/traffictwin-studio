@@ -10,6 +10,10 @@ by zone, time of day and serving area.
 A sample of buses describes those buses. Penetration alone cannot make it
 represent other travellers.
 
+To vary the infrastructure, [compare two to four site plans](siting_studies.md).
+That workflow can also split one long recording into private traces for
+reuse here.
+
 ## Start in Studio
 
 From a source checkout run `uv run traffictwin start`. An installed wheel needs
@@ -31,6 +35,17 @@ For your own data, choose **My local files** and download the six templates.
 Process each recording separately. Choose **Use processed trace.json files** for
 a set of recordings and check the numbered order against the contexts in
 `settings.json`. Even identically named files have distinct content fingerprints.
+
+To repeat a saved design with processed files, select **Use a saved protocol**. Supply the original
+protocol and upload the processed traces in any order. **Check traces against
+protocol** matches the content digests and restores the frozen order. A missing,
+changed or duplicate input prevents a run. Review the match table before running.
+
+Choose **Check disclosure** to screen for small counts before sharing. To
+check the internal arithmetic of an exported study, use **Recalculate from
+the package tables**. This checks the run grid, class and spatial counts and
+recomputes the paired results from aggregates. It cannot authenticate the
+private trajectories or certify that disclosure is safe.
 
 **Keep mobility private.** Use a trusted local instance. The Studio server
 receives uploaded files. Raw positions, detector records, converted CSV and
@@ -58,6 +73,7 @@ uv run traffictwin study run --protocol protocol.json \
   --trace private/trace.json --output report.json
 uv run traffictwin study export --report report.json --output study.zip
 uv run traffictwin study verify study.zip
+uv run traffictwin study audit study.zip --min-offers 5 --output audit.json
 python examples/reanalyse_urban_study.py study.zip
 ```
 

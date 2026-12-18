@@ -33,6 +33,11 @@ with your own roadside sites, detector counts and district boundaries. Map chang
 in on-time service, compare independent days and share a verifiable ZIP without
 individual trajectories. The local Studio and CLI include a synthetic example.
 
+Deciding between a new site and a capacity upgrade? [Compare site plans](docs/siting_studies.md)
+on the same journeys. Split one recording into study windows, inspect coverage
+before simulation and compare up to four alternatives including the reference.
+The five-day example includes a standalone check of the results.
+
 ## Start locally
 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git installed, run this command from the folder where you want to keep your work.
@@ -78,6 +83,7 @@ These deterministic examples demonstrate the software. Several inputs change tog
 | Test offloading and roadside capacity | [Compare matched tasks under a budget](docs/queue_planner.md#plan-under-a-budget) |
 | Run and reproduce a paired benchmark | [Benchmarks in Studio](docs/user_guide.md#compare-scheduling-policies) |
 | Compare placement across independent traffic traces | [Freeze and run a trace study](docs/trace_studies.md) |
+| Compare infrastructure changes on matched local journeys | [Compare site plans](docs/siting_studies.md) |
 | Compare my own scheduling policy with baselines | [Open simulation core](docs/open_core.md) |
 | Select vehicles on a SUMO lane map | [Replay network and floating car data](docs/queue_planner.md#replay-sumo-trajectories) |
 | Create a new synthetic run | [Scenario Builder](examples/README.md#create-your-own-run) |

@@ -49,6 +49,8 @@ GUIDES = [
     "docs/deployment.md",
     "docs/user_guide.md",
     "docs/queue_planner.md",
+    "docs/urban_studies.md",
+    "docs/siting_studies.md",
     "docs/integration/sumo_output_adapter.md",
     "docs/integration/sumo_controlled_execution.md",
     "docs/v07_usage.md",

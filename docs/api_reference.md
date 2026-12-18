@@ -4,6 +4,43 @@ This reference lists the principal public Python interfaces implemented in the c
 
 Generated JSON schemas are available at [reference/generated/pydantic_schemas.json](reference/generated/pydantic_schemas.json).
 
+## Local site comparisons
+
+Use the Studio extra for [site studies](siting_studies.md). All files here
+are bytes in memory. A real recording, the window files and the processed
+traces must stay private. Review `frozen["support.csv"]` and
+`frozen["resolution.json"]` before simulation.
+
+```python
+from traffictwin.urban.siting import combine_settings, freeze_siting, run_siting
+from traffictwin.urban.siting_example import siting_files
+from traffictwin.urban.siting_package import export_siting, freeze_files, verify_siting
+from traffictwin.urban.windows import cut_windows
+
+data = siting_files()
+windows = cut_windows(
+    data["mobility.csv"], data["manifest.json"], data["windows.csv"],
+    time_zone="Europe/London",
+)
+traces = [windows[name] for name in sorted(windows) if name.startswith("trace-")]
+settings = combine_settings(data["settings.json"], windows["contexts.json"])
+plans = [(label, data[label + ".csv"]) for label in ("baseline", "upgrade", "extension")]
+protocol = freeze_siting(
+    settings, traces, plans, classes=data["classes.csv"],
+    groups=data["zone_groups.csv"], pairwise=True,
+)
+frozen = freeze_files(protocol)
+report = run_siting(frozen["protocol.json"], traces)
+package = export_siting(report)
+assert verify_siting(package)["runs"] == 60
+```
+
+Use `traffictwin.urban.siting_package.load_verified_siting(package)` to
+recover the verified aggregate report and `traffictwin.urban.disclosure.siting_disclosure(report)`
+to screen small counts. For a [single-plan study](urban_studies.md), use
+`traffictwin.urban.replay.match_protocol` to resolve processed traces in
+the saved order and `traffictwin.urban.audit.audit_package` for a consistency check.
+
 ## Domain And Configuration
 
 ### `ScenarioSeed`

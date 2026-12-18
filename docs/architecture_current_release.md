@@ -19,6 +19,15 @@ The package writer accepts aggregate schemas only. Detector comparison operates
 separately on mobility and measured counts. All placement results remain
 simulated and exploratory.
 
+[Site comparisons](siting_studies.md) add an optional v2 protocol over the
+same single-plan studies. The window importer produces private v1 traces.
+The siting service shares the matched workload across plans, checks support
+before running and observes each run for aggregate site service. The
+`siting` commands and the Studio view share the same engine and package
+verification. The [standalone script](../examples/reanalyse_siting.py)
+rebuilds point estimates from exported cells without importing TrafficTwin.
+The v1 verifier remains separate.
+
 ### Preservation
 
 The tag `archive/with-producer-material-2026-12-17` identifies the original research tree at `7203061c1b91f716371d0fbf181629e465b6331c`. Consult that revision for the historical notices and immutable archive verifier. The maintained [release receipt](quality/hold/e3_release_receipt.json) and [traceability record](quality/hold/e3_product_traceability.json) retain the execution hold. The product verifier checks these records and the distribution boundary.

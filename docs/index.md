@@ -14,6 +14,7 @@ TrafficTwin lets you compare two runs, inspect the inputs behind a change and tr
 | Run my first benchmark | [Your first benchmark](getting_started.md) | [Link and compute model](link_and_compute_model.md) |
 | Compare schedulers on matched workloads | [Run Benchmarks](user_guide.md#compare-scheduling-policies) | [Reproduce a comparison](open_core.md) |
 | Compare service across districts and days | [Local urban studies](urban_studies.md) | [Four-day example](../examples/urban_corridor.py) · [Verify the estimates](../examples/reanalyse_urban_study.py) |
+| Add capacity or extend coverage | [Compare site plans](siting_studies.md) | [Recompute the differences](../examples/reanalyse_siting.py) |
 | Compare placement across traffic traces | [Trace studies](trace_studies.md) | [Example settings](../examples/trace_study.json) |
 | Test my own scheduling policy | [Open simulation core](open_core.md) | [First policy example](../examples/my_first_policy.py) |
 | Investigate a deadline | [Read a task](queue_planner.md#read-a-task-record) | [Test changes under a budget](queue_planner.md#plan-under-a-budget) |
