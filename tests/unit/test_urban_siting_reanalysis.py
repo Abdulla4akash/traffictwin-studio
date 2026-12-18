@@ -226,9 +226,14 @@ def members(
     trace_means: TraceMeans = TRACE_MEANS,
     effects: Effects = EFFECTS,
     status_of: Callable[[float | None, str], str] = legacy_status,
+    plans: tuple[str, ...] = ("baseline", "upgrade"),
+    published: Mapping[tuple[str, str], tuple[TraceMeans, Effects]] | None = None,
 ) -> dict[str, str]:
+    """Build package members; ``published`` maps ``(plan, reference)`` to its rows."""
+    if published is None:
+        published = {("upgrade", "baseline"): (trace_means, effects)}
     cells: list[list[Any]] = []
-    for plan in ("baseline", "upgrade"):
+    for plan in plans:
         for trace in range(1, len(contexts) + 1):
             for index in range(SEEDS_PER_TRACE):
                 seed = seed_of(trace, index)
@@ -238,7 +243,7 @@ def members(
                         for idx, bin_start_us in enumerate(BINS):
                             b_off = offered // 2 + idx * (offered % 2)
                             b_on = on_time // 2 + idx * (on_time % 2)
-                            ingress = "rsu-01" if (plan == "upgrade" and b_off > 0) else ""
+                            ingress = "rsu-01" if (plan != plans[0] and b_off > 0) else ""
                             off_local = b_off if ingress == "" else 0
                             off_v2i = b_off - off_local
                             rate = b_on / b_off if b_off else None
@@ -282,45 +287,50 @@ def members(
             f"{contexts[t - 1][1]}/{contexts[t - 1][2]}",
             t,
             contexts[t - 1][3],
-            "upgrade",
-            "baseline",
+            plan,
+            reference,
             policy,
             0,
             "independent",
             "false",
             value,
         ]
-        for (policy, scope, zone_id, group_set, group), values in trace_means.items()
+        for (plan, reference), (pair_means, _) in published.items()
+        for (policy, scope, zone_id, group_set, group), values in pair_means.items()
         if include_groups or scope != "group"
         for t, value in values.items()
     ]
 
     effect_rows: list[list[Any]] = []
-    for (policy, scope, zone_id, group_set, group, stratum), (mean, n_units) in effects.items():
-        if not include_groups and scope == "group":
-            continue
-        effect_rows.append(
-            [
-                scope,
-                zone_id,
-                group_set,
-                group,
-                stratum,
-                "upgrade",
-                "baseline",
-                policy,
-                0,
-                "independent",
-                "false",
-                mean,
-                n_units,
-                status_of(mean, stratum),
-                None,
-                None,
-                None,
-                None,
-            ]
-        )
+    for (plan, reference), (_, pair_effects) in published.items():
+        for (policy, scope, zone_id, group_set, group, stratum), (
+            mean,
+            n_units,
+        ) in pair_effects.items():
+            if not include_groups and scope == "group":
+                continue
+            effect_rows.append(
+                [
+                    scope,
+                    zone_id,
+                    group_set,
+                    group,
+                    stratum,
+                    plan,
+                    reference,
+                    policy,
+                    0,
+                    "independent",
+                    "false",
+                    mean,
+                    n_units,
+                    status_of(mean, stratum),
+                    None,
+                    None,
+                    None,
+                    None,
+                ]
+            )
 
     settings = {
         "format": "traffictwin.urban.settings.v1",
@@ -356,7 +366,7 @@ def members(
             "expected_tasks": 5.0,
             "low_support": False,
         }
-        for plan in ("baseline", "upgrade")
+        for plan in plans
         for trace in range(1, len(contexts) + 1)
         for zone in ZONES
         for bin_start_us in BINS
@@ -375,7 +385,7 @@ def members(
         "evidence": "SIMULATED_EXPLORATORY",
         "mobility_source_class": "synthetic",
         "protocol_sha256": "0" * 64,
-        "reference": "baseline",
+        "reference": plans[0],
         "plans": [
             {
                 "plan": plan,
@@ -386,7 +396,7 @@ def members(
                     "run_count": 4 * len(contexts),
                 },
             }
-            for number, plan in enumerate(("baseline", "upgrade"))
+            for number, plan in enumerate(plans)
         ],
         "groups": groups,
         "min_spans": 5,
@@ -995,3 +1005,184 @@ def test_row_cap_applies_while_reading(monkeypatch: pytest.MonkeyPatch) -> None:
         tool.read_table(f"{head}\n{full_width * 1000}".encode(), "cells.csv", tool.CELL_COLUMNS)
     with pytest.raises(ValueError, match="cells.csv has more than 5 rows"):
         tool.reanalyse(pack(files))
+
+
+# Optional pairwise comparisons --------------------------------------------------------
+
+THREE_PLANS = ("baseline", "upgrade", "dense")
+# Every plan serves z1 at 10 offers per run: baseline 5, upgrade 8 and dense 9 on time.
+Z1_ON_TIME = {"baseline": 5, "upgrade": 8, "dense": 9}
+PAIRWISE = (("upgrade", "baseline"), ("dense", "baseline"), ("dense", "upgrade"))
+
+
+def three_plan_counts(plan: str, trace: int, index: int, policy: str, zone: str) -> tuple[int, int]:
+    if zone == "z1":
+        return (10, Z1_ON_TIME[plan])
+    return (10, 5) if zone == "z2" else (10, 4)
+
+
+def pair_rows(plan: str, reference: str, n_blocks: int) -> tuple[TraceMeans, Effects]:
+    """Hand-worked ``plan - reference`` rows: z1 lift d over 10 offers, core /20, overall /30."""
+    lift = Z1_ON_TIME[plan] - Z1_ON_TIME[reference]
+    values = {
+        ("overall", "", "", ""): lift / 30,
+        ("zone", "z1", "", ""): lift / 10,
+        ("zone", "z2", "", ""): 0.0,
+        ("zone", "outside", "", ""): 0.0,
+        ("group", "", "tier", "core"): lift / 20,
+        ("group", "", "tier", "outside"): 0.0,
+    }
+    trace_means = {
+        (policy, *scope): dict.fromkeys(range(1, n_blocks + 1), value)
+        for policy in POLICIES
+        for scope, value in values.items()
+    }
+    effects = {
+        (policy, *scope, stratum): (value, n_blocks)
+        for policy in POLICIES
+        for scope, value in values.items()
+        for stratum in ("", "weekday/am")
+    }
+    return trace_means, effects
+
+
+def three_plan_members(
+    pairs: tuple[tuple[str, str], ...] = PAIRWISE, *, pairwise: bool | None = True
+) -> dict[str, str]:
+    """Three plans in three complete blocks publishing ``pairs``; ``None`` omits the flag."""
+    n_blocks = 3
+    files = members(
+        contexts=[(f"2026-03-0{n + 2}", "weekday", "am", f"B{n}") for n in range(n_blocks)],
+        weights={"weekday/am": 1.0},
+        counts=three_plan_counts,
+        status_of=lambda mean, stratum: "available",
+        plans=THREE_PLANS,
+        published={pair: pair_rows(*pair, n_blocks) for pair in pairs},
+    )
+    if pairwise is None:
+        return files
+    return with_protocol(files, lambda p: p.update(pairwise=pairwise))
+
+
+def test_pairwise_recomputes_every_later_minus_earlier_plan() -> None:
+    # 6 scopes x 3 comparisons x 2 policies x (weighted + 1 stratum) and x 3 traces.
+    assert tool.reanalyse(pack(three_plan_members())) == {
+        "plans": 2,
+        "effects": 72,
+        "trace_means": 108,
+        "unavailable": 0,
+        "comparisons": 3,
+    }
+    design = tool.read_protocol(three_plan_members()["protocol.json"].encode())
+    assert design.reference == "baseline"
+    assert design.comparisons() == PAIRWISE
+
+    # Four plans give six ordered comparisons; the default keeps the reference only.
+    four = tool.ProtocolDesign(**{**vars(design), "plans": ("a", "b", "c", "d")})
+    assert four.comparisons() == (
+        ("b", "a"),
+        ("c", "a"),
+        ("c", "b"),
+        ("d", "a"),
+        ("d", "b"),
+        ("d", "c"),
+    )
+    reference_only = tool.ProtocolDesign(**{**vars(design), "pairwise": False})
+    assert reference_only.comparisons() == (("upgrade", "baseline"), ("dense", "baseline"))
+
+
+def test_pairwise_sign_is_later_minus_earlier() -> None:
+    files = three_plan_members()
+    line = "zone,z1,,,,dense,upgrade,ingress,0,independent,false,"
+    assert files["effects.csv"].count(line + "0.1,3,available") == 1
+    flipped = edit(files, "effects.csv", line + "0.1,3,", line + "-0.1,3,")
+    with pytest.raises(tool.MismatchError, match=r"(?s)1 disagreement.*effects.csv: mean differs"):
+        tool.reanalyse(pack(flipped))
+
+
+def test_default_three_plans_compare_reference_only() -> None:
+    reference_pairs = PAIRWISE[:2]
+    assert tool.reanalyse(pack(three_plan_members(reference_pairs, pairwise=None))) == {
+        "plans": 2,
+        "effects": 48,
+        "trace_means": 72,
+        "unavailable": 0,
+    }
+    # Without the flag a published later-minus-earlier pair is undeclared.
+    with pytest.raises(tool.MismatchError, match="comparison dense minus upgrade is not declared"):
+        tool.reanalyse(pack(three_plan_members(pairwise=None)))
+    # With the flag the reference-only tables lack a declared pair.
+    with pytest.raises(tool.MismatchError, match="comparison dense minus upgrade is missing"):
+        tool.reanalyse(pack(three_plan_members(reference_pairs)))
+
+
+@pytest.mark.parametrize("value", [False, None, 1, "true", [True], {"enabled": True}])
+def test_pairwise_flag_must_be_strictly_true_when_present(value: object) -> None:
+    with pytest.raises(ValueError, match="pairwise must be true when present"):
+        files = with_protocol(three_plan_members(pairwise=None), lambda p: p.update(pairwise=value))
+        tool.reanalyse(pack(files))
+
+
+def test_pairwise_rejects_reversed_missing_and_duplicate_pairs() -> None:
+    reversed_pair = (*PAIRWISE[:2], ("upgrade", "dense"))
+    with pytest.raises(tool.MismatchError) as caught:
+        tool.reanalyse(pack(three_plan_members(reversed_pair)))
+    text = str(caught.value)
+    assert "comparison dense minus upgrade is missing" in text
+    assert "comparison upgrade minus dense is not declared" in text
+
+    # A pair repeated against itself is not a comparison.
+    self_pair = (*PAIRWISE, ("dense", "dense"))
+    with pytest.raises(tool.MismatchError, match="comparison dense minus dense is not declared"):
+        tool.reanalyse(pack(three_plan_members(self_pair)))
+
+    # One row of an otherwise complete pair is still caught row by row.
+    files = three_plan_members()
+    line = "zone,z1,,,weekday/am,dense,upgrade,ingress,0,independent,false,0.1,3,available,,,,\n"
+    with pytest.raises(tool.MismatchError, match="expected row .* is missing"):
+        tool.reanalyse(pack(edit(files, "effects.csv", line, "")))
+    with pytest.raises(ValueError, match="effects.csv row .* repeats a row"):
+        tool.reanalyse(pack({**files, "effects.csv": files["effects.csv"] + line}))
+
+    trace_line = next(
+        row + "\n"
+        for row in files["trace_means.csv"].splitlines()
+        if ",dense,upgrade,least-loaded," in row
+    )
+    with pytest.raises(ValueError, match="trace_means.csv row .* repeats a row"):
+        tool.reanalyse(pack({**files, "trace_means.csv": files["trace_means.csv"] + trace_line}))
+
+
+def test_expected_table_size_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    files = {name: data.encode() for name, data in three_plan_members().items()}
+    design = tool.read_protocol(files["protocol.json"])
+    overall, zones = tool.read_cells(files["cells.csv"], design)
+    # Pairwise: 6 scopes x 3 comparisons x 2 policies x 3 traces = 108 trace means.
+    monkeypatch.setattr(tool, "MAX_ROWS", 107)
+    with pytest.raises(ValueError, match="implies tables of more than 107 rows"):
+        tool.recompute(design, overall, zones)
+    monkeypatch.setattr(tool, "MAX_ROWS", 108)
+    assert len(tool.recompute(design, overall, zones)[0]) == 108
+    # The same grid compared with the reference only implies 72 rows.
+    monkeypatch.setattr(tool, "MAX_ROWS", 72)
+    reference_only = tool.ProtocolDesign(**{**vars(design), "pairwise": False})
+    assert len(tool.recompute(reference_only, overall, zones)[0]) == 72
+
+
+def test_pairwise_cli_and_row_order_invariance(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = three_plan_members()
+    shuffled = dict(files)
+    for name in ("cells.csv", "trace_means.csv", "effects.csv"):
+        head, *rows = files[name].splitlines(keepends=True)
+        shuffled[name] = head + "".join(reversed(rows))
+    assert tool.reanalyse(pack(shuffled)) == tool.reanalyse(pack(files))
+
+    package = tmp_path / "pairwise.zip"
+    package.write_bytes(pack(shuffled))
+    assert tool.main([str(package)]) == 0
+    assert capsys.readouterr().out.startswith(
+        "PASS: 72 effect rows and 108 trace means across 2 candidate plan(s) in 3 pairwise "
+        "comparison(s) match recomputed point estimates"
+    )

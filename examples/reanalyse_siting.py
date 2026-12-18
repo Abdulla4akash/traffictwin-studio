@@ -28,10 +28,16 @@ What is checked and recomputed from ``protocol.json`` and ``cells.csv``:
    ``(trace, seed, age_ms, variant, outage, zone_id, bin_start_us)`` across
    every plan and policy before any rate is computed.
 3. For each scope (``overall``, each zone, and each ``(group_set, group)``),
-   candidate plan, policy, condition, trace and seed, compute ``on_time /
-   offered`` (candidate) minus ``on_time / offered`` (reference) on the matched
+   comparison, policy, condition, trace and seed, compute ``on_time /
+   offered`` (plan) minus ``on_time / offered`` (reference) on the matched
    workload. If either offered count is zero, the paired difference is missing
-   (never zero).
+   (never zero). By default the comparisons are each candidate minus the
+   reference (the first plan). Only when ``protocol.json`` sets ``"pairwise":
+   true`` (the field must be omitted otherwise) are the comparisons every later
+   plan minus every earlier plan, in declared order: plans ``A, B, C`` give
+   ``B-A``, ``C-A`` and ``C-B``, each published with ``plan`` the later and
+   ``reference`` the earlier plan. Every comparison must appear exactly once per
+   scope, policy and condition; missing, undeclared or repeated comparisons fail.
 4. Trace mean: equal-weight mean of paired seed differences (missing if any
    seed difference is missing).
 5. Block-stratum mean: equal-weight mean of trace means in that block and
@@ -194,6 +200,21 @@ class ProtocolDesign:
     blocks_per_stratum: dict[str, int]
     n_blocks: int
     complete_blocks: bool
+    pairwise: bool = False
+
+    def comparisons(self) -> tuple[tuple[str, str], ...]:
+        """Ordered ``(plan, reference)`` pairs whose ``plan - reference`` difference is published.
+
+        Default: every candidate against the reference. Pairwise: every later plan against
+        every earlier plan, so ``A, B, C`` gives ``(B, A), (C, A), (C, B)``.
+        """
+        if not self.pairwise:
+            return tuple((candidate, self.reference) for candidate in self.candidates)
+        return tuple(
+            (self.plans[later], self.plans[earlier])
+            for later in range(1, len(self.plans))
+            for earlier in range(later)
+        )
 
     def runs(self) -> set[PlanRunKey]:
         """Every (plan, trace, seed, policy, condition) run the settings imply."""
@@ -565,6 +586,12 @@ def read_protocol(raw: bytes) -> ProtocolDesign:
     if protocol.get("format") != PROTOCOL_FORMAT:
         raise ValueError(f"protocol.json format must be {PROTOCOL_FORMAT}")
     reference = _check_json_label(protocol.get("reference"), "protocol.reference")
+    # Canonical protocols omit the field unless pairwise comparisons were declared.
+    pairwise = protocol.get("pairwise", False)
+    if pairwise is not True and "pairwise" in protocol:
+        raise ValueError(
+            "protocol.pairwise must be true when present; omit it for reference comparisons"
+        )
     entries = _check_json_list(protocol.get("plans"), "protocol.json plans", MIN_PLANS, MAX_PLANS)
     parts = [_frozen_part(entry, index) for index, entry in enumerate(entries)]
     plans = tuple(name for name, _, _ in parts)
@@ -605,6 +632,7 @@ def read_protocol(raw: bytes) -> ProtocolDesign:
         blocks_per_stratum={stratum: len(blocks) for stratum, blocks in strata.items()},
         n_blocks=len(every_block),
         complete_blocks=all(blocks == every_block for blocks in strata.values()),
+        pairwise=pairwise is True,
     )
 
 
@@ -722,6 +750,13 @@ def recompute(
     design: ProtocolDesign, overall: Counts, zones: dict[str, Counts]
 ) -> tuple[dict[TraceKey, float | None], dict[EffectKey, Expected]]:
     """Independently recompute all v2 trace means, effect point estimates and statuses."""
+    comparisons = design.comparisons()
+    # Published tables cannot hold more than MAX_ROWS rows, so refuse larger grids up front.
+    per_trace = (1 + len(design.zones) + len(design.groups)) * len(comparisons)
+    per_trace *= len(design.policies) * len(design.conditions)
+    if per_trace * max(len(design.traces), len(design.weights) + 1) > MAX_ROWS:
+        raise ValueError(f"protocol.json implies tables of more than {MAX_ROWS} rows")
+
     all_run_keys = list(overall)
     weight_sum = math.fsum(design.weights.values())
 
@@ -734,9 +769,8 @@ def recompute(
 
     trace_rows: dict[TraceKey, float | None] = {}
     effect_rows: dict[EffectKey, Expected] = {}
-    ref = design.reference
-    for (scope, zone_id, group_set, group, data), cand, policy, cond in product(
-        scopes, design.candidates, design.policies, design.conditions
+    for (scope, zone_id, group_set, group, data), (cand, ref), policy, cond in product(
+        scopes, comparisons, design.policies, design.conditions
     ):
         label = (cand, ref, policy, *cond)
         by_cell: dict[str, dict[str, list[float | None]]] = defaultdict(lambda: defaultdict(list))
@@ -809,6 +843,16 @@ def _compare_keys(name: str, expected: set[Any], published: set[Any], problems: 
         problems.append(f"{name}: unexpected row {key}")
 
 
+def _compare_pairs(
+    name: str, expected: set[tuple[str, str]], published: set[tuple[str, str]], problems: list[str]
+) -> None:
+    """Name whole missing or undeclared ``plan - reference`` comparisons before row detail."""
+    for plan, reference in sorted(expected - published):
+        problems.append(f"{name}: comparison {plan} minus {reference} is missing")
+    for plan, reference in sorted(published - expected):
+        problems.append(f"{name}: comparison {plan} minus {reference} is not declared")
+
+
 def check_trace_means(
     raw: bytes,
     expected: dict[TraceKey, float | None],
@@ -838,6 +882,12 @@ def check_trace_means(
             raise ValueError(f"{where} repeats a row")
         published[key] = _parse_fraction(row["mean"], f"{where}.mean")
 
+    _compare_pairs(
+        "trace_means.csv",
+        {(key[7], key[8]) for key in expected},
+        {(key[7], key[8]) for key in published},
+        problems,
+    )
     _compare_keys("trace_means.csv", set(expected), set(published), problems)
     for key in sorted(set(expected) & set(published), key=repr):
         if not _same(expected[key], published[key]):
@@ -873,6 +923,12 @@ def check_effects(raw: bytes, expected: dict[EffectKey, Expected], problems: lis
             status,
         )
 
+    _compare_pairs(
+        "effects.csv",
+        {(key[5], key[6]) for key in expected},
+        {(key[5], key[6]) for key in published},
+        problems,
+    )
     _compare_keys("effects.csv", set(expected), set(published), problems)
     for key in sorted(set(expected) & set(published), key=repr):
         value, n_units, status = expected[key]
@@ -891,9 +947,10 @@ def check_effects(raw: bytes, expected: dict[EffectKey, Expected], problems: lis
 def reanalyse(raw: bytes) -> dict[str, int]:
     """Recompute and verify all point estimates in a v2 urban siting ZIP.
 
-    Returns counts ``{"plans", "effects", "trace_means", "unavailable"}``.
-    Raises ``MismatchError`` on numerical/structural table disagreements and
-    ``ValueError`` on malformed or incomplete inputs.
+    Returns counts ``{"plans", "effects", "trace_means", "unavailable"}``, plus
+    ``"comparisons"`` only for a pairwise protocol. Raises ``MismatchError`` on
+    numerical/structural table disagreements and ``ValueError`` on malformed or
+    incomplete inputs.
     """
     members = read_members(raw)
     design = read_protocol(members["protocol.json"])
@@ -907,12 +964,15 @@ def reanalyse(raw: bytes) -> dict[str, int]:
         raise MismatchError(
             f"{len(problems)} disagreement(s) with the published tables:\n  {shown}"
         )
-    return {
+    result = {
         "plans": len(design.candidates),
         "effects": len(effect_rows),
         "trace_means": len(trace_rows),
         "unavailable": sum(value is None for value, _, _ in effect_rows.values()),
     }
+    if design.pairwise:
+        result["comparisons"] = len(design.comparisons())
+    return result
 
 
 def main(argv: list[str]) -> int:
@@ -932,9 +992,10 @@ def main(argv: list[str]) -> int:
     except OSError:
         print("FAIL: Package file could not be read", file=sys.stderr)
         return 1
+    pairs = f" in {result['comparisons']} pairwise comparison(s)" if "comparisons" in result else ""
     print(
         f"PASS: {result['effects']} effect rows and {result['trace_means']} trace means "
-        f"across {result['plans']} candidate plan(s) match recomputed point estimates "
+        f"across {result['plans']} candidate plan(s){pairs} match recomputed point estimates "
         f"({result['unavailable']} unavailable due to zero denominator). "
         "Verifies point estimates only, not package integrity or uncertainty; "
         "results remain simulated and exploratory."
