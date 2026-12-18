@@ -116,7 +116,6 @@ def render() -> None:
         "Policy sets run on identical vehicles and tasks for each seed, and every one is "
         "compared with the first (the baseline)."
     )
-    st.info(SCOPE_STATEMENT)
     view = st.segmented_control(
         "Benchmark view",
         (SINGLE_VIEW, STUDY_VIEW),
@@ -130,6 +129,7 @@ def render() -> None:
         _keep_single_trace_settings()
         render_study_panel()
         return
+    st.info(SCOPE_STATEMENT)
     with st.expander("Model limitations"):
         limitations = st.empty()
         st.caption(

@@ -178,7 +178,7 @@ def freeze_urban(
 ) -> dict[str, Any]:
     """Check a design and bind processed traces and settings without executing a policy."""
     design = Design(
-        settings=read_record(Settings, settings),
+        settings=read_record(Settings, canonical(read_json(settings))),
         sites=parse_sites(sites),
         classes=parse_classes(classes),
         polygons=read_json(zones) if zones is not None else None,

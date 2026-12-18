@@ -307,12 +307,23 @@ def _scan_line(active: set[_Edge], y: float) -> set[int]:
     inside: dict[int, set[int]] = {}
     occupied: set[int] = set()
     seen: set[int] = set()
-    for x in sorted(cuts):
+    # A subdivision on one side of a straight shared edge changes the
+    # rounding of its intersection. Group numerical noise well below the
+    # millimetre precision of trajectory inputs.
+    positions = sorted(cuts)
+    i = 0
+    while i < len(positions):
+        x = positions[i]
+        events = cuts[x]
+        i += 1
+        while i < len(positions) and math.isclose(x, positions[i], rel_tol=4e-15, abs_tol=1e-9):
+            events.extend(cuts[positions[i]])
+            i += 1
         # Cross coincident edges together. An island exactly filling a
         # neighbouring ward's hole is legal; two filled exteriors are not.
-        for polygon, ring in cuts[x]:
+        for polygon, ring in events:
             inside.setdefault(polygon, set()).symmetric_difference_update({ring})
-        for polygon, _ in cuts[x]:
+        for polygon, _ in events:
             rings = inside[polygon]
             if rings and (0 not in rings or len(rings) > 2):
                 raise ValueError("polygon hole outside its exterior or overlapping another hole")

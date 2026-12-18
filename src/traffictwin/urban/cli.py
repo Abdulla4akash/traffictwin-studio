@@ -335,7 +335,7 @@ def _describe(exc: BaseException) -> str:
             items = []
         text = "; ".join(items) or "invalid input"
     elif isinstance(exc, OSError) and exc.strerror:
-        text = exc.strerror if exc.filename is None else f"{exc.strerror}: {exc.filename}"
+        text = exc.strerror
     else:
         text = str(exc) or type(exc).__name__
     text = "".join(char if char.isprintable() else " " for char in text)
@@ -439,11 +439,17 @@ def _write_private(path: Path, data: bytes) -> None:
     descriptor = os.open(
         path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), _FILE_MODE
     )
-    with os.fdopen(descriptor, "wb") as handle:
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.chmod(path, _FILE_MODE)
+    # Clean up only after our own O_EXCL succeeded. A collision must never
+    # remove someone else's file, even when the failure happens mid-write.
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(path, _FILE_MODE)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
 
 
 def _publish_file(path: Path, data: bytes) -> None:

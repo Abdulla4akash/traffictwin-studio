@@ -16,8 +16,9 @@ position are dropped and counted; a repeat with another position is an error.
 Each vehicle is cut wherever it is silent for longer than ``gap_ceiling_s``.
 Every piece is resampled by straight-line interpolation onto the regular grid
 ``k * step_s`` seconds after the start. A piece that reaches no grid time is
-dropped and counted. A step between two samples that implies more than
-``speed_flag_mps`` is counted and kept: the flag never removes data.
+dropped and counted. A kept original sample supplies a grid position or an
+interpolation endpoint. Unused sub-step samples count as off-grid drops. A
+speed flag by itself never removes data.
 
 **Spans, not vehicles.** Each retained piece is one *span* named ``span-000001``
 onwards in an order that depends only on the processed positions. No input
@@ -97,7 +98,7 @@ LIMITATIONS = (
     "the gap ceiling, not map-matched paths, in the metres of the declared EPSG. A "
     "vehicle silent for longer than the ceiling ends its span one step after its last "
     "grid position and returns as a new span, so spans are not vehicles. Speed flags "
-    "are counted and the flagged samples are kept."
+    "are diagnostic only. Samples unused by the grid count as off-grid drops."
 )
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -164,6 +165,8 @@ class MobilityManifest(_Strict):
 
     @model_validator(mode="after")
     def _planar_metres(self) -> Self:
+        if self.step_s > self.gap_ceiling_s:
+            raise ValueError("step_s must not exceed gap_ceiling_s")
         _metric_crs(self.epsg)
         return self
 
@@ -350,14 +353,15 @@ def import_mobility(
             if last_step < first_step:
                 off_grid += len(piece)
                 continue
-            kept += len(piece)
             output += last_step - first_step + 1
             if output > MAX_OUTPUT_SAMPLES:
                 raise ValueError(
                     f"the regular grid would hold more than {MAX_OUTPUT_SAMPLES:,} positions; "
                     "use a larger step_s, a smaller gap_ceiling_s or a shorter extract"
                 )
-            span, made = _resample(piece, first_step, last_step, step_us)
+            span, made, used = _resample(piece, first_step, last_step, step_us)
+            kept += used
+            off_grid += len(piece) - used
             spans.append(span)
             interpolated += made
     if not spans:
@@ -509,21 +513,24 @@ def _assemble(
 
 def _resample(
     piece: Sequence[tuple[int, float, float]], first_step: int, last_step: int, step_us: int
-) -> tuple[_Span, int]:
+) -> tuple[_Span, int, int]:
     """Interpolate one gap-free piece at each grid time it covers.
 
-    Returns the span and how many of its positions fall between two samples.
+    Return the span, interpolation count and number of contributing raw samples.
     """
 
     xs: list[float] = []
     ys: list[float] = []
     made = cursor = 0
+    used = bytearray(len(piece))
     for step in range(first_step, last_step + 1):
         time_us = step * step_us
         while cursor + 1 < len(piece) and piece[cursor + 1][0] <= time_us:
             cursor += 1
+        used[cursor] = 1
         t0, x_m, y_m = piece[cursor]
         if t0 != time_us:
+            used[cursor + 1] = 1
             t1, x1, y1 = piece[cursor + 1]
             share = (time_us - t0) / (t1 - t0)
             x_m, y_m = x_m + share * (x1 - x_m), y_m + share * (y1 - y_m)
@@ -531,7 +538,7 @@ def _resample(
         # Adding 0.0 turns -0.0 into 0.0 so equal positions have one written form.
         xs.append(round(x_m, 3) + 0.0)
         ys.append(round(y_m, 3) + 0.0)
-    return (first_step, tuple(xs), tuple(ys)), made
+    return (first_step, tuple(xs), tuple(ys)), made, sum(used)
 
 
 def _iso_us(text: str) -> int | None:
@@ -561,7 +568,10 @@ def _time_us(value: object) -> tuple[int, str] | None:
         return None
     if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value < 1e11:
         return None
-    return round(value * MICROSECONDS), "epoch"
+    # Float32 loses minutes at current epochs. Float64 seconds must express
+    # a whole number of microseconds in their shortest decimal representation.
+    scaled = Decimal(str(value)) * MICROSECONDS
+    return (int(scaled), "epoch") if scaled == int(scaled) else None
 
 
 def _number(value: object) -> float | None:
@@ -615,7 +625,7 @@ def _parquet_rows(raw: bytes, header: Sequence[str]) -> Iterable[Sequence[object
     text = (pa.types.is_string, pa.types.is_large_string)
     allowed = {
         "vehicle_id": (*text, pa.types.is_integer),
-        "t_utc": (*text, pa.types.is_integer, pa.types.is_floating),
+        "t_utc": (*text, pa.types.is_integer, pa.types.is_float64),
     }
     try:
         parquet = pq.ParquetFile(pa.BufferReader(raw))
@@ -624,6 +634,12 @@ def _parquet_rows(raw: bytes, header: Sequence[str]) -> Iterable[Sequence[object
             raise _header_error(header)
         for field in schema:
             kinds = allowed.get(field.name, (pa.types.is_integer, pa.types.is_floating))
+            if (
+                field.name == "t_utc"
+                and pa.types.is_timestamp(field.type)
+                and field.type.tz == "UTC"
+            ):
+                continue
             if not any(kind(field.type) for kind in kinds):
                 raise ValueError(
                     f"Parquet column {field.name} has type {field.type}; use text or "
@@ -639,7 +655,21 @@ def _parquet_rows(raw: bytes, header: Sequence[str]) -> Iterable[Sequence[object
                 f"{MAX_PARQUET_DECODED_BYTES:,} uncompressed bytes"
             )
         table = parquet.read()
-        columns = [table.column(name).to_pylist() for name in header]
+        timestamps = table.column("t_utc")
+        if pa.types.is_timestamp(timestamps.type):
+            # A safe Arrow cast rejects values finer than one microsecond.
+            micros = timestamps.cast(pa.timestamp("us", tz="UTC"), safe=True).cast(pa.int64())
+            times = [
+                format(Decimal(t) / MICROSECONDS, "f") if t is not None else None
+                for t in micros.to_pylist()
+            ]
+            columns = [
+                table.column("vehicle_id").to_pylist(),
+                times,
+                *(table.column(name).to_pylist() for name in header[2:]),
+            ]
+        else:
+            columns = [table.column(name).to_pylist() for name in header]
     except pa.ArrowException as exc:
         raise ValueError(
             f"Parquet input cannot be read ({type(exc).__name__}); pass parquet=False for CSV"

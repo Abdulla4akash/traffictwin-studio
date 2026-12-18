@@ -489,3 +489,20 @@ def test_verify_fails_unless_the_service_says_valid(
     assert result.exit_code == 1
     assert "Verified" not in result.output
     assert "Error:" in result.output
+
+
+def test_private_write_cleanup_before_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(descriptor: int) -> None:
+        raise OSError("simulated disk failure")
+
+    monkeypatch.setattr("os.fsync", fail)
+    with pytest.raises(OSError, match="disk failure"):
+        urban_cli._publish_file(tmp_path / "study.json", b"test")
+    assert list(tmp_path.iterdir()) == []
+    original = tmp_path / "existing.json"
+    original.write_bytes(b"keep")
+    with pytest.raises(FileExistsError):
+        urban_cli._write_private(original, b"do not write")
+    assert original.read_bytes() == b"keep"

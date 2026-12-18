@@ -290,8 +290,7 @@ def test_duplicate_zone_ids_are_rejected() -> None:
 def test_overlapping_zones_are_rejected(polygons: list[list[Square]]) -> None:
     features = [feature(f"z{i}", polygon) for i, polygon in enumerate(polygons)]
     with pytest.raises(ValueError, match="overlap"):
-        zones = build_zones(BNG, geojson=collection(*features))
-        zones.locate(X0 + 75, Y0 + 75)
+        build_zones(BNG, geojson=collection(*features))
 
 
 def test_zone_inside_another_zones_hole_is_allowed() -> None:
@@ -529,3 +528,16 @@ def test_cross_meridian_area_and_out_of_region_sites() -> None:
     island["geometry"]["coordinates"] = [[[0, -18], [0, -17], [1, -17], [0, -18]]]
     with pytest.raises(ValueError, match="area of use"):
         build_zones(3460, geojson=collection(island))
+
+
+def test_subdivision_on_diagonal_shared_boundary_is_not_an_overlap() -> None:
+    from traffictwin.urban.spatial import _scan_line
+
+    # At y=1, 49*(1/49) differs from 2*(1/2) by one floating point step.
+    edges = {
+        (0, 0, (-1.0, 0.0), (-1.0, 49.0)),
+        (0, 0, (0.0, 0.0), (2.0, 2.0)),
+        (1, 0, (0.0, 0.0), (49.0, 49.0)),
+        (1, 0, (51.0, 0.0), (51.0, 49.0)),
+    }
+    assert _scan_line(edges, 1.0) == {0, 1}

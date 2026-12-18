@@ -392,7 +392,16 @@ def test_parquet_gives_the_same_trace_as_csv_and_refuses_other_schemas() -> None
 
     _refused(table(vehicle_id=ids, t_utc=times, y_m=ys, x_m=xs), "columns must be", parquet=True)
     stamps = [datetime.fromtimestamp(value, tz=UTC) for value in times]
-    _refused(table(vehicle_id=ids, t_utc=stamps, x_m=xs, y_m=ys), "column t_utc", parquet=True)
+    aware = table(vehicle_id=ids, t_utc=stamps, x_m=xs, y_m=ys)
+    assert import_mobility(aware, _manifest(), parquet=True).trace == item.trace
+    naive = [dt.replace(tzinfo=None) for dt in stamps]
+    _refused(table(vehicle_id=ids, t_utc=naive, x_m=xs, y_m=ys), "column t_utc", parquet=True)
+    unsafe = pa.array([float(t) for t in times], type=pa.float32())
+    _refused(table(vehicle_id=ids, t_utc=unsafe, x_m=xs, y_m=ys), "column t_utc", parquet=True)
+    nanos = pa.array(
+        [round(t * 1_000_000) * 1000 + 1 for t in times], type=pa.timestamp("ns", tz="UTC")
+    )
+    _refused(table(vehicle_id=ids, t_utc=nanos, x_m=xs, y_m=ys), "cannot be read", parquet=True)
     texts = [str(value) for value in xs]
     _refused(table(vehicle_id=ids, t_utc=times, x_m=texts, y_m=ys), "column x_m", parquet=True)
     holes = [None, *xs[1:]]
@@ -564,3 +573,15 @@ def test_encoding_refuses_a_trace_that_was_changed_after_import() -> None:
         with pytest.raises(ValueError, match="not an unchanged imported trace|is not valid"):
             encode_trace(changed)  # type: ignore[arg-type]
     assert encode_trace(replace(item, qa=dict(item.qa))) == encode_trace(item)
+
+
+def test_off_grid_excursions_and_silence_cannot_pass_as_kept_samples() -> None:
+    rows = [("PLATE-A", 0.0, 0.0, 0.0), ("PLATE-A", 5.0, 100.0, 0.0), ("PLATE-A", 10.0, 0.0, 0.0)]
+    sample = import_mobility(_csv(rows), _manifest(step_s=10))
+    assert sample.qa["input_samples"] == 3
+    assert sample.qa["kept_samples"] == 2
+    assert sample.qa["dropped_off_grid_samples"] == sample.qa["dropped_samples"] == 1
+    assert decode_trace(encode_trace(sample)) == sample
+    with pytest.raises(ValueError, match="step_s must not exceed"):
+        _manifest(step_s=10, gap_ceiling_s=5)
+    assert mobility._time_us(1000.0000001) is None

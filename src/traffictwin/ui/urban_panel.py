@@ -93,8 +93,8 @@ EFFECT_LABELS = {
 CLI_NOTE = (
     "Studies above the page budget run outside the browser. Download the frozen protocol, "
     "keep the processed traces in the same order and run the urban study with the "
-    "TrafficTwin command line on this computer (see traffictwin --help). The report it "
-    "writes can be checked below with Verify a package."
+    "TrafficTwin command line. Use traffictwin study run, then traffictwin study export. "
+    "The resulting ZIP can be checked below with Verify a package."
 )
 _MARKDOWN = re.compile(r"([\\`*_{}\[\]()<>#+\-.!|~$:])")
 
@@ -129,7 +129,7 @@ def token(*parts: object) -> str:
 
 
 def json_bytes(value: object) -> bytes:
-    return json.dumps(value, indent=2, sort_keys=True, allow_nan=False).encode()
+    return json.dumps(value, separators=(",", ":"), sort_keys=True, allow_nan=False).encode()
 
 
 def fresh(name: str, identity: str, kind: type[T]) -> T | None:
@@ -155,7 +155,14 @@ def attempt(action: Callable[[], T]) -> T | None:
     try:
         return action()
     except ValueError as error:
-        st.error(f"Refused: {plain(error)}", icon=":material/block:")
+        from pydantic import ValidationError
+
+        if isinstance(error, ValidationError):
+            problem = error.errors(include_input=False, include_url=False)[0]
+            message = str(problem["msg"])
+        else:
+            message = str(error)
+        st.error(f"Refused: {plain(message[:400])}", icon=":material/block:")
         return None
 
 
@@ -306,7 +313,7 @@ def _examples() -> dict[str, bytes]:
 def _templates() -> None:
     with st.expander("Templates (synthetic example files)"):
         st.caption(
-            "A tiny declared-synthetic example: one 20 s trace, two 10 s bins. Use the files "
+            "This synthetic example has one 20-second trace in two bins. Use the files "
             "as column and field templates for your own data."
         )
         columns = st.columns(3)
@@ -318,10 +325,9 @@ def _templates() -> None:
 
 def _privacy() -> None:
     st.info(
-        "Files are processed by the local Studio server on this computer and are not sent "
-        "anywhere else. A processed trace.json still contains trajectories: keep it private. "
-        "Shareable outputs (QA, detector fit, protocol, report, package) hold aggregate values "
-        "only. Nothing runs until you press a button, and results last for this session only.",
+        "Use a trusted local Studio server for sensitive data. The server receives uploaded "
+        "files. Keep trace.json private because it contains trajectories. Review site locations, "
+        "study dates, fleet labels and small groups before sharing aggregate results.",
         icon=":material/lock:",
     )
 
@@ -409,7 +415,10 @@ def _processed_traces(mode: str) -> Traces | None:
         return None
     data = dict(named)
     st.dataframe(
-        [{"Trace": index, "File": label.split(". ", 1)[1]} for index, label in enumerate(order, 1)],
+        [
+            {"Trace": index, "Upload": label, "SHA-256 prefix": _short(sha256(data[label]))}
+            for index, label in enumerate(order, 1)
+        ],
         hide_index=True,
         key=_key("order_table"),
     )
@@ -617,7 +626,7 @@ def _run(frozen: Row | None, traces: Traces | None) -> Row | None:
         "Run study", key=_key("run"), disabled=not allowed or traces is None, type="primary"
     ):
         assert frozen is not None and traces is not None
-        raw = json.dumps(frozen["protocol"], allow_nan=False).encode()
+        raw = json_bytes(frozen["protocol"])
         with st.spinner("Running the frozen study"):
             result = attempt(lambda: api.run_urban(raw, traces.items))
         if result is not None:
@@ -745,6 +754,8 @@ def _verify() -> None:
             if result is not None:
                 keep("verified", identity, result)
         result = fresh("verified", identity, dict)
+        if result is not None and result.get("valid") is not True:
+            st.error("The package could not be verified.")
         if result is not None and result.get("valid") is True:
             st.success("Package verified.", icon=":material/verified:")
             st.text(

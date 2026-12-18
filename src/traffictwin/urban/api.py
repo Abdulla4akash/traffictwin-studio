@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from traffictwin.env.study_plan import read_record
+from traffictwin.env.study_plan import canonical, read_record
 from traffictwin.urban.mobility import MobilityManifest, encode_trace, import_mobility
 from traffictwin.urban.package import export_package, verify_package
 from traffictwin.urban.protocol import read_json
@@ -30,7 +30,7 @@ def import_local(
 ) -> tuple[bytes, dict[str, Any]]:
     """The first output is private even after replacing the original vehicle identifiers."""
     try:
-        declaration = read_record(MobilityManifest, manifest)
+        declaration = read_record(MobilityManifest, canonical(read_json(manifest)))
     except ValidationError as exc:
         problem = exc.errors(include_url=False, include_input=False)[0]
         fields = ".".join(str(k) for k in problem["loc"] if k in MobilityManifest.model_fields)

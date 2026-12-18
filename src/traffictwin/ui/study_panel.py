@@ -171,6 +171,9 @@ def render_study_panel() -> None:
 
         render_urban_panel()
         return
+    from traffictwin.ui.benchmark_studio import SCOPE_STATEMENT
+
+    st.info(SCOPE_STATEMENT)
     st.caption(
         "A trace study repeats one placement comparison on several independently generated "
         "sets of vehicle paths. Each rule is compared with the baseline at every age of load "
