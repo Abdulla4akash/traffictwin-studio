@@ -16,7 +16,7 @@ from traffictwin.env.model import EVIDENCE_LABEL, MODEL_VERSION
 from traffictwin.env.study_plan import canonical, digest, read_record, study_inputs
 from traffictwin.urban.design import Design, RunPlan, Settings
 from traffictwin.urban.mobility import ImportedTrace, decode_trace
-from traffictwin.urban.spatial import Zones, build_zones
+from traffictwin.urban.spatial import Zones, build_zones, site_coordinates
 from traffictwin.urban.tables import parse_classes, parse_sites
 
 FORMAT = "traffictwin.urban.protocol.v1"
@@ -64,32 +64,25 @@ def _budget(plan: RunPlan, design: Design, zones: Zones, runs: int) -> None:
 
 
 def _site_features(design: Design, zones: Zones, epsg: int) -> dict[str, Any]:
-    from pyproj import Transformer
-    from pyproj.exceptions import ProjError
-
     features = []
-    try:
-        transformer = Transformer.from_crs(epsg, 4326, always_xy=True)
-        for site in design.sites:
-            lon, lat = transformer.transform(site.x_m, site.y_m, errcheck=True)
-            if not (-180 <= lon <= 180 and -90 <= lat <= 90):
-                raise ValueError("Site falls outside the geographic coordinate range")
-            zone = zones.locate(site.x_m, site.y_m)
-            if site.zone_id is not None and site.zone_id != zone:
-                raise ValueError("Declared site zone disagrees with its position")
-            features.append(
-                {
-                    "type": "Feature",
-                    "geometry": {"type": "Point", "coordinates": [lon, lat]},
-                    "properties": {
-                        "site_id": site.rsu_id,
-                        "zone_id": zone,
-                        **site.model_dump(exclude={"rsu_id", "zone_id"}),
-                    },
-                }
-            )
-    except ProjError:
-        raise ValueError("Site coordinates cannot be transformed to WGS84") from None
+    points = site_coordinates(epsg, [(s.x_m, s.y_m) for s in design.sites])
+    for site, (lon, lat) in zip(design.sites, points, strict=True):
+        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            raise ValueError("Site falls outside the geographic coordinate range")
+        zone = zones.locate(site.x_m, site.y_m)
+        if site.zone_id is not None and site.zone_id != zone:
+            raise ValueError("Declared site zone disagrees with its position")
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                "properties": {
+                    "site_id": site.rsu_id,
+                    "zone_id": zone,
+                    **site.model_dump(exclude={"rsu_id", "zone_id"}),
+                },
+            }
+        )
     return {"type": "FeatureCollection", "features": features}
 
 

@@ -59,6 +59,7 @@ __all__ = [
     "Zones",
     "build_zones",
     "count_cells",
+    "site_coordinates",
 ]
 
 OUTSIDE: Final = "outside"
@@ -88,7 +89,6 @@ COUNT_COLUMNS: Final = (
 
 _MAX_WORK = 20_000_000
 _ZONE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
-_PROBE_CLEARANCE_M = 1e-6
 _DROP_COLUMNS: Final = {
     "queue_full": "dropped_queue_full",
     "rsu_unavailable": "dropped_rsu_unavailable",
@@ -126,14 +126,6 @@ class _Box:
 
     def holds(self, x: float, y: float) -> bool:
         return self.x0 <= x <= self.x1 and self.y0 <= y <= self.y1
-
-    def meets(self, other: _Box) -> bool:
-        return (
-            self.x0 <= other.x1
-            and other.x0 <= self.x1
-            and self.y0 <= other.y1
-            and other.y0 <= self.y1
-        )
 
 
 def _box(points: Sequence[Point]) -> _Box:
@@ -260,17 +252,6 @@ def _orientation(a: Point, b: Point, c: Point) -> float:
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
 
-def _distance_to_segment(p: Point, a: Point, b: Point) -> float:
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    length = dx * dx + dy * dy
-    t = (
-        0.0
-        if length == 0
-        else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length))
-    )
-    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
-
-
 class _Budget:
     def __init__(self) -> None:
         self.left = _MAX_WORK
@@ -311,38 +292,65 @@ def _check_crossings(rings: Sequence[Ring], budget: _Budget) -> None:
                     raise ValueError("zone boundaries cross; zones and rings must not overlap")
 
 
-def _probe_inside(ring: Ring, region: Sequence[Ring], budget: _Budget) -> bool | None:
-    """Use the first vertex of ``ring`` clear of ``region``'s edges to test containment.
+# Edges are ordered south to north. Matching shared boundaries then give
+# identical intersections even when the two input rings have opposite winding.
+_Edge = tuple[int, int, Point, Point]
 
-    Return ``None`` when every vertex lies on or within a micrometre of an edge.
-    """
-    edges = [(a, b) for other in region for a, b in zip(other, other[1:], strict=False)]
-    for point in ring[:-1]:
-        budget.spend(len(edges))
-        if all(_distance_to_segment(point, a, b) > _PROBE_CLEARANCE_M for a, b in edges):
-            return _rings_contain(region, point[0], point[1])
-    return None
+
+def _scan_line(active: set[_Edge], y: float) -> set[int]:
+    """Check the open intervals cut by one horizontal line through a slab."""
+    cuts: dict[float, list[tuple[int, int]]] = {}
+    for polygon, ring, (ax, ay), (bx, by) in active:
+        x = ax + (bx - ax) * ((y - ay) / (by - ay))
+        cuts.setdefault(x, []).append((polygon, ring))
+
+    inside: dict[int, set[int]] = {}
+    occupied: set[int] = set()
+    seen: set[int] = set()
+    for x in sorted(cuts):
+        # Cross coincident edges together. An island exactly filling a
+        # neighbouring ward's hole is legal; two filled exteriors are not.
+        for polygon, ring in cuts[x]:
+            inside.setdefault(polygon, set()).symmetric_difference_update({ring})
+        for polygon, _ in cuts[x]:
+            rings = inside[polygon]
+            if rings and (0 not in rings or len(rings) > 2):
+                raise ValueError("polygon hole outside its exterior or overlapping another hole")
+            if len(rings) == 1:
+                occupied.add(polygon)
+            else:
+                occupied.discard(polygon)
+        if len(occupied) > 1:
+            raise ValueError("zone polygons overlap; zones must not overlap")
+        seen.update(occupied)
+    return seen
 
 
 def _check_nesting(shapes: Sequence[_Shape], budget: _Budget) -> None:
+    """After excluding edge crossings, edge order is fixed between vertex heights."""
     polygons = [polygon for shape in shapes for polygon in shape.polygons]
-    for polygon in polygons:
-        exterior, holes = polygon.rings[0], polygon.rings[1:]
-        for index, hole in enumerate(holes):
-            if _probe_inside(hole, (exterior,), budget) is not True:
-                raise ValueError("a polygon hole is not inside its exterior ring")
-            for other_index, other_hole in enumerate(holes):
-                if other_index != index and _probe_inside(hole, (other_hole,), budget):
-                    raise ValueError("polygon holes must not be nested")
-    for first, polygon in enumerate(polygons):
-        budget.spend(len(polygons))
-        for second, other in enumerate(polygons):
-            if (
-                first != second
-                and polygon.box.meets(other.box)
-                and _probe_inside(polygon.rings[0], other.rings, budget)
-            ):
-                raise ValueError("zone polygons overlap; zones must not overlap")
+    edges: dict[float, list[_Edge]] = {}
+    for index, polygon in enumerate(polygons):
+        for ring_id, ring in enumerate(polygon.rings):
+            for a, b in zip(ring, ring[1:], strict=False):
+                if a[1] == b[1]:
+                    continue
+                if a[1] > b[1]:
+                    a, b = b, a
+                edge = (index, ring_id, a, b)
+                edges.setdefault(a[1], []).append(edge)
+                edges.setdefault(b[1], []).append(edge)
+    active: set[_Edge] = set()
+    seen: set[int] = set()
+    levels = sorted(edges)
+    for start, end in zip(levels, levels[1:], strict=False):
+        active.symmetric_difference_update(edges[start])
+        budget.spend(len(active))
+        y = (start + end) / 2
+        if start < y < end:
+            seen.update(_scan_line(active, y))
+    if len(seen) != len(polygons):
+        raise ValueError("a polygon has no usable area after subtracting holes")
 
 
 # CRS --------------------------------------------------------------------------------
@@ -360,9 +368,12 @@ class _Crs:
             return
         west, south, east, north = self.bounds
         if any(not south <= lat <= north for lat in lats) or (
-            west <= east and any(not west <= lon <= east for lon in lons)
+            any(
+                not (west <= lon <= east if west <= east else lon >= west or lon <= east)
+                for lon in lons
+            )
         ):
-            raise ValueError(f"zones lie outside the area of use of EPSG:{self.epsg}")
+            raise ValueError(f"coordinates lie outside the area of use of EPSG:{self.epsg}")
 
 
 def _crs(epsg: int) -> _Crs:
@@ -370,6 +381,10 @@ def _crs(epsg: int) -> _Crs:
         raise ValueError("epsg must be a positive integer EPSG code")
     from pyproj import CRS, Transformer
     from pyproj.exceptions import CRSError
+    from pyproj.network import is_network_enabled  # type: ignore[attr-defined, unused-ignore]
+
+    if is_network_enabled():
+        raise ValueError("Set PROJ_NETWORK=OFF before transforming study coordinates")
 
     try:
         crs = CRS.from_epsg(epsg)
@@ -398,6 +413,14 @@ def _transform(transformer: Transformer, xs: Sequence[float], ys: Sequence[float
     if not all(math.isfinite(x) and math.isfinite(y) for x, y in points):
         raise ValueError("zone coordinates cannot be transformed")
     return points
+
+
+def site_coordinates(epsg: int, points: Sequence[Point]) -> list[Point]:
+    """Return lon/lat only for sites in the projection's area of use."""
+    crs = _crs(epsg)
+    lonlat = _transform(crs.to_degrees, [p[0] for p in points], [p[1] for p in points])
+    crs.check_degrees([p[0] for p in lonlat], [p[1] for p in lonlat])
+    return lonlat
 
 
 def _oriented(ring: list[list[float]], anticlockwise: bool) -> list[list[float]]:
@@ -490,6 +513,11 @@ def _ring(value: object) -> list[list[float]]:
         raise ValueError("a linear ring must end at its first position")
     if any(a == b for a, b in zip(ring, ring[1:], strict=False)):
         raise ValueError("a linear ring must not repeat consecutive positions")
+    distinct = len({tuple(point) for point in ring[:-1]})
+    if distinct < 3:
+        raise ValueError("a linear ring must enclose a non-zero area")
+    if distinct != len(ring) - 1:
+        raise ValueError("a linear ring must not overlap itself at repeated vertices")
     return ring
 
 

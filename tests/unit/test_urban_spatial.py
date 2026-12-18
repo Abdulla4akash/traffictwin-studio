@@ -506,3 +506,26 @@ def test_simulated_run_reconciles_exactly() -> None:
     text = json.dumps(rows)
     assert "veh-" not in text
     assert rows == count_cells(run.outcomes, mobility, zones, 5, 20)
+
+
+def test_ambiguous_polygons_fail_before_sampling_any_points() -> None:
+    box = square(X0, Y0, 200)
+    hole = square(X0 + 50, Y0 + 50, 100)
+    for bad in (
+        collection(feature("one", [box]), feature("two", [box[::-1]])),
+        collection(feature("one", [box, hole, hole[::-1]])),
+        collection(feature("one", [box]), feature("two", [[box[0], box[1], box[2], box[0]]])),
+    ):
+        with pytest.raises(ValueError, match="hole|overlap"):
+            build_zones(BNG, geojson=bad)
+
+
+def test_cross_meridian_area_and_out_of_region_sites() -> None:
+    from traffictwin.urban.spatial import site_coordinates
+
+    with pytest.raises(ValueError, match="area of use"):
+        site_coordinates(BNG, [(1_500_000.0, 2_500_000.0)])
+    island = feature("test", [square(X0, Y0, 200)])
+    island["geometry"]["coordinates"] = [[[0, -18], [0, -17], [1, -17], [0, -18]]]
+    with pytest.raises(ValueError, match="area of use"):
+        build_zones(3460, geojson=collection(island))
