@@ -10,8 +10,18 @@ runs in both plans), the matching condition (load age, uplink variant, outage) a
 estimate (weighted across periods, or one period). An effect is the candidate plan minus
 the reference plan on-time fraction for that rule on the same matched workload.
 
-Site utilisation is pooled as busy unit-seconds divided by declared units × study
-duration × runs, never as an average of per-row fractions.
+Descriptive counts (offered tasks, support, local and offloaded service, site load and
+utilisation) are pooled over the traces of the selected estimate: every trace for the
+weighted estimate, and only the traces whose declared context
+(``protocol.design.settings.contexts``) is the selected period otherwise. Pooled counts
+are plain sums and are never reweighted by the period weights.
+
+Site load counts tasks by *execution site* (the v2 service ledger's target): arrivals
+are ``admitted + rejected`` there and ``forwarded_in`` is the subset of arrivals whose
+ingress was another site. Counts follow the task's creation time, so tasks finished in
+the drain after the study window are included. Utilisation is pooled as busy
+unit-seconds within the window divided by declared units × study duration × runs, never
+as an average of per-row fractions.
 
 Only aggregate rows and declared plan, site, zone and group identifiers are read. Traces,
 vehicles and window identifiers are never shown. Text from the report is escaped before
@@ -45,6 +55,7 @@ __all__ = [
     "effect_table",
     "interval_pp",
     "overall_effect",
+    "period_traces",
     "plan_names",
     "policies",
     "render_siting_results",
@@ -178,6 +189,16 @@ def stratum_label(stratum: str) -> str:
     return "Weighted across periods" if stratum == WEIGHTED else f"Period {stratum}"
 
 
+def _estimate_text(stratum: str) -> str:
+    return "weighted across periods" if stratum == WEIGHTED else f"period {stratum}"
+
+
+def _pool_text(stratum: str) -> str:
+    """Short name of the traces pooled for descriptive counts (never 'weighted')."""
+
+    return "all traces pooled" if stratum == WEIGHTED else f"period {stratum} traces"
+
+
 def _condition(row: Mapping[str, Any]) -> Condition:
     return (row.get("age_ms"), row.get("variant"), row.get("outage"))  # type: ignore[return-value]
 
@@ -227,6 +248,55 @@ def study(report: Mapping[str, Any], plan: str) -> Mapping[str, Any]:
         if item.get("plan") == plan:
             return _mapping(item.get("report"))
     raise ValueError("The report has no study for the selected plan")
+
+
+def _settings(report: Mapping[str, Any], plan: str) -> Mapping[str, Any]:
+    protocol = _mapping(study(report, plan).get("protocol"))
+    return _mapping(_mapping(protocol.get("design")).get("settings"))
+
+
+def _contexts(report: Mapping[str, Any], plan: str) -> list[str]:
+    """The declared period (``day_type/period``) of each trace, in trace order."""
+
+    periods = []
+    for context in _list(_settings(report, plan).get("contexts"), "trace contexts"):
+        day, period = context.get("day_type"), context.get("period")
+        if not (isinstance(day, str) and day and isinstance(period, str) and period):
+            raise ValueError("Every trace context needs a day type and a period")
+        periods.append(f"{day}/{period}")
+    return periods
+
+
+def period_traces(report: Mapping[str, Any], plan: str, stratum: str) -> frozenset[int] | None:
+    """Trace numbers (1-based) of ``plan`` in period ``stratum``; ``None`` means every trace.
+
+    The weighted estimate uses every trace. A named period uses the traces whose declared
+    context in ``protocol.design.settings.contexts`` has that period. Raises
+    ``ValueError`` when the report declares no trace for the period.
+    """
+
+    if stratum == WEIGHTED:
+        return None
+    traces = frozenset(
+        index for index, name in enumerate(_contexts(report, plan), start=1) if name == stratum
+    )
+    if not traces:
+        raise ValueError("The report declares no trace for the selected period")
+    return traces
+
+
+def _in(row: Mapping[str, Any], traces: frozenset[int] | None) -> bool:
+    return traces is None or row.get("trace") in traces
+
+
+def scope_text(report: Mapping[str, Any], plan: str, stratum: str) -> str:
+    """Which traces the descriptive counts of ``plan`` pool, in words."""
+
+    total = len(_contexts(report, plan))
+    traces = period_traces(report, plan, stratum)
+    if traces is None:
+        return f"all {total} traces pooled (plain sums, not reweighted by period)"
+    return f"period {stratum} only ({len(traces)} of {total} traces)"
 
 
 def _plan_rows(report: Mapping[str, Any], plan: str) -> list[Mapping[str, Any]]:
@@ -309,13 +379,23 @@ def _matches(row: Mapping[str, Any], policy: str, condition: Condition) -> bool:
     return row.get("policy") == policy and _condition(row) == condition
 
 
-def run_totals(report: Mapping[str, Any], plan: str, policy: str, condition: Condition) -> Row:
-    """Runs, offered and on-time tasks of one plan, rule and condition, summed over runs."""
+def run_totals(
+    report: Mapping[str, Any],
+    plan: str,
+    policy: str,
+    condition: Condition,
+    stratum: str = WEIGHTED,
+) -> Row:
+    """Runs, offered and on-time tasks of one plan, rule and condition, summed over runs.
 
+    Only runs of traces in ``stratum`` count (every trace for the weighted estimate).
+    """
+
+    traces = period_traces(report, plan, stratum)
     runs = [
         row
         for row in _list(study(report, plan).get("runs"), "runs")
-        if _matches(row, policy, condition)
+        if _matches(row, policy, condition) and _in(row, traces)
     ]
     offered = sum(_count(row.get("offered")) for row in runs)
     on_time = sum(_count(row.get("on_time")) for row in runs)
@@ -323,13 +403,18 @@ def run_totals(report: Mapping[str, Any], plan: str, policy: str, condition: Con
 
 
 def zone_offered(
-    report: Mapping[str, Any], plan: str, policy: str, condition: Condition
+    report: Mapping[str, Any],
+    plan: str,
+    policy: str,
+    condition: Condition,
+    stratum: str = WEIGHTED,
 ) -> dict[str, int]:
-    """Offered tasks per creation zone summed over runs and bins (descriptive)."""
+    """Offered tasks per creation zone summed over runs and bins of ``stratum`` traces."""
 
+    traces = period_traces(report, plan, stratum)
     totals: dict[str, int] = {}
     for row in _list(study(report, plan).get("cells"), "cells"):
-        if _matches(row, policy, condition):
+        if _matches(row, policy, condition) and _in(row, traces):
             zone = str(row.get("zone_id"))
             totals[zone] = totals.get(zone, 0) + _count(row.get("offered"))
     return totals
@@ -345,12 +430,24 @@ def zone_groups(report: Mapping[str, Any]) -> dict[tuple[str, str], list[str]]:
     return {key: sorted(zones) for key, zones in sorted(members.items())}
 
 
-def support_summary(report: Mapping[str, Any]) -> dict[tuple[str, str], Row]:
-    """Per (plan, zone): bins, low-support bins, spans and covered share of span time."""
+def support_summary(
+    report: Mapping[str, Any], stratum: str = WEIGHTED
+) -> dict[tuple[str, str], Row]:
+    """Per (plan, zone): bins, low-support bins, spans and covered share of span time.
 
+    Only support rows of traces in ``stratum`` count (every trace for the weighted
+    estimate).
+    """
+
+    traces = {plan: period_traces(report, plan, stratum) for plan in plan_names(report)}
     summary: dict[tuple[str, str], Row] = {}
     for row in _list(_mapping(report.get("protocol")).get("support"), "support"):
-        key = (str(row.get("plan")), str(row.get("zone_id")))
+        plan = str(row.get("plan"))
+        if plan not in traces:
+            raise ValueError("A support row names an unknown plan")
+        if not _in(row, traces[plan]):
+            continue
+        key = (plan, str(row.get("zone_id")))
         entry = summary.setdefault(
             key, {"bins": 0, "low_support": 0, "spans": 0, "span_s": 0.0, "covered_s": 0.0}
         )
@@ -377,16 +474,17 @@ def _plan_support(summary: Mapping[tuple[str, str], Row], plan: str) -> Row:
 def effect_table(report: Mapping[str, Any], selection: Selection, scope: str) -> list[Row]:
     """Readable zone or group rows with Holm values and descriptive offered counts.
 
-    Offered counts are pooled over runs for the selected rule and condition in each plan.
-    Holm values are the report's; period rows are unadjusted and show '—'.
+    Offered and low-support counts are pooled over runs of the selected rule and
+    condition in each plan, for the traces of the selected estimate. Holm values are the
+    report's; period rows are unadjusted and show '—'.
     """
 
     reference, candidate = selection.reference, selection.plan
     offered = {
-        plan: zone_offered(report, plan, selection.policy, selection.condition)
+        plan: zone_offered(report, plan, selection.policy, selection.condition, selection.stratum)
         for plan in (reference, candidate)
     }
-    support = support_summary(report)
+    support = support_summary(report, selection.stratum)
     members = zone_groups(report)
     table = []
     for row in effect_rows(report, selection, scope):
@@ -474,26 +572,33 @@ LOAD_FIELDS = (
 
 
 def site_load(report: Mapping[str, Any], selection: Selection) -> list[Row]:
-    """Per site and plan: summed lifecycle counts and pooled utilisation.
+    """Per execution site and plan: summed lifecycle counts and pooled utilisation.
 
-    Utilisation is busy unit-seconds over declared units × study duration × runs.
-    A site absent from a plan has no row for that plan.
+    Counts are by execution site: ``arrivals`` = ``admitted`` + ``rejected`` there, and
+    ``forwarded_in`` is the subset of arrivals whose ingress was another site. Only rows
+    of traces in ``selection.stratum`` count (every trace for the weighted estimate).
+    Utilisation is busy unit-seconds over declared units × study duration × runs of
+    those traces. A site absent from a plan has no row for that plan.
     """
 
     changes = site_changes(report, selection.reference, selection.plan)
     rows: list[Row] = []
     for plan in (selection.reference, selection.plan):
         sites = _sites(report, plan)
-        settings = _mapping(
-            _mapping(_mapping(study(report, plan).get("protocol")).get("design")).get("settings")
-        )
-        duration = settings.get("duration_s")
-        runs = run_totals(report, plan, selection.policy, selection.condition)["runs"]
+        duration = _settings(report, plan).get("duration_s")
+        traces = period_traces(report, plan, selection.stratum)
+        runs = run_totals(report, plan, selection.policy, selection.condition, selection.stratum)[
+            "runs"
+        ]
         sums: dict[str, Row] = {
             site: dict.fromkeys(LOAD_FIELDS, 0) | {"busy_unit_s": 0.0} for site in sites
         }
         for row in _list(report.get("site_load"), "site_load"):
-            if row.get("plan") != plan or not _matches(row, selection.policy, selection.condition):
+            if (
+                row.get("plan") != plan
+                or not _matches(row, selection.policy, selection.condition)
+                or not _in(row, traces)
+            ):
                 continue
             site = str(row.get("site_id"))
             if site not in sums:
@@ -526,15 +631,24 @@ SERVICE_FIELDS = ("offered_local", "local_on_time", "offered_v2i", "channel_busy
 
 
 def service_summary(report: Mapping[str, Any], selection: Selection) -> list[Row]:
-    """Per plan: offered, local and offloaded tasks and coverage share, summed over runs."""
+    """Per plan: offered, local and offloaded tasks and coverage share, summed over runs.
 
-    support = support_summary(report)
+    Only runs of traces in ``selection.stratum`` count (every trace for the weighted
+    estimate); sums are never reweighted by period.
+    """
+
+    support = support_summary(report, selection.stratum)
     rows = []
     for plan in (selection.reference, selection.plan):
-        totals = run_totals(report, plan, selection.policy, selection.condition)
+        traces = period_traces(report, plan, selection.stratum)
+        totals = run_totals(report, plan, selection.policy, selection.condition, selection.stratum)
         sums = dict.fromkeys(SERVICE_FIELDS, 0)
         for row in _list(report.get("service"), "service"):
-            if row.get("plan") == plan and _matches(row, selection.policy, selection.condition):
+            if (
+                row.get("plan") == plan
+                and _matches(row, selection.policy, selection.condition)
+                and _in(row, traces)
+            ):
                 for field in SERVICE_FIELDS:
                     sums[field] += _count(row.get(field))
         offered = totals["offered"]
@@ -551,7 +665,7 @@ def service_summary(report: Mapping[str, Any], selection: Selection) -> list[Row
                 "Offloaded (V2I)": sums["offered_v2i"],
                 "Offloaded share": _percent(_share(sums["offered_v2i"], offered)),
                 "Channel busy": sums["channel_busy"],
-                "In flight at end": sums["in_flight"],
+                "Not delivered (in flight)": sums["in_flight"],
                 "Coverage share": _percent(_plan_support(support, plan)["coverage_share"]),
             }
         )
@@ -561,8 +675,12 @@ def service_summary(report: Mapping[str, Any], selection: Selection) -> list[Row
 # -- figures -----------------------------------------------------------------------------
 
 
-def load_figure(rows: Sequence[Row]) -> go.Figure:
-    """Stacked admitted and rejected tasks by cause per site, plans side by side."""
+def load_figure(rows: Sequence[Row], scope: str = "all traces pooled") -> go.Figure:
+    """Arrivals at each execution site, stacked as admitted and rejected by cause.
+
+    Plans are side by side. Hover shows the arrivals and how many were forwarded in
+    from another ingress site. ``scope`` names the pooled traces in the title.
+    """
 
     import plotly.graph_objects as go
 
@@ -582,7 +700,12 @@ def load_figure(rows: Sequence[Row]) -> go.Figure:
                 y=[row[field] for row in rows],
                 name=name,
                 marker_color=colour,
-                hovertemplate=f"{name}: %{{y}}<extra></extra>",
+                customdata=[[row["arrivals"], row["forwarded_in"]] for row in rows],
+                hovertemplate=(
+                    "Execution site %{x[0]}, plan %{x[1]}<br>"
+                    f"{name}: %{{y}} of %{{customdata[0]}} arrivals<br>"
+                    "Forwarded in from another ingress: %{customdata[1]}<extra></extra>"
+                ),
             )
         )
     figure.update_layout(
@@ -591,16 +714,23 @@ def load_figure(rows: Sequence[Row]) -> go.Figure:
         height=320,
         margin={"l": 10, "r": 10, "t": 40, "b": 10},
         title={
-            "text": "Ingress admission by site and plan (tasks, all runs)",
+            "text": html.escape(
+                f"Tasks arriving at each execution site: admitted or rejected ({scope})"
+            ),
             "font": {"size": 14},
         },
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.0, "x": 0},
-        yaxis_title="Tasks",
+        yaxis_title="Tasks (count, summed over runs)",
+        xaxis_title="Execution site / plan",
     )
     return figure
 
 
-def utilisation_figure(rows: Sequence[Row], reference: str) -> go.Figure:
+def utilisation_figure(
+    rows: Sequence[Row], reference: str, scope: str = "all traces pooled"
+) -> go.Figure:
+    """Pooled busy share of declared compute capacity per site, one bar per plan."""
+
     import plotly.graph_objects as go
 
     figure = go.Figure()
@@ -612,7 +742,8 @@ def utilisation_figure(rows: Sequence[Row], reference: str) -> go.Figure:
                 y=[row["utilisation"] * 100 for row in chosen],
                 name=html.escape(f"Plan {plan}"),
                 marker_color=REFERENCE_COLOUR if plan == reference else CANDIDATE_COLOUR,
-                hovertemplate="%{x}: %{y:.1f}% busy<extra></extra>",
+                hovertemplate=html.escape(f"Plan {plan}")
+                + ", site %{x}: %{y:.1f}% of compute capacity busy<extra></extra>",
             )
         )
     figure.update_layout(
@@ -620,8 +751,12 @@ def utilisation_figure(rows: Sequence[Row], reference: str) -> go.Figure:
         template="plotly_white",
         height=280,
         margin={"l": 10, "r": 10, "t": 40, "b": 10},
-        title={"text": "Compute utilisation: busy ÷ (units × time)", "font": {"size": 14}},
+        title={
+            "text": html.escape(f"Compute utilisation: busy ÷ (units × duration × runs) ({scope})"),
+            "font": {"size": 14},
+        },
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.0, "x": 0},
+        xaxis_title="Execution site",
         yaxis={"title": "Busy share of capacity (%)", "rangemode": "tozero"},
     )
     return figure
@@ -652,7 +787,12 @@ def _map_view(report: Mapping[str, Any], selection: Selection, sites_plan: str) 
 
 
 def _site_trace(
-    sites: Sequence[Site], name: str, symbol: str, colour: str, note: str
+    sites: Sequence[Site],
+    name: str,
+    symbol: str,
+    colour: str,
+    note: str,
+    loads: Mapping[str, str] | None = None,
 ) -> go.Scatter:
     import plotly.graph_objects as go
 
@@ -667,7 +807,9 @@ def _site_trace(
             "line": {"color": "white", "width": 1},
         },
         hovertext=[
-            f"<b>Site {html.escape(site.site_id)}</b><br>{html.escape(note)}" for site in sites
+            f"<b>Site {html.escape(site.site_id)}</b><br>{html.escape(note)}"
+            + (loads or {}).get(site.site_id, "")
+            for site in sites
         ],
         hoverinfo="text",
         name=html.escape(name),
@@ -680,13 +822,28 @@ def _place(site: Site) -> tuple[str, int, int]:
     return site.site_id, round(site.x_m / SAME_POSITION_M), round(site.y_m / SAME_POSITION_M)
 
 
+def _site_notes(report: Mapping[str, Any], selection: Selection) -> dict[str, str]:
+    """Per site: one hover line per plan with execution-site load for the selection."""
+
+    notes: dict[str, str] = {}
+    for row in site_load(report, selection):
+        notes[row["site_id"]] = notes.get(row["site_id"], "") + html.escape(
+            f"Plan {row['plan']}: {row['arrivals']:,} arrivals executed here "
+            f"({row['forwarded_in']:,} forwarded in), {row['admitted']:,} admitted, "
+            f"{row['rejected']:,} rejected, {_percent(row['utilisation'])} busy"
+        ).join(("<br>", ""))
+    return notes
+
+
 def comparison_map(
     report: Mapping[str, Any], selection: Selection
 ) -> tuple[go.Figure, MapData] | None:
     """Zone map of candidate minus reference for the fixed rule, with both plans' sites.
 
-    Returns ``None`` when the candidate study has no zone geometry. Raises ``ValueError``
-    for malformed rows or geometry.
+    Zone colours are the selected estimate (weighted or one period). Site hover shows
+    execution-site load of each plan pooled over the same traces. Returns ``None`` when
+    the candidate study has no zone geometry. Raises ``ValueError`` for malformed rows or
+    geometry.
     """
 
     from traffictwin.ui.urban_map import build_map, map_figure
@@ -696,13 +853,31 @@ def comparison_map(
     old = build_map(_map_view(report, selection, selection.reference), condition, MAP_RULE)
     if data is None or old is None:
         return None
+    estimate = _estimate_text(selection.stratum)
     data = replace(
         data,
         rule=f"Plan {selection.plan}",
-        baseline=f"plan {selection.reference} (rule {selection.policy} in both)",
+        baseline=f"plan {selection.reference} (rule {selection.policy} in both, {estimate})",
     )
     figure = map_figure(data)
     figure.data = tuple(trace for trace in figure.data if trace.name != "Roadside site")
+    if selection.stratum != WEIGHTED:
+        for trace in figure.data:
+            for field in ("text", "hovertext"):
+                value = getattr(trace, field, None)
+                if isinstance(value, str):
+                    value = value.replace("no weighted row", "no row for this period")
+                elif isinstance(value, tuple | list):
+                    value = [
+                        v.replace("no weighted row", "no row for this period")
+                        if isinstance(v, str)
+                        else v
+                        for v in value
+                    ]
+                else:
+                    continue
+                trace[field] = value
+    notes = _site_notes(report, selection)
     before = {_place(site) for site in old.sites}
     after = {_place(site) for site in data.sites}
     groups = (
@@ -715,12 +890,7 @@ def comparison_map(
     )  # fmt: skip
     for sites, name, symbol, colour, note in groups:
         if sites:
-            figure.add_trace(_site_trace(sites, name, symbol, colour, note))
-    estimate = (
-        "weighted across periods"
-        if selection.stratum == WEIGHTED
-        else (f"period {selection.stratum}")
-    )
+            figure.add_trace(_site_trace(sites, name, symbol, colour, note, notes))
     figure.update_layout(
         title={
             "text": html.escape(
@@ -773,6 +943,10 @@ def _choose(report: Mapping[str, Any]) -> Selection | None:
         format_func=stratum_label,
         key=_key("stratum"),
         horizontal=True,
+        help="A period shows that period's estimate, and every count, support, service and "
+        "site load figure below uses only that period's traces. The weighted estimate "
+        "combines periods by the declared weights; counts below then pool all traces "
+        "without reweighting.",
     )
     return replace(base, stratum=str(stratum or WEIGHTED))
 
@@ -813,13 +987,14 @@ def _headline(report: Mapping[str, Any], selection: Selection) -> None:
     st.caption(plain(f"Status {status}" + (f": {meaning}" if meaning else "")))
     parts = []
     for plan in (selection.reference, selection.plan):
-        totals = run_totals(report, plan, selection.policy, selection.condition)
+        totals = run_totals(report, plan, selection.policy, selection.condition, selection.stratum)
         share = _percent(_share(totals["on_time"], totals["offered"]))
         parts.append(
             f"plan {plan}: {totals['on_time']:,} of {totals['offered']:,} offered tasks on "
             f"time ({share}) over {totals['runs']} runs"
         )
-    st.caption(plain("Descriptive pooled counts, not the estimate: " + "; ".join(parts) + "."))
+    scope = scope_text(report, selection.plan, selection.stratum)
+    st.caption(plain(f"Descriptive counts, not the estimate, {scope}: " + "; ".join(parts) + "."))
 
 
 def _resolution(report: Mapping[str, Any], selection: Selection) -> None:
@@ -838,16 +1013,19 @@ def _resolution(report: Mapping[str, Any], selection: Selection) -> None:
     st.caption(plain(text))
     if resolution.get("note"):
         st.caption(plain(resolution["note"]))
-    support = support_summary(report)
+    support = support_summary(report, selection.stratum)
     sparse = []
     for plan in (selection.reference, selection.plan):
         totals = _plan_support(support, plan)
         if totals["low_support"]:
-            sparse.append(f"{totals['low_support']} of {totals['bins']} bins in plan {plan}")
+            sparse.append(
+                f"{totals['low_support']} of {totals['bins']} zone-time bins in plan {plan}"
+            )
     if sparse:
         st.warning(
             plain(
-                f"Sparse support (fewer than {protocol.get('min_spans', '—')} vehicle spans): "
+                f"Sparse support (fewer than {protocol.get('min_spans', '—')} vehicle spans), "
+                f"{_pool_text(selection.stratum)}: "
                 + "; ".join(sparse)
                 + ". Estimates there rest on few vehicles. Low support is not an anonymity "
                 "guarantee."
@@ -903,11 +1081,13 @@ def _zone_map(report: Mapping[str, Any], selection: Selection) -> None:
     st.caption(
         plain(
             f"Colour is plan {selection.plan} minus plan {selection.reference} on-time fraction "
-            f"× 100 in percentage points, with rule {selection.policy} in both plans. Blue is "
-            "higher in the candidate, red lower. Hatched zones have no estimate, which is not "
-            "zero. Triangles are sites in both plans, stars sites only in the candidate and "
-            "crosses sites only in the reference. Tasks created outside every zone (not drawn): "
-            f"{outside_text}."
+            f"× 100 in percentage points, {_estimate_text(selection.stratum)}, with rule "
+            f"{selection.policy} in both plans. Blue is higher in the candidate, red lower. "
+            "Hatched zones have no estimate, which is not zero. Triangles are sites in both "
+            "plans, stars sites only in the candidate and crosses sites only in the reference. "
+            "Site hover shows each plan's execution-site load, "
+            f"{scope_text(report, selection.plan, selection.stratum)}. Tasks created outside "
+            f"every zone (not drawn): {outside_text}."
         )
     )
 
@@ -921,25 +1101,30 @@ def _breakdown(report: Mapping[str, Any], selection: Selection) -> None:
     with st.expander(f"By zone ({len(zones)} rows)"):
         st.dataframe(zones, hide_index=True, key=_key("zones"))
     st.caption(
-        "Offered and low-support counts are descriptive, pooled over runs of the selected "
-        "rule and condition. They are not effect estimates."
+        plain(
+            "Offered and low-support counts are descriptive, pooled over runs of the selected "
+            f"rule and condition, {scope_text(report, selection.plan, selection.stratum)}. "
+            "They are not effect estimates."
+        )
     )
 
 
 def _service(report: Mapping[str, Any], selection: Selection) -> None:
-    st.markdown("**Service by compared site**")
+    scope = scope_text(report, selection.plan, selection.stratum)
+    st.markdown("**Load at each execution site**")
+    st.caption(plain(f"Counts are summed over runs, {scope}."))
     rows = site_load(report, selection)
     if not any(row["arrivals"] or row["compute_completed"] for row in rows):
         st.info("The report has no site load rows for this selection.")
     else:
         st.plotly_chart(
-            load_figure(rows),
+            load_figure(rows, _pool_text(selection.stratum)),
             width="stretch",
             key=_key("load_chart"),
             config={"displaylogo": False, "scrollZoom": False},
         )
         st.plotly_chart(
-            utilisation_figure(rows, selection.reference),
+            utilisation_figure(rows, selection.reference, _pool_text(selection.stratum)),
             width="stretch",
             key=_key("util_chart"),
             config={"displaylogo": False, "scrollZoom": False},
@@ -948,16 +1133,20 @@ def _service(report: Mapping[str, Any], selection: Selection) -> None:
         if busiest["rejected"]:
             st.caption(
                 plain(
-                    f"Most rejections: site {busiest['site_id']} in plan {busiest['plan']} "
+                    f"Most rejections: execution site {busiest['site_id']} in plan "
+                    f"{busiest['plan']} "
                     f"({busiest['rejected_queue_full']} waiting room full, "
                     f"{busiest['rejected_unavailable']} site unavailable)."
                 )
             )
     st.caption(
-        "Admission and rejection count tasks at their ingress site. Forwarded in and executed "
-        "count work placed at the site for execution, which may differ from ingress. "
-        "Utilisation is busy unit-seconds ÷ (declared units × duration × runs). Sites marked "
-        "added or removed exist in one plan only."
+        "Every count is by execution site, the site the placement rule chose to run the "
+        "task. Arrivals = admitted + rejected there; forwarded in is the part of those "
+        "arrivals whose ingress was another site, not an extra count. Tasks are counted by "
+        "their creation time in the study window, including any finished in the drain "
+        "after it. Utilisation counts busy time inside the window only: busy unit-seconds "
+        "÷ (declared units × duration × runs). Sites marked added or removed exist in one "
+        "plan only."
     )
     with st.expander("Site lifecycle table"):
         st.dataframe(
@@ -966,13 +1155,15 @@ def _service(report: Mapping[str, Any], selection: Selection) -> None:
                     "Site": row["site_id"],
                     "Plan": row["plan"],
                     "Change": row["change"],
-                    "Ingress arrivals": row["arrivals"],
+                    "Arrivals at execution site": row["arrivals"],
+                    "of which forwarded in": row["forwarded_in"],
                     "Admitted": row["admitted"],
                     "Rejected: waiting room full": row["rejected_queue_full"],
-                    "Rejected: unavailable": row["rejected_unavailable"],
-                    "Forwarded in": row["forwarded_in"],
+                    "Rejected: site unavailable": row["rejected_unavailable"],
                     "Executed (compute completed)": row["compute_completed"],
-                    "On time": row["on_time"],
+                    "On time (executed here)": row["on_time"],
+                    "Busy unit-seconds": round(row["busy_unit_s"], 3),
+                    "Capacity unit-seconds": row["capacity_unit_s"],
                     "Utilisation": _percent(row["utilisation"]),
                 }
                 for row in rows
@@ -983,9 +1174,14 @@ def _service(report: Mapping[str, Any], selection: Selection) -> None:
     st.markdown("**Local and offloaded tasks**")
     st.dataframe(service_summary(report, selection), hide_index=True, key=_key("service"))
     st.caption(
-        "Offloaded share = V2I offers ÷ all offered tasks. Coverage share = vehicle time "
-        "within site coverage ÷ observed vehicle time, from the frozen support table. In "
-        "flight tasks had not finished when the run ended."
+        plain(
+            f"Summed over runs, {scope}. Offloaded share = V2I offers ÷ all offered tasks. "
+            "Channel busy offers never reached a site. Not delivered (in flight) are V2I "
+            "tasks that had no execution site yet, or were forwarded and had not arrived, "
+            "when the run ended; they are neither admitted nor rejected. Coverage share = "
+            "vehicle time within site coverage ÷ observed vehicle time, from the frozen "
+            "support table."
+        )
     )
 
 
