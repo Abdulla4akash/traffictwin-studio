@@ -56,6 +56,7 @@ from traffictwin.ui.benchmark_studio import (
     summary_rows,
     verify_export,
 )
+from traffictwin.ui.study_panel import render_study_panel
 
 PREFIX = "bench_"
 RESULT_KEY = f"{PREFIX}outcome"
@@ -69,6 +70,23 @@ CUSTOM_POLICY_COMMAND = (
     "  --policy mine=always-offload/my_policy:MyPlacement/fixed"
 )
 CONFIDENCE_LEVELS = (0.80, 0.90, 0.95, 0.99)
+SINGLE_VIEW, STUDY_VIEW = "Single trace", "Trace study"
+VIEW_KEY = f"{PREFIX}view"
+# Streamlit refuses a script-assigned value for the view control once it is drawn, and
+# for buttons, downloads and the uploader at any time.
+_UNASSIGNABLE_KEYS = frozenset(
+    f"{PREFIX}{name}"
+    for name in (
+        "view",
+        "run",
+        "load",
+        "verify",
+        "verify_upload",
+        "download_json",
+        "download_csv",
+        "download_md",
+    )
+)
 OVERRIDE_FIELDS = (
     "vehicles",
     "duration_s",
@@ -99,6 +117,19 @@ def render() -> None:
         "compared with the first (the baseline)."
     )
     st.info(SCOPE_STATEMENT)
+    view = st.segmented_control(
+        "Benchmark view",
+        (SINGLE_VIEW, STUDY_VIEW),
+        default=SINGLE_VIEW,
+        required=True,
+        key=VIEW_KEY,
+        help="Single trace compares policy sets on one set of vehicle paths. Trace study "
+        "repeats a placement comparison on independent traces and load information ages.",
+    )
+    if view == STUDY_VIEW:
+        _keep_single_trace_settings()
+        render_study_panel()
+        return
     with st.expander("Model limitations"):
         limitations = st.empty()
         st.caption(
@@ -120,6 +151,18 @@ def render() -> None:
         _results(outcome, config)
     st.divider()
     _reproduce()
+
+
+def _keep_single_trace_settings() -> None:
+    """Hold the single-trace form values while the trace study hides its widgets.
+
+    Streamlit forgets a widget's value when a run does not draw it. Assigning each value
+    back turns it into ordinary session state, which the form reads when it returns.
+    """
+
+    for key in list(st.session_state):
+        if isinstance(key, str) and key.startswith(PREFIX) and key not in _UNASSIGNABLE_KEYS:
+            st.session_state[key] = st.session_state[key]
 
 
 # -- configuration -----------------------------------------------------------
