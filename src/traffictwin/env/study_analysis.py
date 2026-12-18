@@ -71,6 +71,23 @@ def _robustness(
     return result
 
 
+def _directions(outage: bool, age: int, policy: str, means: dict[str, float | None]) -> Row:
+    """Count descriptive signs of one primary contrast across link variants, in plan order."""
+    signs = {k: None if v is None else _sign(v) for k, v in means.items()}
+    reference = next(iter(signs))
+    first = signs[reference]
+    return {
+        "outage": outage,
+        "age_ms": age,
+        "policy": policy,
+        "reference": reference,
+        "signs": signs,
+        "agree": None if first is None else sum(sign == first for sign in signs.values()),
+        "available": sum(sign is not None for sign in signs.values()),
+        "total": len(signs),
+    }
+
+
 def _direction(row: Row) -> int:
     """Only resolve a direction when both pointwise and family checks support it."""
     interval = row["interval"]
@@ -141,6 +158,7 @@ def analyse(plan: StudyPlan, runs: Sequence[Row]) -> Row:
     outage_effects: list[Row] = []
     reference: dict[tuple[bool, int], dict[str, float | None]] = {}
     primary_rows: dict[tuple[str, bool, str], list[Row]] = {}
+    variant_means: dict[tuple[bool, int, str], dict[str, float | None]] = {}
 
     def values(variant: str, outage: bool, age: int, policy: str, metric: str) -> Matrix:
         return [
@@ -201,6 +219,9 @@ def analyse(plan: StudyPlan, runs: Sequence[Row]) -> Row:
                     contrasts.append(effect)
                     if metric == plan.primary:
                         primary_rows.setdefault((variant, outage, policy), []).append(effect)
+                        variant_means.setdefault((outage, age, policy), {})[variant] = effect[
+                            "mean"
+                        ]
             first = reference.setdefault((outage, age), scores)
             conditions.append({**cell, **_robustness(scores, first, baseline)})
     adjusted = holm([item["p_value"] for item in primary_family])
@@ -213,6 +234,10 @@ def analyse(plan: StudyPlan, runs: Sequence[Row]) -> Row:
     return {
         "contrasts": contrasts,
         "robustness": conditions,
+        "directions": [
+            _directions(outage, age, policy, means)
+            for (outage, age, policy), means in variant_means.items()
+        ],
         "crossovers": crossovers,
         "outage_effects": outage_effects,
         "primary_tests": len(primary_family),
