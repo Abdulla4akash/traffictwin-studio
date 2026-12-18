@@ -56,6 +56,8 @@ class Settings(_Input):
         return self
 
     def local_date(self, start_utc: str) -> str:
+        if not start_utc.endswith("Z"):
+            raise ValueError("Specify the trace start as a UTC instant with a Z suffix")
         try:
             return (
                 datetime.fromisoformat(start_utc)

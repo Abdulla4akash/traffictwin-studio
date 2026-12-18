@@ -122,11 +122,14 @@ def _utc_seconds(text: str, what: str) -> int:
         moment = datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
     except ValueError:
         raise ValueError(f"{what} is not a valid UTC date and time") from None
-    return int(moment.timestamp())
+    return int((moment - datetime(1970, 1, 1, tzinfo=UTC)).total_seconds())
 
 
 def _utc_text(seconds: int) -> str:
-    return datetime.fromtimestamp(seconds, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        return datetime.fromtimestamp(seconds, tz=UTC).isoformat().replace("+00:00", "Z")
+    except (ValueError, OverflowError, OSError):
+        raise ValueError("Observation window is outside the supported calendar") from None
 
 
 def _number(value: object, name: str, low: float, high: float, *, low_open: bool) -> float:
@@ -264,6 +267,36 @@ def _segments(trace: MobilityTrace) -> int:
     return sum(len(times) - 1 for times in trace.times_us.values())
 
 
+def _covered_bins(trace: MobilityTrace, bin_us: int, bins: int) -> list[bool]:
+    """Require a continuous union of actual sample segments across the entire bin.
+
+    The simulator's final one-step hold cannot support an interpolated crossing.
+    This checks temporal support in the fleet, not detector catchment or completeness.
+    """
+    spans: list[tuple[int, int]] = []
+    for times in trace.times_us.values():
+        start = previous = times[0]
+        for t in times[1:]:
+            if t - previous != trace.step_us:
+                if previous > start:
+                    spans.append((start, previous))
+                start = t
+            previous = t
+        if previous > start:
+            spans.append((start, previous))
+    covered = [False] * bins
+    left = right = 0
+    for start, end in sorted(spans):
+        if start > right:
+            left = start
+        # Each complete bin is marked at most once as the union extends.
+        first = max(0, (left + bin_us - 1) // bin_us, right // bin_us)
+        for index in range(first, min(bins, end // bin_us)):
+            covered[index] = True
+        right = max(right, end)
+    return covered
+
+
 def _crossings(
     trace: MobilityTrace,
     gates: Sequence[_Gate],
@@ -385,12 +418,16 @@ def _summary(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
 def _lag_diagnostic(
     rows_by_detector: Mapping[str, Sequence[Mapping[str, Any]]],
+    split: str,
+    ratio: float,
 ) -> dict[str, Any]:
     """Compare count errors with observations paired to the bin before/after, never shifting."""
 
     sums = {-1: 0.0, 0: 0.0, 1: 0.0}
     pairs = 0
     for rows in rows_by_detector.values():
+        if rows[0]["split"] != split:
+            continue
         for index in range(1, len(rows) - 1):
             row = rows[index]
             if not row["compared"]:
@@ -400,14 +437,22 @@ def _lag_diagnostic(
                 continue
             pairs += 1
             for lag in sums:
-                error = rows[index + lag]["sim_count_est_veh"] - row["obs_count_veh"]
+                error = rows[index + lag]["sim_crossings"] / ratio - row["obs_count_veh"]
                 sums[lag] += error * error
     if pairs == 0:
-        return {"assessable": False, "pairs": 0, "sse_by_lag_bins": None, "better_lag_bins": None}
+        return {
+            "assessable": False,
+            "ambiguous": False,
+            "pairs": 0,
+            "sse_by_lag_bins": None,
+            "better_lag_bins": None,
+        }
     better = [lag for lag in (-1, 1) if sums[lag] < sums[0]]
-    best = min(better, key=lambda lag: (sums[lag], lag)) if better else None
+    ambiguous = len(better) == 2 and math.isclose(sums[-1], sums[1], rel_tol=1e-12)
+    best = min(better, key=sums.__getitem__) if better and not ambiguous else None
     return {
         "assessable": True,
+        "ambiguous": ambiguous,
         "pairs": pairs,
         "sse_by_lag_bins": {str(lag): _round(value) for lag, value in sums.items()},
         "better_lag_bins": best,
@@ -448,6 +493,8 @@ def detector_fit(
     if penetration == "unknown":
         raise ValueError("penetration is unknown; count estimates need a declared ratio")
     ratio = _number(penetration, "penetration", 0.0, MAX_PENETRATION, low_open=True)
+    if ratio < 1e-100:
+        raise ValueError("penetration is too small to estimate finite squared errors")
     width_m = _number(gate_width_m, "gate_width_m", 0.0, MAX_GATE_WIDTH_M, low_open=True)
     if isinstance(duration_s, bool) or not isinstance(duration_s, int):
         raise ValueError("duration_s must be an integer number of seconds")
@@ -481,8 +528,7 @@ def detector_fit(
     bin_us = bin_s * MICROSECONDS
     ordered = [gates[name] for name in sorted(gates)]
     speeds = _crossings(trace, ordered, half_width_m=width_m / 2, bin_us=bin_us, bins=bins)
-    trace_first_us = min(times[0] for times in trace.times_us.values())
-    trace_end_us = max(times[-1] for times in trace.times_us.values()) + trace.step_us
+    covered_bins = _covered_bins(trace, bin_us, bins)
     hourly = 3600 / bin_s
 
     rows: list[dict[str, Any]] = []
@@ -493,7 +539,7 @@ def detector_fit(
         for index in range(bins):
             observed_s = start_s + index * bin_s
             observation = table.get((gate.detector_id, observed_s))
-            covered = trace_first_us <= index * bin_us and (index + 1) * bin_us <= trace_end_us
+            covered = covered_bins[index]
             crossing = speeds[gate.detector_id][index]
             sim_est = len(crossing) / ratio if covered else None
             sim_speed = _mean(crossing) if covered else None
@@ -558,7 +604,12 @@ def detector_fit(
             f"TEMPORAL_MISALIGNMENT: {outside} observation rows fall outside the study "
             "window and were excluded"
         )
-    lag = _lag_diagnostic(rows_by_detector)
+    lag = _lag_diagnostic(rows_by_detector, "check", ratio)
+    if lag["ambiguous"]:
+        warnings.append(
+            "TEMPORAL_MISALIGNMENT: both adjacent bins fit check counts equally well "
+            "and better than the declared alignment. No shift was applied"
+        )
     if lag["better_lag_bins"] is not None:
         warnings.append(
             "TEMPORAL_MISALIGNMENT: count errors are strictly smaller when observed bins are "
@@ -591,6 +642,7 @@ def detector_fit(
         "detectors": detectors,
         "split": {name: _summary([row for row in rows if row["split"] == name]) for name in SPLITS},
         "lag_diagnostic": lag,
+        "fit_lag_diagnostic": _lag_diagnostic(rows_by_detector, "fit", ratio),
         "coverage": {
             "detectors": len(ordered),
             "bins": bins,
@@ -623,10 +675,13 @@ def detector_fit(
             "sim_speed": "time-mean of crossing segment speeds",
             "quality_codes": dict(QUALITY_CODES),
             "compared_bins": "good observation and trace covers the bin",
+            "coverage": "Continuous fleet sample segments over the entire bin, excluding "
+            "final position holds. This does not establish spatial or fleet completeness.",
             "error_sign": "simulated minus observed",
             "geh": "sqrt(2(M-C)^2/(M+C)) on hourly-equivalent flows; M+C=0 gives 0",
             "lag_diagnostic": (
-                "sum of squared count errors pairing observed bin k with simulated bin k+lag "
+                "Separately for check and fit. Sum of squared count errors pairing "
+                "observed bin k with simulated bin k+lag "
                 "for lag -1, 0, +1 where all three exist; flagged when +/-1 is strictly lower"
             ),
             "split_policy": "split fixed per detector; check is held out and reported apart",

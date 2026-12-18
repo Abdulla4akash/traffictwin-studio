@@ -34,7 +34,7 @@ def east(at_s: int, *, speed: float = 10.0, y: float = 0.0, line_x: float = 100.
 
 def window_tail(duration_s: int) -> Track:
     """A parked vehicle far away so the trace covers the whole window."""
-    return [(t, 5000.0, 5000.0) for t in range(duration_s)]
+    return [(t, 5000.0, 5000.0) for t in range(duration_s + 1)]
 
 
 def csv_bytes(rows: Sequence[str]) -> bytes:
@@ -333,3 +333,31 @@ def test_segment_by_detector_work_is_bounded(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(detectors, "MAX_SEGMENT_GATE_CHECKS", 100)
     with pytest.raises(ValueError, match="exceeds the bound"):
         fit({"tail": window_tail(120)}, [row(0, "1"), row(1, "0")])
+
+
+def test_coverage_excludes_terminal_holds_whole_fleet_gaps_and_singletons() -> None:
+    # Two genuine sampling spans, a one-minute gap, and one final hold.
+    first = window_tail(60)
+    last = [(t + 120, x, y) for t, x, y in window_tail(60)]
+    result = fit({"a": [*first, *last]}, [row(m, "0") for m in range(4)], duration_s=240)
+    assert [r["sim_crossings"] for r in cells(result)] == [0, None, 0, None]
+    assert result["split"]["check"]["compared_bins"] == 2
+    with pytest.raises(ValueError, match="held-out"):
+        fit({"a": [(0, 1.0, 1.0)]}, [row(0, "0", bin_s=1)], duration_s=1)
+    # Different vehicles can provide successive contiguous segments.
+    joined = fit({"a": window_tail(30), "b": window_tail(60)[30:]}, [row(0, "0")], duration_s=60)
+    assert cells(joined)[0]["compared"]
+
+
+def test_lag_ties_are_explicit_and_check_does_not_pool_fit_detectors() -> None:
+    tracks = {"a": east(10), "b": east(140), "background": window_tail(180)}
+    rows = [row(m, str(n)) for m, n in enumerate((0, 1, 0))]
+    # Fit has an unambiguous preference for the preceding simulated bin.
+    tracks["c"] = east(10, line_x=200.0)
+    rows += [row(m, str(n), detector="D2", x="200", split="fit") for m, n in enumerate((0, 1, 0))]
+    result = fit(tracks, rows, duration_s=180)
+    check = result["lag_diagnostic"]
+    assert check["ambiguous"] and check["better_lag_bins"] is None
+    assert check["pairs"] == 1
+    assert result["fit_lag_diagnostic"]["better_lag_bins"] == -1
+    assert any("both adjacent" in warning for warning in result["warnings"])
