@@ -908,16 +908,31 @@ def comparison_map(
 
 def _choose(report: Mapping[str, Any]) -> Selection | None:
     names = plan_names(report)
-    reference, alternatives = names[0], names[1:]
-    left, middle, right = st.columns(3)
+    pairwise = _mapping(report.get("protocol")).get("pairwise") is True
+    columns = st.columns(4 if pairwise else 3)
+    left, middle, right = columns[0], columns[-2], columns[-1]
     plan = str(
         left.selectbox(
-            "Plan compared with the reference",
-            alternatives,
+            "Site plan",
+            names[1:],
             key=_key("plan"),
-            help=f"Every estimate is this plan minus reference plan {reference}.",
+            help="An estimate is the selected plan minus its comparator.",
         )
     )
+    reference = names[0]
+    if pairwise:
+        earlier = names[: names.index(plan)]
+        key = _key("reference")
+        if key in st.session_state and st.session_state[key] not in earlier:
+            del st.session_state[key]
+        reference = str(
+            columns[1].selectbox(
+                "Compared with",
+                earlier,
+                key=key,
+                help="Each pair appears once, with the earlier plan as the comparator.",
+            )
+        )
     rules = policies(report, plan)
     if not rules:
         st.warning("The report has no effect rows for this plan.")
@@ -954,10 +969,9 @@ def _choose(report: Mapping[str, Any]) -> Selection | None:
 def _warnings(report: Mapping[str, Any]) -> None:
     evidence = str(report.get("evidence", ""))
     st.warning(
-        f"Evidence {plain(evidence)}. Simulated and exploratory: these are placement "
-        "simulations on fixed local mobility, not measured outcomes, not causal effects and "
-        "not a citywide forecast. Read every estimate with its coverage, support and "
-        "denominators below.",
+        f"Evidence {plain(evidence)}. These exploratory simulations hold the journeys "
+        "fixed. The estimates are not causal effects or citywide forecasts. "
+        "Check coverage, support and denominators below.",
         icon=":material/science:",
     )
     if evidence != EVIDENCE:
@@ -1004,10 +1018,10 @@ def _resolution(report: Mapping[str, Any], selection: Selection) -> None:
     complete = resolution.get("complete_blocks")
     min_p = resolution.get("min_p")
     text = (
-        f"Resolution: {blocks} independent blocks"
+        f"Weighted comparison across {blocks} independent blocks"
         + ("" if complete is not False else ", not every block covers every period")
-        + f"; method {resolution.get('method', '—')}"
-        + ("" if min_p is None else f"; smallest attainable p {_p(min_p)}")
+        + f". Method used for the design is {resolution.get('method', '—')}"
+        + ("" if min_p is None else f". The p-value floor is {_p(min_p)}")
         + "."
     )
     st.caption(plain(text))
@@ -1027,8 +1041,8 @@ def _resolution(report: Mapping[str, Any], selection: Selection) -> None:
                 f"Sparse support (fewer than {protocol.get('min_spans', '—')} vehicle spans), "
                 f"{_pool_text(selection.stratum)}: "
                 + "; ".join(sparse)
-                + ". Estimates there rest on few vehicles. Low support is not an anonymity "
-                "guarantee."
+                + ". Check the counts before drawing conclusions. Small counts can still "
+                "reveal individual movements."
             ),
             icon=":material/grain:",
         )
@@ -1188,8 +1202,8 @@ def _service(report: Mapping[str, Any], selection: Selection) -> None:
 def _rules(report: Mapping[str, Any]) -> None:
     with st.expander("Rule comparisons within each plan"):
         st.caption(
-            "Each plan also compares its rules with its own baseline rule. These are separate "
-            "studies, not plan differences."
+            "This table uses the weighted estimate across all periods and all conditions. "
+            "Each comparison changes the placement rule within one plan."
         )
         for plan in plan_names(report):
             item = study(report, plan)

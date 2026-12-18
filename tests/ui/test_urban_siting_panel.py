@@ -171,6 +171,7 @@ class Fake:
             zones: bytes | None = None,
             groups: bytes | None = None,
             min_spans: int | None = None,
+            pairwise: bool = False,
         ) -> dict[str, Any]:
             args = (settings, tuple(traces), tuple(sites), classes, zones, groups, min_spans)
             self._call("freeze_siting", args)
@@ -396,6 +397,8 @@ def test_plan_summary_and_zero_coverage_follow_plan_order() -> None:
     assert panel.zero_coverage(protocol) == [
         {"Plan": "baseline", "Zone": "z2", "Exposure (span s)": 10.0}
     ]
+    protocol["support"][1]["expected_tasks"] += 0.375
+    assert panel.plan_summary(protocol)[0]["Expected tasks"] == 20.375
     protocol["support"].append(_support("upgrade", "z3", 0, 0, False))
     assert len(panel.zero_coverage(protocol)) == 1
 

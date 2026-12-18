@@ -33,22 +33,34 @@ def sharing_review(report: dict[str, Any], *, siting: bool = False) -> None:
         if record is not None and record[0] != token:
             st.session_state.pop(key, None)
         if st.button("Check disclosure", key=prefix + "check_disclosure"):
-            studies = [s["report"] for s in report["studies"]] if siting else [report]
             try:
-                reviews = [disclosure_review(s, min_offers=threshold) for s in studies]
+                if siting:
+                    from traffictwin.urban.disclosure import siting_disclosure
+
+                    inventory = siting_disclosure(report, min_offers=threshold)
+                else:
+                    inventory = {
+                        "report_sha256": token[0],
+                        "reviews": [disclosure_review(report, min_offers=threshold)],
+                    }
             except ValueError:
                 st.error("This report could not be screened. Check the original study inputs.")
             else:
-                st.session_state[key] = (token, reviews)
+                st.session_state[key] = (token, inventory)
         if key not in st.session_state:
             return
-        reviews = st.session_state[key][1]
+        inventory = st.session_state[key][1]
+        reviews = inventory["reviews"]
         rows = []
         for index, review in enumerate(reviews, 1):
             for row in review["checks"]:
                 rows.append(
                     {
-                        **({"Plan order": index} if siting else {}),
+                        **(
+                            {"Plan order": index, "Plan": report["studies"][index - 1]["plan"]}
+                            if siting
+                            else {}
+                        ),
                         "Table": row["scope"].replace("_", " ").capitalize(),
                         "Counted": row["unit"].replace("_", " "),
                         "Rows": row["rows"],
@@ -60,15 +72,16 @@ def sharing_review(report: dict[str, Any], *, siting: bool = False) -> None:
         st.dataframe(rows, hide_index=True, key=prefix + "disclosure_table")
         if siting:
             st.caption(
-                "Rows follow the study order, starting with the reference. The screen "
-                "covers each underlying study. Review support and site load separately."
+                "The downloaded review uses plan order and omits plan labels. It includes "
+                "presence spans, site arrivals and both local and offloaded task counts."
             )
-        for warning in dict.fromkeys(w for r in reviews for w in r["warnings"]):
+        warnings = [w for r in reviews for w in r["warnings"]]
+        for warning in dict.fromkeys([*inventory.get("warnings", []), *warnings]):
             st.text(warning)
-        st.caption(reviews[0]["limitations"])
+        st.caption(inventory.get("limitations", reviews[0]["limitations"]))
         st.download_button(
             "Download disclosure review",
-            json.dumps({"report_sha256": token[0], "reviews": reviews}, indent=2).encode(),
+            json.dumps(inventory, indent=2).encode(),
             file_name="disclosure_review.json",
             mime="application/json",
             key=prefix + "disclosure_download",

@@ -85,6 +85,8 @@ def test_example_runs_from_windows_to_a_verified_package() -> None:
     assert (shape["Plans"], shape["Traces"], shape["Runs"]) == ("3", "10", "60")
     assert (shape["Evidence"], shape["Reference plan"]) == ("SIMULATED_EXPLORATORY", "baseline")
     assert shape["Mobility source class"] == "synthetic"
+    assert "80 zone-time cell(s) per plan" in _texts(app)
+    assert all(row["Truncated spans"] == 0 for row in windows)
     shown = _texts(app) + "".join(frame.value.to_csv() for frame in app.dataframe)
     assert "shuttle-" not in shown and "5900032" not in shown  # No ids or raw positions.
 
@@ -104,6 +106,8 @@ def test_example_runs_from_windows_to_a_verified_package() -> None:
     _click(app, "check_disclosure")
     screen = _rows(app, "Plan order")
     assert {row["Plan order"] for row in screen} == {1, 2, 3}
+    assert {row["Plan"] for row in screen} == {"baseline", "upgrade", "extension"}
+    assert {"Site load", "Service", "Support"} <= {row["Table"] for row in screen}
     assert all(row["Below threshold"] <= row["Rows"] for row in screen)
 
     _click(app, "package")
@@ -136,7 +140,17 @@ def test_switching_input_or_study_type_clears_every_site_plan_result() -> None:
     _ok(app.radio(key="siting_mode").set_value("Built-in synthetic example").run())
     assert app.button(key="siting_freeze").disabled and not app.checkbox
 
+    _ok(app.toggle(key="siting_pairwise").set_value(True).run())
     _reported(app)
+    assert "extension minus upgrade" in _texts(app)
+    _ok(app.selectbox(key="siting_result_plan").set_value("extension").run())
+    assert app.selectbox(key="siting_result_reference").options == ["baseline", "upgrade"]
+    _ok(app.selectbox(key="siting_result_reference").set_value("upgrade").run())
+    assert _metrics(app)["Overall difference"].replace("−", "-").startswith("-36.4")
+    chart = json.loads(app.get("plotly_chart")[0].proto.spec)
+    assert "Plan extension minus plan upgrade" in json.dumps(chart["layout"]["title"])
+    _ok(app.selectbox(key="siting_result_plan").set_value("upgrade").run())
+    assert app.selectbox(key="siting_result_reference").value == "baseline"
     _ok(app.radio(key="trace_study_source").set_value("Local data").run())
     assert not _saved(app) and app.radio(key="urban_mode")
     _ok(app.radio(key="trace_study_source").set_value("Site plans").run())

@@ -64,7 +64,7 @@ EXAMPLE_PLANS = (
 DEFAULT_LABELS = ("baseline", "upgrade", "extension", "alternative")
 PLAN_COUNTS = (2, 3, 4)
 DEFAULT_MIN_SPANS = 5
-MAX_MIN_SPANS = 1000
+MAX_MIN_SPANS = 1_000_000
 MINIMUM_BLOCKS = 3  # Matches traffictwin.urban.inference.MINIMUM_BLOCKS.
 UI_MAX_RUNS = 400
 UI_MAX_TASKS = 200_000
@@ -421,8 +421,8 @@ def plan_summary(protocol: Mapping[str, Any]) -> list[Row]:
                 "Exposure (span s)": span,
                 "Covered (s)": covered,
                 "Coverage": covered / span if span else None,
-                "Spans": int(spans),
-                "Expected tasks": int(tasks),
+                "Span appearances": int(spans),
+                "Expected tasks": tasks,
                 "Low-support cells": int(low),
                 "Zero-coverage cells": int(zero),
             }
@@ -732,6 +732,7 @@ class Design:
     groups: bytes | None
     min_spans: int | None
     problem: str | None
+    pairwise: bool = False
 
 
 def _example_design(examples: dict[str, bytes]) -> Design:
@@ -850,6 +851,13 @@ def _design(examples: dict[str, bytes] | None) -> Design:
         design.groups,
         _min_spans(),
         design.problem,
+        len(design.plans) > 2
+        and st.toggle(
+            "Compare every pair of plans",
+            key=_key("pairwise"),
+            help="Each later plan is compared with every earlier one. This adds tests to "
+            "each Holm family. No extra simulations are needed.",
+        ),
     )
 
 
@@ -891,6 +899,7 @@ def _freeze_action(traces: Traces, design: Design) -> Frozen:
         zones=design.zones,
         groups=design.groups,
         min_spans=design.min_spans,
+        pairwise=design.pairwise,
     )
     files = _module("urban.siting_package").freeze_files(protocol)
     return Frozen(dict(protocol), {str(name): bytes(data) for name, data in files.items()})
@@ -899,7 +908,20 @@ def _freeze_action(traces: Traces, design: Design) -> Frozen:
 def _show_support(protocol: Row) -> None:
     summary = plan_summary(protocol)
     st.markdown("**Exposure and coverage per plan**")
-    st.dataframe(summary, hide_index=True, key=_key("plan_summary"))
+    st.caption(
+        "Each row covers the recording windows once. The study total also counts "
+        "repetitions across plans, rules, conditions and seeds. A span appears in every "
+        "zone and time bin it visits. Coverage is the share of vehicle time in range."
+    )
+    st.dataframe(
+        summary,
+        hide_index=True,
+        column_config={
+            "Coverage": st.column_config.NumberColumn(format="percent"),
+            "Expected tasks": st.column_config.NumberColumn(format="%.2f"),
+        },
+        key=_key("plan_summary"),
+    )
     zero = zero_coverage(protocol)
     if zero:
         st.warning(
@@ -907,10 +929,10 @@ def _show_support(protocol: Row) -> None:
             "these origins cannot reach a site under that plan."
         )
         st.dataframe(zero[:SHOWN_ROWS], hide_index=True, key=_key("zero_coverage"))
-    low = sum(row["Low-support cells"] for row in summary)
+    low = summary[0]["Low-support cells"] if summary else 0
     if low:
         st.warning(
-            f"{low} zone-time cell(s) have fewer than the minimum spans. Treat their "
+            f"{low} zone-time cell(s) per plan have fewer than the minimum spans. Treat their "
             "estimates as fragile."
         )
     st.caption("Low support describes thin coverage. It does not make results anonymous.")
@@ -957,6 +979,10 @@ def _show_protocol(frozen: Frozen) -> Row:
     ):
         value = shape[name]
         column.metric(label, "—" if value is None else value)
+    if protocol.get("pairwise"):
+        names = plan_names(protocol)
+        contrasts = [f"{plan} minus {ref}" for i, plan in enumerate(names) for ref in names[:i]]
+        st.caption("Frozen comparisons · " + plain(" · ".join(contrasts)))
     _show_support(protocol)
     _show_resolution(protocol)
     st.markdown("**Frozen files**")
@@ -984,6 +1010,7 @@ def _freeze(mode: str, traces: Traces | None, design: Design) -> tuple[Frozen, s
         _digest(design.zones),
         _digest(design.groups),
         design.min_spans,
+        design.pairwise,
     )
     missing = _missing(traces, design)
     if missing:
@@ -1042,9 +1069,6 @@ def _headline(report: Row) -> None:
     left.metric("Evidence", str(report.get("evidence", "")))
     middle.metric("Mobility source class", str(report.get("mobility_source_class", "")))
     right.metric("Reference plan", str(report.get("protocol", {}).get("reference", "")))
-    st.caption(f"Report digest {plain(report.get('report_sha256', ''))}")
-    with st.expander("Limitations"):
-        st.text(str(report.get("limitations", "")))
 
 
 def _export(report: Row, identity: str) -> None:

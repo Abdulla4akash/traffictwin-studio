@@ -289,7 +289,15 @@ def test_package_is_bound_to_the_selected_options_and_can_be_checked_offline() -
     _upload(app, "verify_file", [("study.zip", raw, "application/zip")])
     _click(app, "verify")
     assert any("Package verified" in item.value for item in app.success)
+    _click(app, "audit")
+    assert any("Recalculation matched" in item.value for item in app.success)
+    assert app.session_state["urban_result_audit"][1]["report_sha256"] == digest
+    _click(app, "check_disclosure")
+    assert app.session_state["urban_disclosure"][1]["reviews"][0]["report_sha256"] == digest
+    _ok(app.number_input(key="urban_review_threshold").set_value(9).run())
+    assert "urban_disclosure" not in app.session_state
     _upload(app, "verify_file", [("study.zip", raw[:-5], "application/zip")])
+    assert "urban_result_audit" not in app.session_state
     assert not any("Package verified" in item.value for item in app.success)
     _click(app, "verify")
     assert app.error and not any("Package verified" in item.value for item in app.success)
