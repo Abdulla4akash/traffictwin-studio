@@ -120,6 +120,10 @@ def _equivalence(
     if status != "available":
         return {**record, "status": status}
     n = len(trace_means)
+    # Different workload counts can round mathematically identical means a
+    # representable step apart. This is not evidence of variation for a t test.
+    if max(trace_means) - min(trace_means) <= 4 * max(map(math.ulp, trace_means)):
+        return {**record, "status": "zero_variance"}
     sd = math.sqrt(_finite(variance(trace_means), "trace mean variance"))
     if not sd:
         return {**record, "status": "zero_variance"}
@@ -229,7 +233,12 @@ def _fill(
         means, confidence=record["confidence"], repetitions=repetitions, seed=seed
     )
     record["interval"] = [_finite(lower, "interval"), _finite(upper, "interval")]
-    record["p_value"] = sign_flip_p_value(means, repetitions=repetitions, seed=seed)
+    # The shared sign-flip helper has an absolute tie tolerance. Put the
+    # largest magnitude at one so changing the unit cannot swamp a tiny effect.
+    scale = max(map(abs, means)) or 1.0
+    record["p_value"] = sign_flip_p_value(
+        [value / scale for value in means], repetitions=repetitions, seed=seed
+    )
 
 
 def holm(p_values: Sequence[float | None]) -> list[float | None]:

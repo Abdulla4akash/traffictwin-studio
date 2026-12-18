@@ -60,6 +60,7 @@ def test_seeds_are_nested_and_every_comparison_matches_the_input_tasks() -> None
         {k: v for k, v in report.items() if k != "report_sha256"}
     )
     assert lock.protocol_sha256 in study_markdown(report)
+    assert "Agree with first" in study_markdown(report)
     assert study_markdown(json.loads(canonical(report))) == study_markdown(report)
     assert report == run_study(read_record(FrozenStudy, lock.model_dump_json().encode()))
 
@@ -107,7 +108,11 @@ def test_protocol_tampering_and_amendments() -> None:
     amended = freeze_study(_plan(margin=0.02), parent=lock, amendment="New margin")
     assert amended.protocol_sha256 != lock.protocol_sha256
     assert amended.parent_sha256 == lock.protocol_sha256
-    assert run_study(amended)["protocol"]["amendment"] == "New margin"
+    report = run_study(amended)
+    assert report["protocol"]["amendment"] == "New margin"
+    assert "post-evidence deviation" in report["protocol_status"]
+    assert lock.protocol_sha256 in study_markdown(report)
+    assert "90% interval" in study_markdown(report)
 
 
 def test_trace_identity_and_recorded_prefix_are_checked_before_execution() -> None:
@@ -198,7 +203,13 @@ def test_declared_held_out_table_is_bound_and_fit_overlap_blocks_even_before_run
     check = evaluation["holdout"]
     assert check["status"] == "NO_OVERLAP_DETECTED"
     assert check["generalisation_gap"]["evaluation_traces"] == 3
-    assert "Training overlap" in study_markdown(evaluation)
+    markdown = study_markdown(evaluation)
+    assert "Training overlap" in markdown
+    assert "Evaluation minus training" in markdown
+    assert "No interval" in markdown
+    assert check["unchecked"][0] in markdown
+    assert "Tuning history · declared_none" in markdown
+    assert "self-reported and unverified" in markdown
     with pytest.raises(ValueError, match="rejected"):
         freeze_study(
             plan,
@@ -378,3 +389,12 @@ def test_resolved_reversal_survives_unresolved_or_missing_middle_age(middle: flo
         [{**row, "family": "exploratory", "holm_p_value": None} for row in points]
     )
     assert exploratory["supported_brackets"] == [] and "Exploratory" in exploratory["status"]
+
+
+def test_preflight_cost_precedes_grid_allocation(monkeypatch: pytest.MonkeyPatch) -> None:
+    def too_early(**kwargs: object) -> None:
+        raise AssertionError("attempted to allocate a rejected study")
+
+    monkeypatch.setattr("traffictwin.env.study_plan.grid_mobility", too_early)
+    with pytest.raises(ValueError, match="budget"):
+        freeze_study(_plan(mobility_seeds=tuple(range(40)), seeds_per_trace=40))

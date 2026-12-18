@@ -208,14 +208,37 @@ def _holdout(
             for i in range(1, len(mobility) + 1)
         ]
     )
+    windows = study_windows(plan, mobility)
+    seeds = [row["seed"] for row in matched]
     record = check_holdout(
         manifest,
         policy_name="learned",
         artifact_sha256=frozen.policy_sha256,
-        traces=study_windows(plan, mobility),
-        workload_seeds=[row["seed"] for row in matched],
+        traces=windows,
+        workload_seeds=seeds,
         on_time_rates=rates,
     )
+    if windows is not mobility:
+        # The lock checks the full files and the execution windows. Keep any
+        # partial matches outside the window visible alongside the run results.
+        full = check_holdout(
+            manifest,
+            policy_name="learned",
+            artifact_sha256=frozen.policy_sha256,
+            traces=mobility,
+            workload_seeds=seeds,
+        )
+        record["full_recordings"] = {key: full[key] for key in ("status", "notes", "unchecked")}
+        record["notes"].extend(
+            {**note, "scope": "full recording"}
+            for note in full["notes"]
+            if note not in record["notes"]
+        )
+        record["unchecked"].extend(
+            f"Full recording. {item}"
+            for item in full["unchecked"]
+            if item not in record["unchecked"]
+        )
     if rates is None:
         record["generalisation_gap"] = {
             "status": "unavailable",
@@ -251,6 +274,12 @@ def run_study(
         "protocol": frozen.model_dump(mode="json"),
         "evidence": EVIDENCE_LABEL,
         "baseline": plan.policies[0],
+        "protocol_status": (
+            "Amended protocol. Treat as a post-evidence deviation unless independent records "
+            "establish a prior amendment."
+            if frozen.parent_sha256
+            else "Original protocol. A fingerprint alone cannot establish when it was chosen."
+        ),
         "method": {
             "unit": "Independent traffic trace, workloads nested within a trace",
             "weighting": "Equal trace weights and equal workload weights within each trace",
@@ -260,6 +289,13 @@ def run_study(
             "multiplicity": "Holm across primary effects and changes from fresh information "
             "on the first variant without outages. Other tests are exploratory.",
             "test": "Two-sided paired sign flip across trace means, exact through 16 traces",
+            "equivalence": (
+                f"Pointwise paired t TOST at a margin of {100 * plan.margin:g} percentage "
+                "points. The 90% interval must lie strictly inside both bounds. Assumes "
+                "approximately normal trace means. Outside the Holm family."
+                if plan.margin is not None
+                else "No equivalence margin specified."
+            ),
             "outage": "Admission blackout only. Existing work drains. Window metrics use "
             "task arrivals in the union of intervals and after the final interval.",
             "policies": "Always offload if covered, fixed compute capacity, vary placement only",

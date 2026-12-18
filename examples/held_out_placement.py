@@ -17,8 +17,6 @@ The steps are
 
 Run ``python examples/held_out_placement.py NEW_DIRECTORY``. The directory must not
 exist yet. Nothing is overwritten. The script prints a command for re-evaluation.
-That command needs a ``traffictwin`` build whose ``bench run`` accepts
-``--protocol``, ``--policy-artifact`` and ``--policy-manifest``.
 
 Limitations. The table is a lookup from ingress to target and sees no load. On this
 tiny fixture the fit may keep every ingress unchanged, which is a valid outcome.

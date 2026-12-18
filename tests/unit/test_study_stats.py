@@ -250,3 +250,17 @@ def test_holm_is_monotone_and_never_below_raw() -> None:
 def test_holm_rejects_invalid_p_values(values: Any) -> None:  # noqa: ANN401
     with pytest.raises(ValueError):
         holm(values)
+
+
+def test_sign_flip_does_not_depend_on_the_unit_of_a_small_difference() -> None:
+    assert summarize_pairs([[1e-15]] * 3)["p_value"] == 0.25
+    assert (
+        summarize_pairs([[0.1], [0.2], [-0.1]])["p_value"]
+        == (summarize_pairs([[1e-18], [2e-18], [-1e-18]])["p_value"])
+    )
+
+
+def test_roundoff_in_equal_means_does_not_enable_an_equivalence_claim() -> None:
+    summary = summarize_pairs([[0.1, 0.2], [0.15], [0.15]], margin=0.2)
+    assert summary["equivalence"]["status"] == "zero_variance"
+    assert summary["equivalence"]["demonstrated"] is None

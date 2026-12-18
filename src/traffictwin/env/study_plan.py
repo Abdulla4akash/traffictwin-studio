@@ -172,6 +172,10 @@ def materialise(plan: StudyPlan, traces: Sequence[MobilityTrace]) -> tuple[Mobil
     if plan.mobility_seeds:
         if traces:
             raise ValueError("grid mobility and external traces cannot be combined")
+        # Grid vehicles are present for the entire horizon. Reject impossible
+        # designs before allocating up to 3.6 million position samples.
+        per_trace = plan.vehicles * plan.duration_s * plan.rate
+        _check_cost(plan, [per_trace] * len(plan.mobility_seeds))
         return tuple(
             grid_mobility(
                 vehicles=plan.vehicles,
@@ -197,9 +201,8 @@ def _expected(plan: StudyPlan, trace: MobilityTrace) -> float:
     return math.fsum(durations) / MICROSECONDS * plan.rate
 
 
-def _budget(plan: StudyPlan, mobility: Sequence[MobilityTrace]) -> tuple[int, int]:
-    runs = plan.runs_per_trace() * len(mobility)
-    expected = [_expected(plan, trace) for trace in mobility]
+def _check_cost(plan: StudyPlan, expected: list[float]) -> tuple[int, int]:
+    runs = plan.runs_per_trace() * len(expected)
     total = math.ceil(math.fsum(expected) * plan.runs_per_trace())
     if min(expected) <= 0 or max(expected) > 40_000 or total > 1_500_000 or runs > 4096:
         raise ValueError(
@@ -277,7 +280,7 @@ def _lock(
     parent_sha256: str | None,
     amendment: str | None,
 ) -> FrozenStudy:
-    runs, total = _budget(plan, mobility)
+    runs, total = _check_cost(plan, [_expected(plan, trace) for trace in mobility])
     windows = study_windows(plan, mobility)
     identities = tuple(mobility_content_sha256(trace) for trace in mobility)
     if len(set(identities)) != len(mobility) or (

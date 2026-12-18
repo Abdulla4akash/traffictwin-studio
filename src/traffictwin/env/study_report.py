@@ -37,6 +37,16 @@ def study_markdown(report: dict[str, Any]) -> str:
         "",
         report["limitations"],
         "",
+        report["protocol_status"],
+        *(
+            [
+                f"Parent protocol `{protocol['parent_sha256']}`. See protocol.json for the "
+                "amendment reason."
+            ]
+            if protocol["parent_sha256"]
+            else []
+        ),
+        "",
         f"Primary measure **{plan['primary']}** · Baseline **{report['baseline']}**. "
         "Differences are percentage points. Positive values favour the alternative. "
         "A dash marks an unavailable or inapplicable estimate.",
@@ -59,6 +69,27 @@ def study_markdown(report: dict[str, Any]) -> str:
             f"{_points(point['mean'])} | {_interval(point)} | {_number(point['holm_p_value'])} | "
             f"{_points(change.get('mean'))} | {_number(change.get('holm_p_value'))} |"
         )
+    if plan["margin"] is not None:
+        lines.extend(
+            [
+                "",
+                "## Equivalence",
+                "",
+                report["method"]["equivalence"],
+                "",
+                "| Link | Age (ms) | Placement | 90% interval | Within margin |",
+                "| --- | ---: | --- | ---: | --- |",
+            ]
+        )
+        for point in report["contrasts"]:
+            if point["metric"] != plan["primary"]:
+                continue
+            test = point["equivalence"]
+            verdict = {True: "Yes", False: "No", None: test["status"]}[test["demonstrated"]]
+            lines.append(
+                f"| {_condition(point)} | {point['age_ms']} | {point['policy']} | "
+                f"{_interval(test)} | {verdict} |"
+            )
     lines.extend(["", "## Reversals", ""])
     for finding in report["crossovers"]:
         brackets = ", ".join(f"{a}–{b} ms" for a, b in finding["brackets"])
@@ -117,6 +148,26 @@ def study_markdown(report: dict[str, Any]) -> str:
             f"| {_condition(cell)} | {cell['age_ms']} | {order} | "
             f"{_number(cell['rank_agreement'])} | {_number(cell['sign_agreement'])} |"
         )
+    if len(plan["variants"]) > 1:
+        lines.extend(
+            [
+                "",
+                "### Direction across link models",
+                "",
+                "Agreement includes the first model. Zero is a tie. Missing estimates are "
+                "excluded from the available count.",
+                "",
+                "| Condition | Age (ms) | Placement | Agree with first | Available | Planned |",
+                "| --- | ---: | --- | ---: | ---: | ---: |",
+            ]
+        )
+        for cell in report["directions"]:
+            state = "Outage" if cell["outage"] else "Uninterrupted"
+            agreement = "—" if cell["agree"] is None else str(cell["agree"])
+            lines.append(
+                f"| {state} | {cell['age_ms']} | {cell['policy']} | "
+                f"{agreement} | {cell['available']} | {cell['total']} |"
+            )
     holdout = report["holdout"]
     if holdout:
         lines.extend(
@@ -129,6 +180,55 @@ def study_markdown(report: dict[str, Any]) -> str:
                 holdout.get("scope", holdout.get("reason", "")),
             ]
         )
+        if "declared" in holdout:
+            rule = holdout["segment_check"]
+            lines.extend(
+                [
+                    "",
+                    f"Tuning history · {holdout['declared']['tuning']}. "
+                    "Scenario fingerprints are self-reported and unverified.",
+                    "",
+                    f"Segment check · {rule['window_samples']} samples per hash, "
+                    f"winnowing width {rule['winnow_window']}, "
+                    f"{rule['min_shared_samples']} samples per shared run, "
+                    f"{rule['min_shared_fraction']:.1%} of evaluation vehicles.",
+                ]
+            )
+        gap = holdout.get("generalisation_gap")
+        if gap and gap["status"] == "available":
+            lines.extend(
+                [
+                    "",
+                    f"Evaluation minus training **{_points(gap['gap_evaluation_minus_training'])} "
+                    f"percentage points** across {gap['evaluation_traces']} evaluation and "
+                    f"{gap['training_traces']} training traces.",
+                    "",
+                ]
+            )
+            if gap["ci95"]:
+                lines.append(
+                    f"95% trace bootstrap interval {_interval({'interval': gap['ci95']})} "
+                    "percentage points. Training and evaluation were resampled separately."
+                )
+            elif gap["uncertainty_note"]:
+                lines.append(gap["uncertainty_note"])
+        elif gap:
+            lines.extend(["", gap["reason"]])
+        if holdout.get("notes"):
+            largest = max(note["matched_fraction"] for note in holdout["notes"])
+            lines.extend(
+                ["", f"The largest partial match involved {largest:.1%} of evaluation vehicles."]
+            )
+            lines.extend(
+                [
+                    "",
+                    f"{len(holdout['notes'])} partial matches below the rejection "
+                    "threshold. Review the overlap notes in study.json.",
+                ]
+            )
+        if holdout.get("unchecked"):
+            lines.extend(["", "Limits of this check", ""])
+            lines.extend(f"- {item}" for item in holdout["unchecked"])
     lines.extend(["", "## Methods and identity", ""])
     lines.extend(f"- {value}" for _, value in sorted(report["method"].items()))
     lines.extend(
