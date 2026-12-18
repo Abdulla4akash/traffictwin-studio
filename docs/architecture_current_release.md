@@ -8,6 +8,17 @@ Studio uses the current head of `main`. The [August release record](quality/fina
 
 **What-If Studio** generates synthetic run pairs. **What-If Composer** uses an illustrative synthetic service curve and drafts unsigned scenarios. **Campaigns** and **RSU Monitor** read validated CSV. External adapter discovery supports completed SUMO outputs. The ordinary bundle importer separately accepts manifest-declared CSV, gzip CSV and Parquet.
 
+### Local urban studies
+
+[Local urban studies](urban_studies.md) use `traffictwin.urban.api` from the Studio
+panel and the `mobility` and `study` CLI groups. The private importer splits
+trajectories at gaps. The protocol binds their digests, the observation clock,
+sites, task mix and partition before execution. The placement engine streams
+each run to the aggregator. Paired inference uses blocks and declared strata.
+The package writer accepts aggregate schemas only. Detector comparison operates
+separately on mobility and measured counts. All placement results remain
+simulated and exploratory.
+
 ### Preservation
 
 The tag `archive/with-producer-material-2026-12-17` identifies the original research tree at `7203061c1b91f716371d0fbf181629e465b6331c`. Consult that revision for the historical notices and immutable archive verifier. The maintained [release receipt](quality/hold/e3_release_receipt.json) and [traceability record](quality/hold/e3_product_traceability.json) retain the execution hold. The product verifier checks these records and the distribution boundary.

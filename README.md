@@ -28,6 +28,11 @@ Use a [trace study](docs/trace_studies.md) to repeat a placement comparison acro
 different vehicle journeys. Freeze the plan, vary how old the queue information is
 and see whether the effect survives a change of link model or a service outage.
 
+Have fleet GPS or simulated journeys? [Study a local corridor](docs/urban_studies.md)
+with your own roadside sites, detector counts and district boundaries. Map changes
+in on-time service, compare independent days and share a verifiable ZIP without
+individual trajectories. The local Studio and CLI include a synthetic example.
+
 ## Start locally
 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git installed, run this command from the folder where you want to keep your work.

@@ -8,6 +8,11 @@ requirements on those journeys.
 All outputs carry `SIMULATED_EXPLORATORY`. The model is uncalibrated. This example
 checks how the software works. It cannot establish how a real network performs.
 
+If your traces have UTC timestamps and geographic coordinates, use
+[local urban studies](urban_studies.md) for district-level effects, detector
+comparisons, day blocks and a portable package. This guide covers the grid
+and recorded FCD workflow under `bench`.
+
 ## Try a small study
 
 With [TrafficTwin installed](getting_started.md), run these commands from a checkout.

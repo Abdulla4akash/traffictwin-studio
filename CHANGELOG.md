@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Local urban studies](docs/urban_studies.md) import timestamped vehicle positions, check simulated traffic against detectors and compare placement across zones and independent days. Studio maps the zone effects offline. Studio and the CLI share a frozen study design and portable aggregate tables with a separate reanalysis example.
+
 - [Trace studies](docs/trace_studies.md) in Benchmarks and the CLI compare placement rules across independent traffic traces. Freeze a reproducible plan, inspect task classes and stale information, schedule a roadside admission outage, compare link models or evaluate a placement table against its training history.
 
 - A plain install is now the simulation core and `traffictwin bench`. Add the `studio` extra for the app and the other commands, for example `uvx --python 3.12 --from "traffictwin[studio] @ git+https://github.com/Abdulla4akash/traffictwin-studio.git" traffictwin start` or `python -m pip install ".[studio]"`. A source checkout run with uv includes Studio by default. The README and documentation index link to [your first benchmark](docs/getting_started.md) and the [link and compute model](docs/link_and_compute_model.md).

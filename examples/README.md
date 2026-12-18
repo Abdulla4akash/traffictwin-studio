@@ -14,6 +14,7 @@ Start with a question. Each exercise is self-contained. All examples use synthet
 | Can I follow vehicles on SUMO lanes? | [Replay a small recording](../docs/queue_planner.md#replay-sumo-trajectories) | The local app and a network/FCD pair |
 | Can I reproduce the numbers in Python? | [First comparison](first_comparison.py) | TrafficTwin |
 | How does placement affect on-time returns? | [Compare policies in Benchmarks](../docs/full_product_guide.md#uc16-compare-scheduling-policies) | The local app |
+| How does service vary across districts and days? | [Local data guide](../docs/urban_studies.md) · [Four-day corridor](urban_corridor.py) · [Import SUMO positions](urban_from_sumo.py) · [Recompute estimates](reanalyse_urban_study.py) | TrafficTwin with Studio, standard library for reanalysis |
 | Does a policy work on different journeys? | [Trace study](../docs/trace_studies.md) · [Settings](trace_study.json) · [Fit a placement table](held_out_placement.py) | TrafficTwin |
 | Does my scheduling policy beat a baseline? | [My first policy](my_first_policy.py) · [Open simulation core](../docs/open_core.md) | TrafficTwin |
 | What happened during an incident? | [Replay a congestion incident](#replay-a-congestion-incident) | The local app |

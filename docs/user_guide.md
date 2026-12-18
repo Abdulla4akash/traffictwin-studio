@@ -371,6 +371,12 @@ requires, choose **Freeze plan**, then **Run frozen study**. Read the overall ef
 inspect individual traces and compare the task classes. The [trace study guide](trace_studies.md)
 covers link models, service interruptions, training checks and replaying the results.
 
+For timestamped fleet trajectories choose **Trace study → Local data**. Try the
+synthetic corridor or download the templates. Review import quality, freeze the
+design and compare the on-time fraction on a map. The [local urban study
+guide](urban_studies.md) explains how to group windows from one day and export
+a verifiable package without individual movements.
+
 To test vehicle-to-vehicle execution, choose **peer-if-available** in one vehicle policy slot.
 Set **Peer range (m)** and **Peer upload rate (Mbps)**. The results distinguish peer
 executions from tasks that fell back to the local processor. Compare a fixed scaling

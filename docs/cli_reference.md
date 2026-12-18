@@ -1175,6 +1175,14 @@ traffictwin bench run --protocol plan.json --output study-results
 Read [Trace studies](trace_studies.md) for the protocol fields, recorded FCD inputs,
 training manifests, confidence intervals and four output files.
 
+## Local urban studies
+
+The Studio extra provides `traffictwin mobility import` and `mobility check` for
+local positions and detector counts. Start with `traffictwin study example --output inputs`.
+Use `study freeze`, `study run`, `study export` and `study verify` in order.
+The [urban study workflow](urban_studies.md) includes complete commands, file
+schemas and a standalone reanalysis.
+
 ## Standalone Synthetic Commands
 
 ### `traffictwin synthetic presets`
