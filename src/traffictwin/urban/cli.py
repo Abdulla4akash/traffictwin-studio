@@ -44,7 +44,7 @@ MAX_TRACES: Final = 40
 MAX_REPORT_BYTES: Final = 160_000_000
 """Largest study report file that ``study export`` reads."""
 
-MAX_PACKAGE_BYTES: Final = 256_000_000
+MAX_PACKAGE_BYTES: Final = 220_000_000
 """Largest package file that ``study verify`` reads."""
 
 MAX_ERROR_CHARS: Final = 400

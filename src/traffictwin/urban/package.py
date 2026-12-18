@@ -840,8 +840,12 @@ def export_package(
     publication = _publication(publication_date, license_text)
     checked = _check_report(report)
     data: dict[str, bytes] = {f"{name}.csv": _csv(name, checked[name]) for name in TABLES}
+    identity = {**_identity(checked), **publication}
     if parquet:
         data.update({f"{name}.parquet": _parquet(name, checked[name]) for name in TABLES})
+        import pyarrow
+
+        identity["pyarrow_version"] = pyarrow.__version__
     data["sites.geojson"] = _json(checked["protocol"]["sites_geojson"])
     data["zones.geojson"] = _json(checked["zones_geojson"])
     data["qa.json"] = _json(checked["qa"])
@@ -853,7 +857,7 @@ def export_package(
         "name": "traffictwin-urban-study",
         "id": f"urn:sha256:{checked['report_sha256']}",
         "title": "TrafficTwin urban trace study (simulated exploratory)",
-        "traffictwin": {**_identity(checked), **publication},
+        "traffictwin": identity,
         "resources": [
             _resource(path, raw, MEDIA[path.rsplit(".", 1)[1]])
             for path, raw in sorted(data.items())
@@ -1016,6 +1020,15 @@ def verify_package(raw: bytes) -> dict[str, Any]:
         raise ValueError("sites.geojson differs from the protocol sites")
     _check_report(report)  # Includes both digests.
     parquet = "runs.parquet" in members
+    if parquet:
+        try:
+            import pyarrow
+        except ImportError:
+            raise ValueError("Parquet verification needs the pyarrow package") from None
+        if identity.get("pyarrow_version") != pyarrow.__version__:
+            raise ValueError(
+                "For byte-exact verification use the PyArrow version in datapackage.json"
+            )
     if (
         export_package(
             report,

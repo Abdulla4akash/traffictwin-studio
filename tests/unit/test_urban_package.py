@@ -198,6 +198,14 @@ def test_parquet_tables_are_deterministic_and_typed() -> None:
     raw = export_package(_report(), parquet=True)
     assert raw == export_package(_report(), parquet=True)
     assert verify_package(raw)["parquet"] is True
+    members = _members(raw)
+    descriptor = json.loads(members["datapackage.json"])
+    assert (
+        descriptor["traffictwin"]["pyarrow_version"] == pytest.importorskip("pyarrow").__version__
+    )
+    descriptor["traffictwin"]["pyarrow_version"] = "0.0.0"
+    with pytest.raises(ValueError, match="PyArrow version"):
+        verify_package(_repack(members, "datapackage.json", json.dumps(descriptor).encode()))
     table = pq.read_table(io.BytesIO(_members(raw)["cells.parquet"]))
     offered = table.column("offered").to_pylist()
     rates = table.column("on_time_rate").to_pylist()
