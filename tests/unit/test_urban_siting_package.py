@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import csv
+import functools
 import hashlib
 import io
 import json
@@ -20,6 +21,7 @@ from typing import Any
 
 import pytest
 
+from traffictwin.env.study_plan import canonical, digest
 from traffictwin.urban import package, siting_package
 from traffictwin.urban.package import TABLES
 from traffictwin.urban.siting_package import (
@@ -302,15 +304,160 @@ def test_package_holds_no_private_trace_material() -> None:
 # Freeze files --------------------------------------------------------------------------
 
 
-def test_freeze_files_writes_protocol_support_and_resolution() -> None:
-    protocol = _report()["protocol"]
+EAST = b"east,500150,5900050,180,2,3,1000,4"
+LEAN = b"east,500150,5900050,180,1,3,1000,1"
+GROUPS = b"zone_id,group_set,group\nr00c00,side,w\nr00c01,side,e\n"
+PRIVATE = ("/home/", "https://", "file:", "trips.csv", "secret")
+
+
+@functools.cache
+def _trace() -> tuple[dict[str, bytes], bytes]:
+    pytest.importorskip("pyproj")  # Zones and manifests are rebuilt with pyproj.
+    from traffictwin.urban import api
+
+    files = api.example_files()
+    trace, _ = api.import_local(files["mobility.csv"], files["manifest.json"])
+    return files, trace
+
+
+@functools.cache
+def _frozen() -> bytes:
+    """A real two-plan v2 lock from the tiny synthetic example inputs."""
+    from traffictwin.urban.siting import freeze_siting
+
+    files, trace = _trace()
+    lean = files["sites.csv"].replace(EAST, LEAN)
+    protocol = freeze_siting(
+        files["settings.json"],
+        [trace],
+        [("base", files["sites.csv"]), ("lean", lean)],
+        classes=files["classes.csv"],
+        groups=GROUPS,
+        min_spans=1,
+    )
+    return canonical(protocol)
+
+
+def _lock() -> dict[str, Any]:
+    return dict(json.loads(_frozen()))
+
+
+def _rehash(record: dict[str, Any]) -> None:
+    record["protocol_sha256"] = digest({k: v for k, v in record.items() if k != "protocol_sha256"})
+
+
+def _seal(protocol: dict[str, Any]) -> dict[str, Any]:
+    """Re-sign every embedded plan protocol, then the lock, as a careful forger would."""
+    for entry in protocol["plans"]:
+        if isinstance(entry, dict) and isinstance(entry.get("protocol"), dict):
+            _rehash(entry["protocol"])
+    _rehash(protocol)
+    return protocol
+
+
+def _both(edit: Callable[[dict[str, Any]], object]) -> Callable[[dict[str, Any]], None]:
+    """Apply one edit to the same field of every plan protocol."""
+
+    def apply(protocol: dict[str, Any]) -> None:
+        for entry in protocol["plans"]:
+            edit(entry["protocol"])
+
+    return apply
+
+
+def test_freeze_files_writes_an_authentic_lock_that_run_siting_reads() -> None:
+    protocol = _lock()
     files = freeze_files(protocol)
+    assert protocol == _lock()  # the caller's object is not changed
     assert set(files) == {"protocol.json", "support.csv", "resolution.json"}
-    assert json.loads(files["protocol.json"]) == protocol
-    assert files["resolution.json"].endswith(b"\n")
-    assert _rows(files["support.csv"])[1][-1] == "true"
-    empty = {**protocol, "support": []}
-    assert files["support.csv"].startswith(freeze_files(empty)["support.csv"])
+    assert files["protocol.json"] == _frozen() + b"\n"
+    assert json.loads(files["resolution.json"]) == protocol["resolution"]
+    support = _rows(files["support.csv"])
+    assert support[0] == [column.name for column in SITING_TABLES["support"]]
+    assert len(support) == 1 + len(protocol["support"])
+    assert support[1][:4] == ["base", "1", "r00c00", "0"]
+    from traffictwin.urban.siting_plan import prepare_siting
+
+    rebuilt, _ = prepare_siting(files["protocol.json"], [_trace()[1]])
+    assert canonical(rebuilt) == _frozen()
+
+
+def _zone(protocol: dict[str, Any], value: object) -> None:
+    protocol["support"][0]["zone_id"] = value
+
+
+def _first(field: str, value: object) -> Callable[[dict[str, Any]], None]:
+    return lambda p: p["support"][0].update({field: value})
+
+
+# Each edit is re-signed (plan protocols and lock), so only the deep check refuses it.
+SEALED: list[Callable[[dict[str, Any]], object]] = [
+    lambda p: p.update(note="added"),
+    lambda p: p.pop("resolution"),
+    lambda p: p.update(support="nope"),
+    lambda p: p.update(plans=p["plans"][:1]),
+    lambda p: p.update(plans=p["plans"][::-1]),
+    lambda p: p["plans"][1].update(window="w-1"),
+    lambda p: p["plans"][1].update(plan="Base"),
+    lambda p: p.update(reference="lean"),
+    lambda p: p.update(mobility_source_class="observed"),
+    lambda p: p.update(min_spans=3),  # spans of 2 would then be low support
+    lambda p: p.update(run_count=p["run_count"] + 1),
+    lambda p: p.update(expected_tasks=p["expected_tasks"] + 1),
+    lambda p: p["groups"].pop(),
+    lambda p: p["groups"].append({"zone_id": "r00c00", "group_set": "other", "group": "w"}),
+    lambda p: p["groups"][0].update(note="https://example.invalid/secret"),
+    lambda p: p["resolution"].update(extra="x"),
+    lambda p: p["resolution"].update(min_p=2.0),
+    lambda p: p["resolution"].update(min_p=0.5),
+    lambda p: p["resolution"].update(complete_blocks=1),
+    lambda p: p["resolution"].update(note="All tests are significant."),
+    lambda p: p["resolution"]["families"][0].update(tests=1),
+    _both(lambda q: q.update(terms="/home/researcher/terms.pdf")),
+    _both(lambda q: q["traces"][0].update(terms_reference="file:///home/trips.csv")),
+    _both(lambda q: q["traces"][0].update(fleet_population="https://example.invalid/fleet")),
+    _both(lambda q: q.update(zones_geojson_sha256="0" * 64)),
+    _both(lambda q: q.update(epsg=4326)),
+    _both(lambda q: q.update(epsg="32630")),
+    _both(lambda q: q.update(run_count=-1)),
+    _both(lambda q: q["design"]["settings"].update(rate=0.9)),
+    lambda p: p["plans"][1]["protocol"]["design"]["settings"].update(repetitions=7),
+    lambda p: p["plans"][1]["protocol"].update(software_version="0.0.1"),
+    lambda p: p["plans"][1]["protocol"]["sites_geojson"]["features"].pop(),
+    lambda p: _zone(p, "/home/researcher/trips.csv"),
+    lambda p: _zone(p, "https://example.invalid/trips.csv"),
+    lambda p: _zone(p, "r99c99"),
+    lambda p: p["support"][0].update(extra=1),
+    lambda p: p["support"][0].pop("spans"),
+    lambda p: p["support"].pop(),
+    lambda p: p["support"].append(copy.deepcopy(p["support"][0])),
+    lambda p: p["support"].reverse(),
+    lambda p: p["support"].insert(0, p["support"].pop(1)),
+    _first("spans", True),
+    _first("spans", -1),
+    _first("span_s", "20"),
+    _first("span_s", 20.0000001),
+    _first("covered_s", 21.0),
+    _first("low_support", "true"),
+    _first("low_support", True),
+    _first("expected_tasks", 26.0),
+    _first("expected_tasks", None),
+    _first("bin_start_us", 1),
+    _first("trace", 2),
+    _first("plan", "other"),
+]
+
+
+@pytest.mark.parametrize("edit", SEALED)
+def test_freeze_files_refuses_resealed_forgeries_without_echoing_values(
+    edit: Callable[[dict[str, Any]], object],
+) -> None:
+    protocol = _lock()
+    edit(protocol)
+    with pytest.raises(ValueError) as caught:
+        freeze_files(_seal(protocol))
+    message = str(caught.value)
+    assert not any(text in message for text in PRIVATE)
 
 
 @pytest.mark.parametrize(
@@ -319,22 +466,49 @@ def test_freeze_files_writes_protocol_support_and_resolution() -> None:
         lambda p: p.update(format="traffictwin.urban.protocol.v1"),
         lambda p: p.update(evidence="OBSERVED"),
         lambda p: p.update(protocol_sha256="secret"),
-        lambda p: p.update(support="nope"),
-        lambda p: p["support"][0].update(extra=1),
-        lambda p: p["support"][0].update(spans=True),
+        lambda p: p.update(protocol_sha256="0" * 64),
         lambda p: p["support"][0].update(covered_s=float("nan")),
-        lambda p: p["support"][0].update(low_support="true"),
-        lambda p: p["resolution"].update(extra="x"),
-        lambda p: p["resolution"].update(min_p=2.0),
-        lambda p: p["resolution"].update(complete_blocks=1),
         lambda p: p.update(note=float("inf")),
+        lambda p: p["support"][0].update(covered_s=19.0),
+        lambda p: p["plans"][0]["protocol"]["traces"][0].update(qa_sha256="0" * 64),
     ],
 )
-def test_freeze_files_refuses_malformed_protocols(edit: Callable[[dict[str, Any]], object]) -> None:
-    protocol = _report()["protocol"]
+def test_freeze_files_refuses_unsigned_or_non_finite_protocols(
+    edit: Callable[[dict[str, Any]], object],
+) -> None:
+    protocol = _lock()
     edit(protocol)
     with pytest.raises(ValueError):
         freeze_files(protocol)
+
+
+@pytest.mark.parametrize("value", [None, [], "protocol", 1])
+def test_freeze_files_refuses_non_objects(value: object) -> None:
+    with pytest.raises(ValueError):
+        freeze_files(value)  # type: ignore[arg-type]
+
+
+def test_freeze_files_refuses_a_fake_protocol_with_a_well_formed_digest() -> None:
+    """The synthetic package fixture has the right shape but no authentic plans."""
+    with pytest.raises(ValueError):
+        freeze_files(_report()["protocol"])
+    with pytest.raises(ValueError):
+        freeze_files(_seal(_report()["protocol"]))
+
+
+def test_freeze_files_keeps_the_saved_file_within_what_run_siting_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from traffictwin.urban.siting_plan import MAX_PROTOCOL
+
+    assert siting_package.MAX_PROTOCOL_BYTES == MAX_PROTOCOL  # one size policy
+    size = len(_frozen())
+    monkeypatch.setattr(siting_package, "MAX_PROTOCOL_BYTES", size + 1)
+    assert len(freeze_files(_lock())["protocol.json"]) == size + 1
+    # Canonical text exactly at the cap would be saved one byte too long.
+    monkeypatch.setattr(siting_package, "MAX_PROTOCOL_BYTES", size)
+    with pytest.raises(ValueError, match="run_siting reads"):
+        freeze_files(_lock())
 
 
 # Export refusal ------------------------------------------------------------------------
@@ -395,6 +569,82 @@ def test_export_caps_the_report(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(siting_package, "MAX_REPORT_BYTES", 1_000)
     with pytest.raises(ValueError, match="report.json exceeds"):
         export_siting(_report())
+
+
+def test_size_caps_match_the_siting_check_at_the_exact_boundary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Caps bound canonical JSON, as siting does; each member adds one newline."""
+    from traffictwin.urban import siting, siting_plan
+
+    assert siting_package.MAX_REPORT_BYTES == siting.MAX_REPORT
+    assert siting_package.MAX_PROTOCOL_BYTES == siting_plan.MAX_PROTOCOL
+    assert package.MAX_PACKAGE_BYTES == 220_000_000  # the shared cap is not raised
+    report = _report()
+    sizes = {
+        "MAX_REPORT_BYTES": canonical(report),
+        "MAX_PROTOCOL_BYTES": canonical(report["protocol"]),
+    }
+    for cap, text in sizes.items():
+        monkeypatch.setattr(siting_package, cap, len(text))
+        raw = export_siting(report)
+        assert verify_siting(raw)["valid"] is True
+        monkeypatch.setattr(siting_package, cap, len(text) - 1)
+        with pytest.raises(ValueError, match="exceeds"):
+            export_siting(report)
+        with pytest.raises(ValueError, match="size caps"):
+            verify_siting(raw)
+        monkeypatch.setattr(siting_package, cap, 10**9)
+
+
+def test_export_refuses_packages_over_the_shared_cap_with_advice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = export_siting(_report())
+    monkeypatch.setattr(siting_package, "MAX_PACKAGE_BYTES", len(raw) // 2)
+    with pytest.raises(ValueError, match="220 MB. Reduce the design or use wider bins"):
+        export_siting(_report())
+
+
+def _load(**values: object) -> dict[str, Any]:
+    plain = {"string": "x", "integer": 0, "number": 0.5, "boolean": False}
+    row = {column.name: plain[column.type] for column in SITING_TABLES["site_load"]}
+    return {**row, **KEY, "plan": "upgrade", "site_id": "rsu-1", **values}
+
+
+def test_site_load_utilisation_is_never_null() -> None:
+    report = _report()
+    report["site_load"] = [_load(utilisation=0.25)]
+    rows = _rows(_members(export_siting(report))["site_load.csv"])
+    assert rows[1][rows[0].index("utilisation")] == "0.25"
+    report["site_load"] = [_load(utilisation=None)]
+    with pytest.raises(ValueError, match=r"site_load row 1\.utilisation"):
+        export_siting(report)
+
+
+def test_methods_describe_support_and_load_semantics_exactly() -> None:
+    methods = json.loads(_members(export_siting(_report()))["methods.json"])
+    tables = {
+        name: {column["name"]: column for column in columns}
+        for name, columns in methods["tables"].items()
+    }
+    support = tables["support"]
+    assert "Bin width" not in support["span_s"]["description"]
+    assert "total represented vehicle seconds" in support["span_s"]["description"]
+    assert "not the bin width" in support["span_s"]["description"]
+    covered = support["covered_s"]["description"]
+    assert "nominal coverage disc" in covered and "not measured radio coverage" in covered
+    assert "simulated or synthetic" in covered
+    assert "several spans" in support["spans"]["description"]
+    assert "rate times span_s" in support["expected_tasks"]["description"]
+    load = tables["site_load"]
+    assert load["utilisation"]["nullable"] is False
+    assert "never null" in load["utilisation"]["description"]
+    assert "created in the bin" in load["arrivals"]["description"]
+    assert "always 0" in tables["service"]["in_flight"]["description"]
+    assert "creat" in methods["clocks"] and "clock bin" in methods["clocks"]
+    assert "one newline" in methods["sizes"] and "220 MB" in methods["sizes"]
+    assert "can exceed the bin width" in methods["support"]
 
 
 # Verify refusal ------------------------------------------------------------------------

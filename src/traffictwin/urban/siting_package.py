@@ -1,6 +1,8 @@
 """Deterministic, verifiable aggregate packages for urban siting (v2) studies.
 
-``freeze_files`` writes the researcher-facing files of a frozen siting protocol.
+``freeze_files`` writes the researcher-facing files of a frozen siting protocol
+after checking that it is exactly the authentic v2 lock: closed schema, embedded
+v1 protocols, public zones, recomputed metadata and digest, and support rows.
 ``export_siting`` turns a report from ``traffictwin.urban.siting.run_siting``
 into a stored ZIP (``traffictwin.urban.package.v2``) of the entire report and
 protocol, tidy CSV tables, combined site and zone GeoJSON, a compact methods,
@@ -62,6 +64,12 @@ EVIDENCE: Final = "SIMULATED_EXPLORATORY"
 MAX_REPORT_BYTES: Final = 160_000_000
 MAX_PROTOCOL_BYTES: Final = 16_000_000
 MAX_TEXT: Final = 256
+PROTOCOL_KEYS: Final = frozenset(
+    {
+        "format", "reference", "plans", "groups", "evidence", "mobility_source_class",
+        "min_spans", "run_count", "expected_tasks", "resolution", "support", "protocol_sha256",
+    }
+)  # fmt: skip
 RESOLUTION_KEYS: Final = frozenset(
     {"n_blocks", "complete_blocks", "method", "min_p", "families", "note"}
 )
@@ -122,10 +130,39 @@ SITING_TABLES: Final[dict[str, tuple[Column, ...]]] = {
         TRACE,
         _label("zone_id", "Zone where spans were observed, or outside"),
         _int("bin_start_us", "us", "Bin start after the trace start", 0, 10**15),
-        Column("span_s", "number", "s", "Bin width", 0, 10**9),
-        Column("covered_s", "number", "s", "Observed vehicle seconds in the bin", 0, 10**15),
-        _count("spans", "Vehicle spans present in the bin"),
-        Column("expected_tasks", "number", "count", "Tasks expected in the bin", 0, COUNT),
+        Column(
+            "span_s",
+            "number",
+            "s",
+            "Vehicle presence time in the zone and bin, summed over every span: total "
+            "represented vehicle seconds, not the bin width",
+            0,
+            10**15,
+        ),
+        Column(
+            "covered_s",
+            "number",
+            "s",
+            "Part of span_s whose position lies inside at least one site's nominal coverage "
+            "disc (edge included, overlaps counted once, outages not deducted). Geometry "
+            "only, not measured radio coverage; positions come from the trace whatever its "
+            "mobility_source_class, including simulated or synthetic traces",
+            0,
+            10**15,
+        ),
+        _count(
+            "spans",
+            "Spans with presence in the zone and bin, each counted once; one vehicle can "
+            "contribute several spans",
+        ),
+        Column(
+            "expected_tasks",
+            "number",
+            "count",
+            "Expected Poisson task count, rate times span_s; not a realised count",
+            0,
+            COUNT,
+        ),
         Column(
             "low_support",
             "boolean",
@@ -141,7 +178,11 @@ SITING_TABLES: Final[dict[str, tuple[Column, ...]]] = {
         _count("local_on_time", "Tasks run locally and completed by their deadline"),
         _count("offered_local", "Tasks offered without an ingress site"),
         _count("offered_v2i", "Tasks offered with an ingress site"),
-        _count("in_flight", "Tasks still unfinished when the run ended"),
+        _count(
+            "in_flight",
+            "V2I tasks that never reached an execution site; always 0 in a validated report "
+            "because the simulator drains every task after the recording ends",
+        ),
         _count("channel_busy", "Tasks dropped on a busy channel"),
     ),
     "site_load": (
@@ -149,15 +190,29 @@ SITING_TABLES: Final[dict[str, tuple[Column, ...]]] = {
         *KEY,
         _label("site_id", "Execution site"),
         _int("bin_start_us", "us", "Bin start after the trace start", 0, 10**15),
-        _count("arrivals", "Tasks arriving at the site"),
-        _count("admitted", "Tasks admitted to the waiting room"),
-        _count("rejected_queue_full", "Tasks rejected on a full waiting room"),
-        _count("rejected_unavailable", "Tasks rejected by a site outage"),
-        _count("forwarded_in", "Tasks forwarded to this site by another site"),
-        _count("compute_completed", "Tasks whose computation finished"),
-        _count("on_time", "Tasks completed by their deadline"),
-        Column("busy_unit_s", "number", "s", "Compute unit seconds busy", 0, 10**15),
-        _num("utilisation", "fraction", "busy_unit_s over unit capacity; null without", 0, 1),
+        _count("arrivals", "Tasks created in the bin that reached this execution site"),
+        _count("admitted", "Of arrivals, tasks admitted to the waiting room"),
+        _count("rejected_queue_full", "Of arrivals, tasks rejected on a full waiting room"),
+        _count("rejected_unavailable", "Of arrivals, tasks rejected by a site outage"),
+        _count("forwarded_in", "Of arrivals, tasks whose ingress was another site"),
+        _count("compute_completed", "Of admitted tasks, those whose computation finished"),
+        _count("on_time", "Of completed tasks, those finished by their deadline"),
+        Column(
+            "busy_unit_s",
+            "number",
+            "s",
+            "Compute unit seconds busy within this clock bin, clipped to the recording",
+            0,
+            10**15,
+        ),
+        Column(
+            "utilisation",
+            "number",
+            "fraction",
+            "busy_unit_s divided by the site's fixed units times the bin width; never null",
+            0,
+            1,
+        ),
     ),
     "zone_groups": (
         _label("zone_id", "Zone"),
@@ -200,8 +255,20 @@ ESTIMATE: Final = (
     "fraction for the same placement policy on the same matched workload."
 )
 SUPPORT_NOTE: Final = (
-    "low_support marks bins with fewer than min_spans vehicle spans. It warns about thin "
+    "Support rows describe exposure, not outcomes. span_s sums the presence time of every "
+    "span in the zone and bin, so it can exceed the bin width. covered_s uses nominal "
+    "coverage discs, which are the same for observed, simulated and synthetic traces. "
+    "low_support marks bins with fewer than min_spans spans. It warns about thin "
     "support and is not an anonymity or disclosure-control guarantee."
+)
+CLOCKS: Final = (
+    "Site load counts belong to the bin in which each task was created, even when it is "
+    "admitted or finishes later. busy_unit_s and utilisation use the clock bin."
+)
+SIZES: Final = (
+    "report.json and protocol.json are canonical JSON plus one newline. Their caps apply "
+    "to the canonical text, as in the siting check. A whole package, every member "
+    "included, is capped at 220 MB. A report near its own cap may not fit."
 )
 NOT_CLAIMED: Final = (
     "A local aggregate package. It is not published data, does not carry an RO-Crate and "
@@ -269,8 +336,9 @@ def _list(value: object, where: str) -> list[Any]:
 
 
 def _bounded(value: object, limit: int, where: str) -> bytes:
+    """Canonical JSON plus a newline. ``limit`` bounds the canonical text, as in siting."""
     raw = _json(value)
-    if len(raw) > limit:
+    if len(raw) - 1 > limit:
         raise ValueError(f"{where} exceeds {limit // 1_000_000} MB")
     return raw
 
@@ -303,13 +371,112 @@ def _protocol(value: object) -> tuple[dict[str, Any], bytes]:
     return protocol, _bounded(protocol, MAX_PROTOCOL_BYTES, "protocol.json")
 
 
+def _public_zones(plan: dict[str, Any]) -> tuple[tuple[str, ...], object]:
+    """Rebuild the public zone names and GeoJSON from a plan design, as freezing did."""
+    from traffictwin.env.study_plan import canonical, read_record
+    from traffictwin.urban.design import Design
+    from traffictwin.urban.spatial import build_zones
+
+    epsg = plan.get("epsg")
+    if type(epsg) is not int or not 1024 <= epsg <= 32767:
+        raise ValueError("Plan protocol holds an invalid EPSG code")
+    try:
+        design = read_record(Design, canonical(plan.get("design")))
+    except (ValueError, TypeError, RecursionError):
+        raise ValueError("Plan protocol design is not a valid urban study design") from None
+    polygons = canonical(design.polygons) if design.polygons is not None else None
+    zones = build_zones(epsg, grid=design.settings.grid, geojson=polygons)
+    return tuple(zones.ids), zones.geojson
+
+
+def _authentic(protocol: dict[str, Any]) -> None:
+    """Require exactly the v2 lock ``freeze_siting`` would write for these public inputs.
+
+    Every embedded v1 protocol passes the v1 package check against zones rebuilt
+    from its own design. The plan metadata, groups, resolution and digest are then
+    recomputed and compared canonically, and the support table is reconciled with
+    the exposure check that ``validate_siting_report`` uses.
+    """
+    from traffictwin.env.model import MICROSECONDS
+    from traffictwin.env.study_plan import canonical, digest
+    from traffictwin.urban.contrasts import parse_groups
+    from traffictwin.urban.package import _check_protocol
+    from traffictwin.urban.siting_checks import _exposures
+    from traffictwin.urban.siting_plan import MAX_RUNS, group_source, metadata
+    from traffictwin.urban.spatial import OUTSIDE
+
+    if set(protocol) != PROTOCOL_KEYS:
+        raise ValueError("Siting protocol has missing or unrecognised fields")
+    entries = _list(protocol["plans"], "Protocol plans")
+    if not 2 <= len(entries) <= 4:
+        raise ValueError("A siting protocol holds 2 to 4 site plans")
+    plans = []
+    for item in entries:
+        entry = _object(item, "Protocol plan")
+        if set(entry) != {"plan", "protocol"}:
+            raise ValueError("Protocol plan has missing or unrecognised fields")
+        plans.append({"plan": entry["plan"], "protocol": entry["protocol"]})
+    zones, geojson = _public_zones(_object(plans[0]["protocol"], "Plan protocol"))
+    for entry in plans:
+        # The v1 check binds each plan's digest, closed schema, design, sites and
+        # trace records to the rebuilt zones; metadata then requires equal designs.
+        body = _object(entry["protocol"], "Plan protocol")
+        run_count = body.get("run_count")
+        if type(run_count) is not int or not 0 <= run_count <= MAX_RUNS:
+            raise ValueError("Plan protocol holds an invalid run count")
+        shape = {
+            "mobility_source_class": protocol["mobility_source_class"],
+            "zones_geojson": geojson,
+            "runs": range(run_count),
+        }
+        _check_protocol(body, shape)
+    groups = parse_groups(group_source(_list(protocol["groups"], "Protocol groups")), zones)
+    body, settings = metadata(plans, protocol["min_spans"], groups, zones)
+    body["support"] = protocol["support"]
+    if canonical(protocol) != canonical({**body, "protocol_sha256": digest(body)}):
+        raise ValueError("Siting protocol differs from the lock its plans and support imply")
+    _exposures(protocol, settings, zones)
+    # Freezing writes plan, trace, zone (declared, then outside) and bin order, and
+    # run_siting refuses any other order, so a re-sorted table is not authentic.
+    step = settings.bin_s * MICROSECONDS
+    order = [
+        (plan["plan"], trace, zone, start)
+        for plan in plans
+        for trace in range(1, len(settings.contexts) + 1)
+        for zone in (*zones, OUTSIDE)
+        for start in range(0, settings.duration_s * MICROSECONDS, step)
+    ]
+    found = [
+        tuple(row[k] for k in ("plan", "trace", "zone_id", "bin_start_us"))
+        for row in body["support"]
+    ]
+    if found != order:
+        raise ValueError("Support rows are not in plan, trace, zone and bin order")
+
+
 def freeze_files(protocol: dict[str, Any]) -> dict[str, bytes]:
-    """Return ``protocol.json``, ``support.csv`` and ``resolution.json`` for a frozen protocol."""
+    """Return ``protocol.json``, ``support.csv`` and ``resolution.json`` for a frozen protocol.
+
+    The protocol must be exactly the authentic v2 lock (see ``_authentic``). Because
+    ``run_siting`` reads at most ``MAX_PROTOCOL_BYTES`` file bytes, a protocol whose
+    canonical text fills that cap exactly cannot be saved with its trailing newline
+    and is refused here rather than written unreadable.
+    """
     checked, raw = _protocol(protocol)
+    if len(raw) > MAX_PROTOCOL_BYTES:
+        raise ValueError(
+            f"protocol.json would exceed the {MAX_PROTOCOL_BYTES:,} bytes run_siting reads. "
+            "Freeze fewer plans, wider bins or simpler zones"
+        )
+    try:
+        _authentic(checked)
+        support = _table("support", checked["support"])
+    except (AttributeError, IndexError, KeyError, OverflowError, RecursionError, TypeError):
+        raise ValueError("Siting protocol does not match the frozen v2 schema") from None
     return {
         "protocol.json": raw,
-        "support.csv": _table("support", _list(checked.get("support"), "Protocol support")),
-        "resolution.json": _json(_check_resolution(checked.get("resolution"))),
+        "support.csv": support,
+        "resolution.json": _json(_check_resolution(checked["resolution"])),
     }
 
 
@@ -378,6 +545,8 @@ def _methods(report: Mapping[str, Any], studies: Sequence[tuple[str, Any]]) -> b
         "expected_tasks": protocol["expected_tasks"],
         "estimate": ESTIMATE,
         "support": SUPPORT_NOTE,
+        "clocks": CLOCKS,
+        "sizes": SIZES,
         "resolution_method": resolution["method"],
         "resolution_note": resolution["note"],
         "limitations": report["limitations"],
@@ -452,6 +621,10 @@ def export_siting(report: dict[str, Any]) -> bytes:
         members = _members(report)
     except (KeyError, TypeError, AttributeError):
         raise ValueError("Report does not match the siting report schema") from None
+    if sum(map(len, members.values())) > MAX_PACKAGE_BYTES:
+        # The shared 220 MB package cap is not raised for siting. Tables repeat the
+        # report, so a valid report close to its own cap can be too large to package.
+        raise ValueError("Package exceeds 220 MB. Reduce the design or use wider bins")
     return _zip(members)
 
 
@@ -473,8 +646,9 @@ def _read_report(raw: bytes) -> object:
                 any(info.compress_type != zipfile.ZIP_STORED for info in infos)
                 or any(info.compress_size != info.file_size for info in infos)
                 or sum(sizes.values()) > MAX_PACKAGE_BYTES
-                or sizes["report.json"] > MAX_REPORT_BYTES
-                or sizes["protocol.json"] > MAX_PROTOCOL_BYTES
+                # Canonical caps plus the one trailing newline each member carries.
+                or sizes["report.json"] > MAX_REPORT_BYTES + 1
+                or sizes["protocol.json"] > MAX_PROTOCOL_BYTES + 1
             ):
                 raise ValueError("Package members must be stored and within their size caps")
             text = archive.read("report.json")
