@@ -41,6 +41,8 @@ from fractions import Fraction
 from typing import Any, Final, Literal
 
 from traffictwin.env.model import MICROSECONDS, MobilityTrace
+from traffictwin.urban.mobility import _metric_crs
+from traffictwin.urban.spatial import site_coordinates
 
 __all__ = [
     "COLUMNS",
@@ -87,7 +89,7 @@ MAX_GRID_CELLS: Final = 200_000
 MAX_DURATION_S: Final = 31 * 86_400
 MAX_BIN_S: Final = 86_400
 MAX_GATE_WIDTH_M: Final = 1_000.0
-MAX_PENETRATION: Final = 100.0
+MAX_PENETRATION: Final = 1.0
 MAX_ABS_COORDINATE_M: Final = 1e8
 MAX_SPEED_MPS: Final = 150.0
 MAX_COUNT_VEH: Final = 1_000_000
@@ -157,17 +159,7 @@ def _cell_float(text: str, what: str, low: float, high: float) -> float:
 def _check_epsg(epsg: object) -> int:
     if isinstance(epsg, bool) or not isinstance(epsg, int) or not 1024 <= epsg <= 32767:
         raise ValueError("epsg must be an integer EPSG code between 1024 and 32767")
-    try:
-        import pyproj  # noqa: PLC0415 - studio dependency, imported only when needed
-    except ImportError:
-        raise ValueError("verifying the EPSG code needs pyproj (the studio extra)") from None
-    try:
-        crs = pyproj.CRS.from_epsg(epsg)
-    except pyproj.exceptions.CRSError:
-        raise ValueError(f"EPSG:{epsg} is not a known coordinate reference system") from None
-    units = {axis.unit_name for axis in crs.axis_info}
-    if not crs.is_projected or units != {"metre"}:
-        raise ValueError(f"EPSG:{epsg} must be a projected CRS with metre axes")
+    _metric_crs(epsg)
     return epsg
 
 
@@ -506,6 +498,8 @@ def detector_fit(
     _check_epsg(epsg)
 
     gates, table, bin_s = _parse_observations(observations)
+    # A gate outside the declared CRS can silently turn every crossing into a miss.
+    site_coordinates(epsg, [(gate.x_m, gate.y_m) for gate in gates.values()])
     if duration_s % bin_s:
         raise ValueError("duration_s must be a whole number of observation bins")
     bins = duration_s // bin_s
