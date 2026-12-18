@@ -147,6 +147,8 @@ def test_validate_design_requires_exact_positive_weights_summing_to_one() -> Non
     contexts = [ctx("2026-03-02", "d1", "am"), ctx("2026-03-02", "d1", "pm")]
     validate_design(contexts, {"weekday/am": 0.25, "weekday/pm": 0.75})
     validate_design(contexts[:1], {"weekday/am": 1})
+    with pytest.raises(ValueError):
+        validate_design(contexts[:1], {"weekday/am": 1 + 1e-10})
     bad: list[dict[str, Any]] = [
         {"weekday/am": 1.0},
         {"weekday/am": 0.5, "weekday/pm": 0.25, "weekend/am": 0.25},
@@ -496,3 +498,14 @@ def test_empty_cells_give_overall_rows_only() -> None:
     result = run(runs, [], contexts)
     assert {r["scope"] for r in result["effects"]} == {"overall"}
     assert result["method"]["n_zones"] == 0
+
+
+@pytest.mark.parametrize(("winner", "sign"), [("alt", 1.0), ("base", -1.0)])
+def test_rounded_weights_keep_extreme_effects_and_intervals_bounded(
+    winner: str, sign: float
+) -> None:
+    contexts, _, _ = strata_design(complete=True)
+    runs, cells = grid(len(contexts), lambda t, s, p, z: (100, 100 if p == winner else 0))
+    weights = {"weekday/am": 0.3333333335, "weekday/pm": 0.666666667}
+    overall = row(run(runs, cells, contexts, weights))
+    assert overall["mean"] == overall["lower"] == overall["upper"] == sign

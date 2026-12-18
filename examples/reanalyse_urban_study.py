@@ -22,7 +22,7 @@ What is recomputed, from ``protocol.json``, ``runs.csv`` and ``cells.csv``:
 3. Block-stratum mean: the mean of the trace means of one block in one stratum
    (stratum is ``day_type/period``).
 4. Stratum mean: the mean of its block-stratum means, one vote per block.
-5. Weighted estimate: ``sum(weight[stratum] * stratum mean)``.
+5. Weighted estimate: ``sum(weight[stratum] * stratum mean) / sum(weights)``.
 
 If a paired run offered no tasks, the trace mean is missing and so is every
 mean built from it. Nothing is dropped or imputed. The baseline is the first
@@ -312,7 +312,9 @@ def recompute(
                 terms = [(weights[s], value) for s, value in strata.items()]
                 weighted = None
                 if all(value is not None for _, value in terms):
-                    weighted = math.fsum(w * v for w, v in terms if v is not None)
+                    weighted = math.fsum(w * v for w, v in terms if v is not None) / math.fsum(
+                        weights.values()
+                    )
                 effect_rows[(scope, zone, "", policy, *condition)] = (weighted, len(every_block))
     return trace_rows, effect_rows
 

@@ -19,7 +19,7 @@ Estimation for one policy-minus-baseline contrast, in one scope, under one
 3. A block-stratum mean averages the trace means of that block and stratum.
 4. A stratum mean averages its block-stratum means with equal weight per block.
 5. The weighted estimate is ``sum(weight[stratum] * stratum mean)`` with the
-   declared stratum weights.
+   declared stratum weights divided by their sum to absorb input rounding.
 
 Uncertainty reuses :func:`traffictwin.env.study_stats.summarize_pairs` with one
 row per independent block. A stratum row uses its block means. A weighted row
@@ -183,8 +183,8 @@ def _design(
     checked: dict[str, float] = {}
     for key in sorted(weights):
         value = weights[key]
-        if not _is_real(value) or not math.isfinite(value) or value <= 0:
-            raise ValueError(f"weight for stratum {key} must be a finite positive number")
+        if not _is_real(value) or not 0 < value <= 1:
+            raise ValueError(f"weight for stratum {key} must be a fraction in (0, 1]")
         checked[key] = float(value)
     if abs(math.fsum(checked.values()) - 1.0) > WEIGHT_TOLERANCE:
         raise ValueError("stratum weights must sum to 1")
@@ -440,7 +440,12 @@ class _Study:
         if any(row["mean"] is None for row in strata):
             weighted.update(_invalid(len(self.blocks)))
         else:
-            estimate = math.fsum(self.weights[row["stratum"]] * row["mean"] for row in strata)
+            # Divide by the actual sum even within the accepted rounding tolerance.
+            # The same denominator must apply to estimates and resampled block scores.
+            total = math.fsum(self.weights.values())
+            estimate = (
+                math.fsum(self.weights[row["stratum"]] * row["mean"] for row in strata) / total
+            )
             weighted.update(mean=estimate, n_units=len(self.blocks))
             if self.complete:
                 scores = [
@@ -448,6 +453,7 @@ class _Study:
                         weight * _known(block_means[stratum][block])
                         for stratum, weight in self.weights.items()
                     )
+                    / total
                     for block in self.blocks
                 ]
                 weighted.update(self._summary(scores))
@@ -484,7 +490,7 @@ def _method(study: _Study, zones: int) -> dict[str, Any]:
         "unit": "block",
         "weighting": (
             "equal seeds within trace, equal trace means within block and stratum, equal "
-            "blocks within stratum, declared weights across strata"
+            "blocks within stratum, declared weights divided by their sum across strata"
         ),
         "cross_stratum_rule": (
             "weighted intervals use one weighted score per block and require every block to "

@@ -288,3 +288,15 @@ def test_command_line_reports_pass_and_mismatch(
     assert capsys.readouterr().err.startswith("MISMATCH: 1 disagreement")
     assert tool.main([]) == 2
     assert "traffictwin study verify" in capsys.readouterr().err
+
+
+def test_independent_estimate_normalises_rounding_in_declared_weights() -> None:
+    traces = [("weekday/am", "d1"), ("weekday/pm", "d1")]
+    counts = {
+        (trace, 1, policy, 0, "independent", False): (1, int(policy == "alt"))
+        for trace in (1, 2)
+        for policy in ("base", "alt")
+    }
+    weights = {"weekday/am": 0.3333333335, "weekday/pm": 0.666666667}
+    _, effects = load().recompute(traces, weights, "base", counts, {"z1": counts})
+    assert effects[("overall", "", "", "alt", 0, "independent", False)] == (1.0, 1)
