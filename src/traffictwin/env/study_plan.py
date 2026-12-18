@@ -8,7 +8,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Literal, Self, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from traffictwin import __version__
 from traffictwin.benchmark_json import unique_object
@@ -42,6 +42,10 @@ def read_record(model: type[T], raw: bytes) -> T:
         raise ValueError("study input exceeds 16 MB")
     try:
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+        # In a settings file, specifying recorded sites is sufficient to opt
+        # out of the generated grid. Never infer fields on a frozen protocol.
+        if model is StudyPlan and isinstance(data, dict) and data.get("sites"):
+            data.setdefault("mobility_seeds", [])
         return model.model_validate_json(canonical(data))
     except RecursionError as exc:
         raise ValueError("study input is nested too deeply") from exc
@@ -72,6 +76,11 @@ class StudyPlan(_Strict):
     repetitions: int = Field(default=2000, ge=1000, le=20_000)
     resampling_seed: Seed = 202612
     study_plan_sha256: Digest | None = None
+
+    @field_validator("outages")
+    @classmethod
+    def _ordered(cls, values: tuple[Outage, ...]) -> tuple[Outage, ...]:
+        return tuple(sorted(values, key=lambda x: (x.rsu_id, x.start_us, x.end_us)))
 
     @model_validator(mode="after")
     def _design(self) -> Self:
@@ -201,7 +210,7 @@ def _budget(plan: StudyPlan, mobility: Sequence[MobilityTrace]) -> tuple[int, in
     return runs, total
 
 
-def _window_digest(trace: MobilityTrace, duration_s: int) -> str:
+def _window(trace: MobilityTrace, duration_s: int) -> MobilityTrace:
     """Do not count two identical prefixes with unrelated later positions twice."""
     stop = duration_s * MICROSECONDS
     lengths = {
@@ -211,15 +220,26 @@ def _window_digest(trace: MobilityTrace, duration_s: int) -> str:
     def clip(data: Mapping[str, tuple[Sample, ...]]) -> dict[str, tuple[Sample, ...]]:
         return {v: data[v][:n] for v, n in lengths.items()}
 
-    return mobility_content_sha256(
-        MobilityTrace(
-            source="study",
-            step_us=trace.step_us,
-            times_us=clip(trace.times_us),
-            xs_m=clip(trace.xs_m),
-            ys_m=clip(trace.ys_m),
-        )
+    if not lengths:
+        raise ValueError("empty traffic trace in study window")
+    if len(lengths) == len(trace.times_us) and all(
+        len(trace.times_us[v]) == count for v, count in lengths.items()
+    ):
+        return trace
+    return MobilityTrace(
+        source=trace.source,
+        step_us=trace.step_us,
+        times_us=clip(trace.times_us),
+        xs_m=clip(trace.xs_m),
+        ys_m=clip(trace.ys_m),
     )
+
+
+def study_windows(plan: StudyPlan, traces: Sequence[MobilityTrace]) -> Sequence[MobilityTrace]:
+    if not plan.sites:
+        return traces
+    windows = tuple(_window(t, plan.duration_s) for t in traces)
+    return traces if all(t is w for t, w in zip(traces, windows, strict=True)) else windows
 
 
 def freeze_study(
@@ -236,6 +256,8 @@ def freeze_study(
         amendment is not None and (not amendment.strip() or len(amendment) > 500)
     ):
         raise ValueError("an amendment needs a prior protocol and a reason of 1 to 500 characters")
+    if parent is not None:
+        parent = read_record(FrozenStudy, canonical(parent.model_dump(mode="json")))
     plan = read_record(StudyPlan, canonical(plan.model_dump(mode="json")))
     return _lock(
         plan,
@@ -256,9 +278,11 @@ def _lock(
     amendment: str | None,
 ) -> FrozenStudy:
     runs, total = _budget(plan, mobility)
+    windows = study_windows(plan, mobility)
     identities = tuple(mobility_content_sha256(trace) for trace in mobility)
     if len(set(identities)) != len(mobility) or (
-        plan.sites and len({_window_digest(t, plan.duration_s) for t in mobility}) != len(mobility)
+        windows is not mobility
+        and len({mobility_content_sha256(t) for t in windows}) != len(mobility)
     ):
         raise ValueError("duplicate traffic trace in study window, even after renaming")
     if ("learned" in plan.policies) != (artifact is not None):
@@ -273,18 +297,22 @@ def _lock(
             raise ValueError("placement table must map each ingress to one known site")
         table_hash = hashlib.sha256(artifact).hexdigest()
         if manifest is not None:
-            checks = check_holdout(
-                manifest,
-                policy_name="learned",
-                artifact_sha256=table_hash,
-                traces=mobility,
-                workload_seeds=list(
-                    range(plan.first_seed, plan.first_seed + plan.seeds_per_trace * len(mobility))
-                ),
-            )
-            if checks["status"] == "REJECTED":
-                codes = ", ".join(sorted({reason["code"] for reason in checks["reasons"]}))
-                raise ValueError(f"held-out evaluation rejected ({codes})")
+            groups = (mobility,) if windows is mobility else (mobility, windows)
+            for group in groups:
+                checks = check_holdout(
+                    manifest,
+                    policy_name="learned",
+                    artifact_sha256=table_hash,
+                    traces=group,
+                    workload_seeds=list(
+                        range(
+                            plan.first_seed, plan.first_seed + plan.seeds_per_trace * len(mobility)
+                        )
+                    ),
+                )
+                if checks["status"] == "REJECTED":
+                    codes = ", ".join(sorted({reason["code"] for reason in checks["reasons"]}))
+                    raise ValueError(f"held-out evaluation rejected ({codes})")
     payload = {
         "format": "traffictwin.study.protocol.v1",
         "software_version": __version__,

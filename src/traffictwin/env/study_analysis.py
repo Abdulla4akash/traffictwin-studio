@@ -84,20 +84,26 @@ def _crossing(points: Sequence[Row]) -> Row:
     observed: list[list[int]] = []
     supported: list[list[int]] = []
     previous = None
+    resolved = None
+    missing = []
     for point in points:
         if point["mean"] is None:
-            previous = None
-        elif point["mean"] != 0:
+            missing.append(point["age_ms"])
+            continue
+        if point["mean"] != 0:
             if previous is not None and _sign(previous["mean"]) != _sign(point["mean"]):
-                bracket = [previous["age_ms"], point["age_ms"]]
-                observed.append(bracket)
-                if _direction(previous) * _direction(point) == -1:
-                    supported.append(bracket)
+                observed.append([previous["age_ms"], point["age_ms"]])
             previous = point
+        if _direction(point):
+            if resolved is not None and _direction(resolved) != _direction(point):
+                supported.append([resolved["age_ms"], point["age_ms"]])
+            resolved = point
     if len(points) < 2:
         status = "One age only"
     elif supported:
         status = "Reversal supported at the indicated endpoints"
+    elif points[0]["family"] == "exploratory":
+        status = "Exploratory sign change" if observed else "Exploratory comparison"
     elif observed:
         status = "Observed sign change, evidence inconclusive"
     elif any(p["mean"] is None for p in points):
@@ -106,7 +112,14 @@ def _crossing(points: Sequence[Row]) -> Row:
         status = "No reversal in the tested range"
     else:
         status = "No observed reversal, evidence inconclusive"
-    return {"brackets": observed, "supported_brackets": supported, "status": status}
+    if missing:
+        status += " · some ages unavailable"
+    return {
+        "brackets": observed,
+        "supported_brackets": supported,
+        "status": status,
+        "missing_ages_ms": missing,
+    }
 
 
 def analyse(plan: StudyPlan, runs: Sequence[Row]) -> Row:

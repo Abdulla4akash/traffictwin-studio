@@ -13,7 +13,7 @@ from traffictwin.env.bench import PolicySet, run_policy_set
 from traffictwin.env.holdout import TrainingManifest, check_holdout
 from traffictwin.env.model import EVIDENCE_LABEL, Link, MobilityTrace, Scenario
 from traffictwin.env.scenarios import scenario_from_mobility
-from traffictwin.env.simulator import PlacementRequest, RunResult, TaskOutcome
+from traffictwin.env.simulator import PlacementRequest, TaskOutcome, generate_tasks
 from traffictwin.env.study_analysis import analyse
 from traffictwin.env.study_plan import (
     FrozenStudy,
@@ -25,6 +25,7 @@ from traffictwin.env.study_plan import (
     freeze_study,
     materialise,
     read_record,
+    study_windows,
 )
 from traffictwin.env.study_report import study_markdown
 
@@ -66,9 +67,10 @@ def _task_digest(outcomes: Sequence[TaskOutcome]) -> str:
     return h.hexdigest()
 
 
-def _measure(result: RunResult, plan: StudyPlan) -> dict[str, Any]:
-    outcomes = result.outcomes
-    workload = result.scenario.workload
+def _measure(
+    outcomes: Sequence[TaskOutcome], scenario: Scenario, plan: StudyPlan
+) -> dict[str, Any]:
+    workload = scenario.workload
     assert workload is not None
     classes = {
         group.name: _counts([o for o in outcomes if o.task.task_class == group.name])
@@ -146,14 +148,21 @@ def _collect(
     rows: list[dict[str, Any]] = []
     outage_states = (False, True) if plan.outages else (False,)
     for index, trace in enumerate(mobility):
+        # The legacy single-run summariser rejects an empty workload. Preserve
+        # the planned cell here with an explicit zero denominator and no rate.
+        template = _cell(plan, trace, plan.variants[0], 0, False)
+        empty = {seed for seed in plan.seeds(index) if not generate_tasks(template, seed)}
         expected: dict[int, str] = {}
         for variant, outage, age in product(plan.variants, outage_states, plan.ages_ms):
             scenario = _cell(plan, trace, variant, age, outage)
             fingerprint = scenario.fingerprint()
             for seed in plan.seeds(index):
                 for policy in policies:
-                    result = run_policy_set(scenario, policy, seed)
-                    row = _measure(result, plan)
+                    outcomes = (
+                        () if seed in empty else run_policy_set(scenario, policy, seed).outcomes
+                    )
+                    row = _measure(outcomes, scenario, plan)
+                    row["status"] = "complete" if outcomes else "no_offers"
                     identity = row["tasks_sha256"]
                     if expected.setdefault(seed, identity) != identity:
                         raise ValueError("unmatched task inputs in paired study")
@@ -191,19 +200,29 @@ def _holdout(
         and r["policy"] == "learned"
         and r["age_ms"] == 0
     ]
-    rates = [
-        fmean(r["on_time_rate"] for r in matched if r["trace"] == i)
-        for i in range(1, len(mobility) + 1)
-    ]
+    rates = (
+        None
+        if any(r["on_time_rate"] is None for r in matched)
+        else [
+            fmean(r["on_time_rate"] for r in matched if r["trace"] == i)
+            for i in range(1, len(mobility) + 1)
+        ]
+    )
+    record = check_holdout(
+        manifest,
+        policy_name="learned",
+        artifact_sha256=frozen.policy_sha256,
+        traces=study_windows(plan, mobility),
+        workload_seeds=[row["seed"] for row in matched],
+        on_time_rates=rates,
+    )
+    if rates is None:
+        record["generalisation_gap"] = {
+            "status": "unavailable",
+            "reason": "At least one workload had no offered tasks.",
+        }
     return {
-        **check_holdout(
-            manifest,
-            policy_name="learned",
-            artifact_sha256=frozen.policy_sha256,
-            traces=mobility,
-            workload_seeds=[row["seed"] for row in matched],
-            on_time_rates=rates,
-        ),
+        **record,
         "scope": "Declared training history against trace means at age zero, "
         "first variant, no blackout. Training history is self-reported.",
     }

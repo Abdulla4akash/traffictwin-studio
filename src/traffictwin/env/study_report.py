@@ -130,7 +130,7 @@ def study_markdown(report: dict[str, Any]) -> str:
             ]
         )
     lines.extend(["", "## Methods and identity", ""])
-    lines.extend(f"- {value}" for value in report["method"].values())
+    lines.extend(f"- {value}" for _, value in sorted(report["method"].items()))
     lines.extend(
         [
             "",

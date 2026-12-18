@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections import defaultdict
 from dataclasses import replace
 from typing import Any
@@ -59,6 +60,7 @@ def test_seeds_are_nested_and_every_comparison_matches_the_input_tasks() -> None
         {k: v for k, v in report.items() if k != "report_sha256"}
     )
     assert lock.protocol_sha256 in study_markdown(report)
+    assert study_markdown(json.loads(canonical(report))) == study_markdown(report)
     assert report == run_study(read_record(FrozenStudy, lock.model_dump_json().encode()))
 
 
@@ -71,7 +73,7 @@ def test_seeds_are_nested_and_every_comparison_matches_the_input_tasks() -> None
         {"policies": ("ingress", "mod:MyCode")},
         {"mobility_seeds": ()},
         {"first_seed": False},
-        {"sites": ((1, 2),)},
+        {"sites": ((1, 2),), "mobility_seeds": (0,)},
         {"variants": ("shared", "shared")},
         {"rate": 0},
         {"duration_s": 500},
@@ -110,6 +112,7 @@ def test_protocol_tampering_and_amendments() -> None:
 
 def test_trace_identity_and_recorded_prefix_are_checked_before_execution() -> None:
     plan = _plan(mobility_seeds=(), sites=((100, 100), (200, 200)))
+    assert _plan(sites=((100, 100), (200, 200))) == plan
     a, b = _trace(0), _trace(1)
     lock = freeze_study(plan, traces=[a, b])
     assert run_study(lock, traces=[a, b])["protocol"]["run_count"] == 16
@@ -287,3 +290,91 @@ def test_uncertain_and_supported_reversals_and_variant_disagreement() -> None:
     assert full["crossovers"][0]["supported_brackets"] == [[0, 200]]
     assert full["crossovers"][1]["supported_brackets"] == []
     assert full["contrasts"][0]["holm_p_value"] == pytest.approx(3 * 2 / 512)
+
+
+def test_empty_task_draws_remain_in_study_with_unavailable_endpoints() -> None:
+    plan = _plan(
+        mobility_seeds=(0,),
+        seeds_per_trace=4,
+        vehicles=1,
+        rate=0.05,
+        policies=("ingress", "learned"),
+    )
+    table = canonical(
+        {"format": "traffictwin.placement.v1", "actions": {r.rsu_id: r.rsu_id for r in plan.rsus()}}
+    )
+    declared = build_training_manifest(
+        policy_name="learned",
+        artifact_sha256=hashlib.sha256(table).hexdigest(),
+        scenario_fingerprints=["1" * 64],
+        training_traces=[_trace(92)],
+        training_workload_seeds=[410],
+        training_on_time_rates=[0.4],
+    )
+    lock = freeze_study(plan, artifact=table, manifest=declared)
+    report = run_study(lock, artifact=table, manifest=declared)
+    empty = [row for row in report["runs"] if row["offered"] == 0]
+    assert len(report["runs"]) == lock.run_count
+    assert empty and all(r["status"] == "no_offers" and r["on_time_rate"] is None for r in empty)
+    assert all(c["mean"] is None and c["status"] == "missing_data" for c in report["contrasts"])
+    assert report["holdout"]["generalisation_gap"]["status"] == "unavailable"
+    assert all(row["ranking"] == [] for row in report["robustness"])
+    assert "Missing comparisons" in study_markdown(report)
+
+
+def test_post_horizon_mobility_does_not_hide_training_overlap() -> None:
+    plan = _plan(sites=((5, 5),), policies=("ingress", "learned"))
+    table = canonical({"format": "traffictwin.placement.v1", "actions": {"rsu-01": "rsu-01"}})
+    training = _trace(421)
+    declared = build_training_manifest(
+        policy_name="learned",
+        artifact_sha256=hashlib.sha256(table).hexdigest(),
+        scenario_fingerprints=["9" * 64],
+        training_traces=[training],
+        training_workload_seeds=[420],
+    )
+    late = {str(i): (11_000_000,) for i in range(7)}
+    coords = dict.fromkeys(late, (0.0,))
+    evaluation = replace(
+        training,
+        times_us={**training.times_us, **late},
+        xs_m={**training.xs_m, **coords},
+        ys_m={**training.ys_m, **coords},
+    )
+    with pytest.raises(ValueError, match="held-out evaluation rejected"):
+        freeze_study(plan, traces=(evaluation,), artifact=table, manifest=declared)
+
+
+def test_freeze_canonicalises_outage_order_and_checks_parent() -> None:
+    windows = [
+        {"rsu_id": "rsu-02", "start_us": 100, "end_us": 5000},
+        {"rsu_id": "rsu-01", "start_us": 1000, "end_us": 5000},
+    ]
+    lock = freeze_study(_plan(outages=windows))
+    assert lock == freeze_study(_plan(outages=windows[::-1]))
+    altered = lock.model_copy(update={"expected_tasks": -1})
+    with pytest.raises(ValueError, match="fingerprint"):
+        freeze_study(_plan(), parent=altered, amendment="Update listed outages")
+
+
+@pytest.mark.parametrize("middle", [0.01, -0.01, 0.0, None])
+def test_resolved_reversal_survives_unresolved_or_missing_middle_age(middle: float | None) -> None:
+    from traffictwin.env.study_analysis import _crossing
+
+    def point(age: int, mean: float | None, significant: bool) -> dict[str, Any]:
+        return {
+            "age_ms": age,
+            "mean": mean,
+            "family": "primary",
+            "interval": (None if mean is None else [mean - 0.1, mean + 0.1]),
+            "holm_p_value": 0.01 if significant else None,
+        }
+
+    points = [point(0, 0.2, True), point(50, middle, False), point(200, -0.2, True)]
+    result = _crossing(points)
+    assert result["supported_brackets"] == [[0, 200]]
+    assert result["missing_ages_ms"] == ([50] if middle is None else [])
+    exploratory = _crossing(
+        [{**row, "family": "exploratory", "holm_p_value": None} for row in points]
+    )
+    assert exploratory["supported_brackets"] == [] and "Exploratory" in exploratory["status"]
