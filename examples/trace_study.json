@@ -1,0 +1,35 @@
+{
+  "mobility_seeds": [
+    0,
+    1,
+    2
+  ],
+  "seeds_per_trace": 1,
+  "first_seed": 1,
+  "vehicles": 4,
+  "duration_s": 10,
+  "rate": 0.5,
+  "ages_ms": [
+    0,
+    200
+  ],
+  "policies": [
+    "ingress",
+    "least-loaded"
+  ],
+  "variants": [
+    "independent",
+    "shared"
+  ],
+  "outages": [
+    {
+      "rsu_id": "rsu-01",
+      "start_us": 2000000,
+      "end_us": 6000000
+    }
+  ],
+  "primary": "on_time_rate",
+  "margin": 0.02,
+  "repetitions": 1000,
+  "resampling_seed": 42
+}

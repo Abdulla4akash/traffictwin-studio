@@ -13,6 +13,7 @@ TrafficTwin lets you compare two runs, inspect the inputs behind a change and tr
 | Create a variation | [What-If Studio](user_guide.md#what-if-studio) | [Synthetic model and assumptions](synthetic_data_model.md) |
 | Run my first benchmark | [Your first benchmark](getting_started.md) | [Link and compute model](link_and_compute_model.md) |
 | Compare schedulers on matched workloads | [Run Benchmarks](user_guide.md#compare-scheduling-policies) | [Reproduce a comparison](open_core.md) |
+| Compare placement across traffic traces | [Trace studies](trace_studies.md) | [Example settings](../examples/trace_study.json) |
 | Test my own scheduling policy | [Open simulation core](open_core.md) | [First policy example](../examples/my_first_policy.py) |
 | Investigate a deadline | [Read a task](queue_planner.md#read-a-task-record) | [Test changes under a budget](queue_planner.md#plan-under-a-budget) |
 | Follow vehicles on a lane map | [SUMO recording viewer](queue_planner.md#replay-sumo-trajectories) | [Model assumptions](queue_planner.md#model-and-limits) |

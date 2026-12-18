@@ -122,6 +122,15 @@ traffictwin bench run --output study-card --seeds 5 \
 
 The run writes `result-card.json` and adds a ranking section to `benchmark.md`. Each complete matched seed has equal weight. A seed with a missing value leaves the ranking unavailable. Equivalence uses a paired t TOST with a symmetric margin in the metric's own units and needs at least three seeds. The power plan uses a two-sided normal approximation with the paired standard deviation of these seeds as the pilot value, and reports the number of seed pairs needed for the target power. Margins and effects must be positive, and at most 1 for rates. The card records the method, its inputs, the scenario digest and a digest of the report without the card. Choose the margin and effect from your own reasoning before you run. The same methods for registered Studio runs are described in [policy ranking](n_way_ranking.md), [equivalence testing](equivalence_testing.md) and [power analysis](power_analysis.md).
 
+## Compare across traffic traces
+
+The [trace study workflow](trace_studies.md) varies the vehicle paths as well as the
+workload. Use it to compare fresh and delayed queue information, placement rules,
+service interruptions and uplinks. The study reports paired effects by task class,
+trace-level intervals and Holm-adjusted tests for the primary comparison family.
+A [worked example](../examples/held_out_placement.py) fits a placement table and
+checks for overlap between training and evaluation.
+
 ## Reopen runs in Studio
 
 With the `studio` extra installed, open a completed benchmark directory directly.
@@ -206,7 +215,7 @@ Time is kept in whole microseconds. One run is a pure function of the scenario, 
 | Scaling | Unit counts change at control ticks, after a fixed delay (`scaling_delay_s`). A unit that is removed finishes its current task first. |
 | Energy | Optional. Assumed active power times upload and service time for each task. |
 
-The model leaves out interference, fading, handover, packet scheduling, task migration during service and failures. Waiting, idle and backhaul energy are excluded. The scaling cost is reported as active unit-seconds. [Link and compute model](link_and_compute_model.md) states each option exactly.
+The model leaves out interference, fading, handover, packet scheduling, task migration during service and failures of running jobs. Scheduled admission outages are available through `outages` in the model configuration. Waiting, idle and backhaul energy are excluded. The scaling cost is reported as active unit-seconds. [Link and compute model](link_and_compute_model.md) states each option exactly.
 
 ### What the model is checked against
 

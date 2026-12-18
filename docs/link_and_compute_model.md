@@ -94,6 +94,22 @@ V2V attempts over all tasks. Forward share counts forwarded choices over V2I
 attempts only. Mobility never reacts to decisions. No packet scheduling,
 interference, handover, mid-transfer range checks or migration is simulated.
 
+## Scheduled admission outages
+
+Set `outages` in a `bench run --model-config` JSON file or in a
+[trace study](trace_studies.md). Times are integer microseconds since the start.
+
+```json
+{"outages": [{"rsu_id": "rsu-01", "start_us": 2000000, "end_us": 6000000}]}
+```
+
+This unit refuses new work at admission from 2 s inclusive to 6 s exclusive.
+A request reaching this site during the closure gets `rsu_unavailable` once.
+An upload can start before the outage and reach the unit during it. Coverage,
+uplinks, forwarding and the compute capacity of accepted jobs remain unchanged.
+Queued and running jobs drain. Intervals on the same unit may touch but cannot
+overlap. Omitting the schedule preserves the original scenario fingerprint.
+
 ## Active energy and reproducibility
 
 Supply `Scenario.energy=Energy(transmit_mw=..., vehicle_mw=..., rsu_mw=...)`.

@@ -70,6 +70,9 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | `traffictwin bench scenarios` | List the built-in scenarios. |
 | `traffictwin bench policies` | List the baseline policies for each of the three slots. |
 | `traffictwin bench run` | Run policy sets on matched seeds and write a paired comparison. |
+| `traffictwin bench sweep` | Freeze and run a study in one step: placement rules across state ages and traces. |
+| `traffictwin bench plan` | Freeze a study protocol before running it (simulated, exploratory). |
+| `traffictwin bench plan freeze` | Check plan settings and inputs, then write a frozen protocol for bench run --protocol. |
 
 ## bundle
 

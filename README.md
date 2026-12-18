@@ -24,6 +24,10 @@ uvx --python 3.12 --from "git+https://github.com/Abdulla4akash/traffictwin-studi
 
 This command installs only the simulation core. Its output is simulated and exploratory. [Your first benchmark](docs/getting_started.md) changes one placement rule in about 15 minutes, and the [link and compute model](docs/link_and_compute_model.md) gives the equations behind each run. Start from [a first policy](examples/my_first_policy.py), or train one with the [Gymnasium environment](docs/open_core.md#train-with-reinforcement-learning).
 
+Use a [trace study](docs/trace_studies.md) to repeat a placement comparison across
+different vehicle journeys. Freeze the plan, vary how old the queue information is
+and see whether the effect survives a change of link model or a service outage.
+
 ## Start locally
 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git installed, run this command from the folder where you want to keep your work.
@@ -68,6 +72,7 @@ These deterministic examples demonstrate the software. Several inputs change tog
 | Follow individual vehicles through an incident | [Replay example](examples/README.md#replay-a-congestion-incident) |
 | Test offloading and roadside capacity | [Compare matched tasks under a budget](docs/queue_planner.md#plan-under-a-budget) |
 | Run and reproduce a paired benchmark | [Benchmarks in Studio](docs/user_guide.md#compare-scheduling-policies) |
+| Compare placement across independent traffic traces | [Freeze and run a trace study](docs/trace_studies.md) |
 | Compare my own scheduling policy with baselines | [Open simulation core](docs/open_core.md) |
 | Select vehicles on a SUMO lane map | [Replay network and floating car data](docs/queue_planner.md#replay-sumo-trajectories) |
 | Create a new synthetic run | [Scenario Builder](examples/README.md#create-your-own-run) |

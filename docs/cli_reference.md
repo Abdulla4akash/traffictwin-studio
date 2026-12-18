@@ -1159,6 +1159,22 @@ traffictwin bench run --output my-first-benchmark
 
 Compare policy sets on matched seeds and inspect the resulting Markdown, JSON and run bundles. See the [simulation core](open_core.md) for scenario options and custom policies.
 
+### Compare across traffic traces
+
+`bench sweep` runs a placement comparison on matched workloads across queue ages
+and traces. Use `bench plan freeze` to check the settings and write the protocol
+separately before execution. A protocol run accepts its external inputs and a new
+output directory. Design overrides require a new protocol.
+
+```bash
+traffictwin bench sweep --mobility-seeds 3 --seeds 2 --axis state_age_ms=0,50,200 --output quick-study
+traffictwin bench plan freeze --config examples/trace_study.json --output plan.json
+traffictwin bench run --protocol plan.json --output study-results
+```
+
+Read [Trace studies](trace_studies.md) for the protocol fields, recorded FCD inputs,
+training manifests, confidence intervals and four output files.
+
 ## Standalone Synthetic Commands
 
 ### `traffictwin synthetic presets`
