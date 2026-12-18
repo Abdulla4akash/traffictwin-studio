@@ -11,30 +11,43 @@ Usage::
 
     python examples/reanalyse_siting.py siting.zip
 
-What is recomputed from ``protocol.json`` and ``cells.csv``:
+What is checked and recomputed from ``protocol.json`` and ``cells.csv``:
 
-1. Verify that ``cells.csv`` covers the complete grid of plans, traces, seeds,
-   policies, conditions, zones and time bins declared in ``protocol.json``, has
-   no repeated keys, satisfies ``offered_local + offered_v2i == offered`` per
-   cell row, and has identical offered origin counts per
-   ``(trace, seed, policy, age_ms, variant, outage, zone_id, bin_start_us)``
-   across every candidate plan and the reference plan before computing rates.
-2. For each scope (``overall``, each declared ``zone``, and each declared
-   ``(group_set, group)``), candidate plan, policy, condition, trace and seed,
-   compute ``on_time / offered`` (candidate) minus ``on_time / offered``
-   (reference) on the matched workload. If either offered count is zero, the
-   paired difference is missing (never zero).
-3. Trace mean: equal-weight mean of paired seed differences (missing if any
+1. ``protocol.json`` declares 2 to 4 plans with case-insensitively distinct
+   names, the reference first, and identical frozen settings, traces and
+   zones for every plan (only the site table may differ). Settings must
+   declare every grid: contexts, weights, policies, ages, variants, outages,
+   ``first_seed``, ``seeds_per_trace``, ``duration_s`` and ``bin_s``. Support
+   must cover every plan, trace, zone (including ``outside``) and time bin
+   exactly once. Each of at most four group sets assigns every zone exactly
+   once, and ``outside`` is always its own group ``outside``.
+2. ``cells.csv`` covers exactly the run grid implied by the settings (trace
+   ``i`` uses seeds ``first_seed + (i - 1) * seeds_per_trace`` onwards), every
+   zone and bin per run, no repeated keys, ``offered_local + offered_v2i ==
+   offered`` per row, and identical offered counts per origin
+   ``(trace, seed, age_ms, variant, outage, zone_id, bin_start_us)`` across
+   every plan and policy before any rate is computed.
+3. For each scope (``overall``, each zone, and each ``(group_set, group)``),
+   candidate plan, policy, condition, trace and seed, compute ``on_time /
+   offered`` (candidate) minus ``on_time / offered`` (reference) on the matched
+   workload. If either offered count is zero, the paired difference is missing
+   (never zero).
+4. Trace mean: equal-weight mean of paired seed differences (missing if any
    seed difference is missing).
-4. Block-stratum mean: equal-weight mean of trace means in that block and
+5. Block-stratum mean: equal-weight mean of trace means in that block and
    stratum.
-5. Stratum mean: equal-weight mean of block-stratum means, one vote per block.
-6. Weighted estimate: ``sum(weight[stratum] * stratum mean) / sum(weights)``.
+6. Stratum mean: equal-weight mean of block-stratum means, one vote per block.
+7. Weighted estimate: ``sum(weight[stratum] * stratum mean) / sum(weights)``.
+8. ``n_units`` and ``status``: ``zero_denominator`` when the estimate is
+   missing; a weighted row is ``incomplete_blocks`` unless every block covers
+   every stratum; otherwise ``available`` with at least three blocks and
+   ``too_few_blocks`` below that.
 
-This script verifies point estimates only, not package integrity (checksums or
-digests) or uncertainty (confidence intervals or p-values). Results remain
-simulated and exploratory. Errors report validated aggregate labels only, never
-private contents, file paths or raw input rows.
+This script verifies point estimates, counts and their provenance only, not
+package integrity (checksums or digests) or uncertainty (confidence intervals
+or p-values, which are never read). Results remain simulated and exploratory.
+Errors report validated aggregate labels only, never private contents, file
+paths or raw input rows.
 """
 
 from __future__ import annotations
@@ -49,6 +62,7 @@ import zipfile
 import zlib
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -56,19 +70,37 @@ MAX_ZIP_BYTES = 220_000_000
 MAX_JSON_BYTES = 16_000_000
 MAX_MEMBERS = 64
 MAX_ROWS = 2_000_000
-MAX_TRACES = 10_000
+# Bounds of the frozen TrafficTwin urban settings and siting protocol.
+MAX_TRACES = 40
+MAX_SEEDS_PER_TRACE = 40
+MAX_SEED = 1_000_000
+MAX_POLICIES = 4
+MAX_AGES = 10
+MAX_AGE_MS = 2000
+MAX_VARIANTS = 4
+MAX_OUTAGES = 32
+MAX_DURATION_S = 3600
+MAX_RUNS = 4096
+MAX_SUPPORT_ROWS = 150_000
+MAX_ZONES = 257
+MAX_GROUP_SETS = 4
+MIN_PLANS = 2
+MAX_PLANS = 4
+MINIMUM_BLOCKS = 3
 MAX_COUNT = 2**53
-MAX_AGE_MS = 10**9
-MAX_BIN_START_US = 10**15
-SEED_BOUND = 2**63
+MICROSECONDS = 1_000_000
 TOLERANCE = 1e-9
 
 PROTOCOL_FORMAT = "traffictwin.urban.protocol.v2"
+SETTINGS_FORMAT = "traffictwin.urban.settings.v1"
+OUTSIDE = "outside"
 NEEDED = ("protocol.json", "cells.csv", "trace_means.csv", "effects.csv")
 UTF8_BOM = b"\xef\xbb\xbf"
 
 VALID_SCOPES = frozenset({"overall", "zone", "group"})
 VALID_STATUSES = frozenset({"available", "too_few_blocks", "incomplete_blocks", "zero_denominator"})
+# Keys that may differ between plans: everything else in a plan protocol is frozen.
+PLAN_SPECIFIC = frozenset({"sites_geojson", "protocol_sha256"})
 
 INTEGER = re.compile(r"-?(?:0|[1-9][0-9]{0,18})")
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
@@ -136,6 +168,8 @@ Counts = dict[PlanRunKey, tuple[int, int]]
 TraceKey = tuple[str, str, str, str, str, int, str, str, str, str, int, str, bool]
 # (scope, zone_id, group_set, group, stratum, plan, reference, policy, age_ms, variant, outage)
 EffectKey = tuple[str, str, str, str, str, str, str, str, int, str, bool]
+# (mean, n_units, status) of one effect row
+Expected = tuple[float | None, int, str]
 
 
 class MismatchError(ValueError):
@@ -149,17 +183,28 @@ class ProtocolDesign:
     reference: str
     plans: tuple[str, ...]
     candidates: tuple[str, ...]
-    traces: tuple[tuple[str, str], ...]
+    traces: tuple[tuple[str, str], ...]  # (stratum, block_id) per trace, in order
     weights: dict[str, float]
     policies: tuple[str, ...]
+    conditions: tuple[Condition, ...]
+    seeds: dict[int, tuple[int, ...]]
     zones: tuple[str, ...]
-    support: dict[tuple[str, int], frozenset[tuple[str, int]]]
+    layout: frozenset[tuple[str, int]]  # every (zone_id, bin_start_us) of every run
     groups: dict[tuple[str, str], tuple[str, ...]]
-    expected_ages: frozenset[int] | None
-    expected_variants: frozenset[str] | None
-    expected_outages: frozenset[bool] | None
-    seeds_per_trace: int | None
+    blocks_per_stratum: dict[str, int]
+    n_blocks: int
     complete_blocks: bool
+
+    def runs(self) -> set[PlanRunKey]:
+        """Every (plan, trace, seed, policy, condition) run the settings imply."""
+        return {
+            (plan, trace, seed, policy, *condition)
+            for plan in self.plans
+            for trace, seeds in self.seeds.items()
+            for seed in seeds
+            for policy in self.policies
+            for condition in self.conditions
+        }
 
 
 # Archive and CSV reading ---------------------------------------------------------
@@ -280,215 +325,229 @@ def _check_json_label(value: object, where: str) -> str:
     return value
 
 
+def _check_json_list(value: object, where: str, low: int, high: int) -> list[Any]:
+    if not isinstance(value, list) or not low <= len(value) <= high:
+        raise ValueError(f"{where} must be a list of {low} to {high} items")
+    return value
+
+
+def _distinct(values: list[Any], where: str) -> tuple[Any, ...]:
+    if len(values) != len(set(values)):
+        raise ValueError(f"{where} must not repeat values")
+    return tuple(values)
+
+
 def read_table(raw: bytes, name: str, columns: tuple[str, ...]) -> list[dict[str, str]]:
     """Parse a UTF-8 CSV without BOM, requiring unique header names and needed columns."""
     if raw.startswith(UTF8_BOM):
         raise ValueError(f"{name} must not start with a UTF-8 BOM")
     try:
-        text = raw.decode("utf-8")
-        lines = list(csv.reader(io.StringIO(text, newline=""), strict=True))
+        reader = csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True)
+        header = next(reader, [])
+        if len(header) != len(set(header)) or not header:
+            raise ValueError(f"{name} needs a header with unique column names")
+        if missing := sorted(set(columns) - set(header)):
+            raise ValueError(f"{name} lacks required columns {missing}")
+        rows: list[dict[str, str]] = []
+        # Stop at the row cap while reading, so blank or tiny lines cannot exhaust memory.
+        for number, line in enumerate(reader, 1):
+            if number > MAX_ROWS:
+                raise ValueError(f"{name} has more than {MAX_ROWS} rows")
+            if len(line) != len(header):
+                raise ValueError(f"{name} row {number} has the wrong number of fields")
+            rows.append(dict(zip(header, line, strict=True)))
     except (UnicodeDecodeError, csv.Error):
         raise ValueError(f"{name} is not valid UTF-8 CSV") from None
-    if not lines or len(lines[0]) != len(set(lines[0])):
-        raise ValueError(f"{name} needs a header with unique column names")
-    header = lines[0]
-    if missing := sorted(set(columns) - set(header)):
-        raise ValueError(f"{name} lacks required columns {missing}")
-    if len(lines) - 1 > MAX_ROWS:
-        raise ValueError(f"{name} has more than {MAX_ROWS} rows")
-    rows: list[dict[str, str]] = []
-    for number, line in enumerate(lines[1:], 1):
-        if len(line) != len(header):
-            raise ValueError(f"{name} row {number} has the wrong number of fields")
-        rows.append(dict(zip(header, line, strict=True)))
     return rows
 
 
 # Protocol parsing ----------------------------------------------------------------
 
 
-def _parse_settings(
-    settings: object,
-) -> tuple[
-    tuple[tuple[str, str], ...],
-    dict[str, float],
-    tuple[str, ...],
-    frozenset[int] | None,
-    frozenset[str] | None,
-    frozenset[bool] | None,
-    int | None,
-    bool,
-]:
-    if not isinstance(settings, dict):
-        raise ValueError("protocol.json plans[0].protocol.design.settings must be an object")
-    contexts = settings.get("contexts")
-    weights_raw = settings.get("weights")
-    policies_raw = settings.get("policies")
-    if not isinstance(contexts, list) or not 1 <= len(contexts) <= MAX_TRACES:
-        raise ValueError(f"protocol.json must list 1 to {MAX_TRACES} trace contexts")
+@dataclass(frozen=True)
+class _Settings:
+    traces: tuple[tuple[str, str], ...]
+    weights: dict[str, float]
+    policies: tuple[str, ...]
+    conditions: tuple[Condition, ...]
+    seeds: dict[int, tuple[int, ...]]
+    bins: tuple[int, ...]
+
+
+def _parse_contexts(contexts: object) -> tuple[tuple[str, str], ...]:
     traces: list[tuple[str, str]] = []
-    strata_blocks: dict[str, set[str]] = defaultdict(set)
-    all_blocks: set[str] = set()
-    for index, context in enumerate(contexts, 1):
+    block_of_date: dict[str, str] = {}
+    for index, context in enumerate(
+        _check_json_list(contexts, "settings.contexts", 1, MAX_TRACES), 1
+    ):
         if not isinstance(context, dict):
             raise ValueError(f"Context of trace {index} must be an object")
         day_type = _check_json_label(context.get("day_type"), f"context {index}.day_type")
         period = _check_json_label(context.get("period"), f"context {index}.period")
         block_id = _check_json_label(context.get("block_id"), f"context {index}.block_id")
-        stratum = f"{day_type}/{period}"
-        traces.append((stratum, block_id))
-        strata_blocks[stratum].add(block_id)
-        all_blocks.add(block_id)
+        recorded = context.get("recorded_date")
+        if not isinstance(recorded, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}", recorded
+        ):
+            raise ValueError(f"context {index}.recorded_date must be YYYY-MM-DD")
+        if block_of_date.setdefault(recorded, block_id) != block_id:
+            raise ValueError(f"context {index} puts an already used recorded date in another block")
+        traces.append((f"{day_type}/{period}", block_id))
+    return tuple(traces)
 
-    observed_strata = {stratum for stratum, _ in traces}
-    if not isinstance(weights_raw, dict) or set(weights_raw) != observed_strata:
+
+def _parse_settings(settings: object) -> _Settings:
+    if not isinstance(settings, dict):
+        raise ValueError("protocol.json plans[0].protocol.design.settings must be an object")
+    if settings.get("format") != SETTINGS_FORMAT:
+        raise ValueError(f"protocol.json settings format must be {SETTINGS_FORMAT}")
+    traces = _parse_contexts(settings.get("contexts"))
+
+    weights_raw = settings.get("weights")
+    if not isinstance(weights_raw, dict) or set(weights_raw) != {s for s, _ in traces}:
         raise ValueError("Stratum weights must cover exactly the observed strata")
     weights: dict[str, float] = {}
-    for stratum, value in weights_raw.items():
+    for stratum, value in sorted(weights_raw.items()):
         if type(value) not in (int, float) or not 0 < value <= 1:
             raise ValueError("Stratum weights must be finite numbers in (0, 1]")
         weights[stratum] = float(value)
     if abs(math.fsum(weights.values()) - 1.0) > TOLERANCE:
         raise ValueError("Stratum weights must sum to 1")
 
-    if not isinstance(policies_raw, list) or not policies_raw:
-        raise ValueError("protocol.json must list at least one policy")
-    policies = tuple(
-        _check_json_label(item, f"policies[{idx}]") for idx, item in enumerate(policies_raw)
+    policies = _distinct(
+        [
+            _check_json_label(item, "settings.policies")
+            for item in _check_json_list(
+                settings.get("policies"), "settings.policies", 2, MAX_POLICIES
+            )
+        ],
+        "settings.policies",
     )
-    if len(policies) != len(set(policies)):
-        raise ValueError("protocol.json policies must be unique")
-
-    expected_ages: frozenset[int] | None = None
-    if "ages_ms" in settings:
-        ages_raw = settings["ages_ms"]
-        if not isinstance(ages_raw, list) or not ages_raw:
-            raise ValueError("settings.ages_ms must be a non-empty list")
-        ages = [_check_json_int(v, "settings.ages_ms", 0, MAX_AGE_MS) for v in ages_raw]
-        if len(ages) != len(set(ages)):
-            raise ValueError("settings.ages_ms must not repeat values")
-        expected_ages = frozenset(ages)
-
-    expected_variants: frozenset[str] | None = None
-    if "variants" in settings:
-        variants_raw = settings["variants"]
-        if not isinstance(variants_raw, list) or not variants_raw:
-            raise ValueError("settings.variants must be a non-empty list")
-        variants = [_check_json_label(v, "settings.variants") for v in variants_raw]
-        if len(variants) != len(set(variants)):
-            raise ValueError("settings.variants must not repeat values")
-        expected_variants = frozenset(variants)
-
-    expected_outages: frozenset[bool] | None = None
-    if "outages" in settings:
-        outages_raw = settings["outages"]
-        if not isinstance(outages_raw, list):
-            raise ValueError("settings.outages must be a list")
-        expected_outages = frozenset({False, True} if outages_raw else {False})
-
-    seeds_per_trace: int | None = None
-    if "seeds_per_trace" in settings:
-        seeds_per_trace = _check_json_int(
-            settings["seeds_per_trace"], "settings.seeds_per_trace", 1, 10_000
-        )
-
-    complete_blocks = all(blocks == all_blocks for blocks in strata_blocks.values())
-    return (
-        tuple(traces),
-        weights,
-        policies,
-        expected_ages,
-        expected_variants,
-        expected_outages,
-        seeds_per_trace,
-        complete_blocks,
+    ages = _distinct(
+        [
+            _check_json_int(item, "settings.ages_ms", 0, MAX_AGE_MS)
+            for item in _check_json_list(settings.get("ages_ms"), "settings.ages_ms", 1, MAX_AGES)
+        ],
+        "settings.ages_ms",
     )
+    variants = _distinct(
+        [
+            _check_json_label(item, "settings.variants")
+            for item in _check_json_list(
+                settings.get("variants"), "settings.variants", 1, MAX_VARIANTS
+            )
+        ],
+        "settings.variants",
+    )
+    # Any declared outage schedule adds an outage run next to the run without outages.
+    outages = (
+        (False, True)
+        if _check_json_list(settings.get("outages"), "settings.outages", 0, MAX_OUTAGES)
+        else (False,)
+    )
+    conditions = tuple(sorted(product(ages, variants, outages)))
+
+    first_seed = _check_json_int(settings.get("first_seed"), "settings.first_seed", 0, MAX_SEED)
+    per_trace = _check_json_int(
+        settings.get("seeds_per_trace"), "settings.seeds_per_trace", 1, MAX_SEEDS_PER_TRACE
+    )
+    seeds = {
+        trace: tuple(range(first_seed + (trace - 1) * per_trace, first_seed + trace * per_trace))
+        for trace in range(1, len(traces) + 1)
+    }
+
+    duration_s = _check_json_int(
+        settings.get("duration_s"), "settings.duration_s", 10, MAX_DURATION_S
+    )
+    bin_s = _check_json_int(settings.get("bin_s"), "settings.bin_s", 1, MAX_DURATION_S)
+    if duration_s % bin_s:
+        raise ValueError("settings.duration_s must be a whole number of bins")
+    bins = tuple(range(0, duration_s * MICROSECONDS, bin_s * MICROSECONDS))
+    return _Settings(traces, weights, policies, conditions, seeds, bins)
 
 
 def _parse_support(
-    support_raw: object,
-    plans: tuple[str, ...],
-    reference: str,
-    n_traces: int,
-) -> tuple[tuple[str, ...], dict[tuple[str, int], frozenset[tuple[str, int]]]]:
-    if not isinstance(support_raw, list) or not support_raw:
-        raise ValueError("protocol.json support must be a non-empty list")
-    plan_set = set(plans)
-    layout_mut: dict[tuple[str, int], set[tuple[str, int]]] = defaultdict(set)
+    support_raw: object, plans: tuple[str, ...], n_traces: int, bins: tuple[int, ...]
+) -> tuple[str, ...]:
+    """Return the zones after requiring one support row per plan, trace, zone and bin."""
+    rows = _check_json_list(support_raw, "protocol.json support", 1, MAX_SUPPORT_ROWS)
+    plan_set, bin_set = set(plans), set(bins)
     seen: set[tuple[str, int, str, int]] = set()
-    all_zones: set[str] = set()
-    for index, item in enumerate(support_raw, 1):
+    for index, item in enumerate(rows, 1):
         if not isinstance(item, dict):
             raise ValueError(f"protocol.json support[{index}] must be an object")
         plan = _check_json_label(item.get("plan"), f"support[{index}].plan")
-        if plan not in plan_set:
-            raise ValueError(f"support[{index}].plan names an undeclared plan")
         trace = _check_json_int(item.get("trace"), f"support[{index}].trace", 1, n_traces)
         zone_id = _check_json_label(item.get("zone_id"), f"support[{index}].zone_id")
-        bin_start_us = _check_json_int(
-            item.get("bin_start_us"), f"support[{index}].bin_start_us", 0, MAX_BIN_START_US
-        )
-        key = (plan, trace, zone_id, bin_start_us)
+        start = item.get("bin_start_us")
+        if plan not in plan_set or type(start) is not int or start not in bin_set:
+            raise ValueError(f"support[{index}] names an undeclared plan or time bin")
+        key = (plan, trace, zone_id, start)
         if key in seen:
             raise ValueError(f"support[{index}] repeats a plan, trace, zone and bin")
         seen.add(key)
-        layout_mut[(plan, trace)].add((zone_id, bin_start_us))
-        all_zones.add(zone_id)
-
-    expected_pairs = {(plan, trace) for plan in plans for trace in range(1, n_traces + 1)}
-    if set(layout_mut) != expected_pairs:
-        raise ValueError("protocol.json support must cover every declared plan and trace")
-
-    zones = tuple(sorted(all_zones))
-    zone_set = set(zones)
-    layout: dict[tuple[str, int], frozenset[tuple[str, int]]] = {}
-    for trace in range(1, n_traces + 1):
-        ref_bins = frozenset(layout_mut[(reference, trace)])
-        for plan in plans:
-            plan_bins = frozenset(layout_mut[(plan, trace)])
-            if {z for z, _ in plan_bins} != zone_set:
-                raise ValueError(
-                    f"protocol.json support for plan {plan} trace {trace} "
-                    "does not cover every declared zone"
-                )
-            if plan_bins != ref_bins:
-                raise ValueError(
-                    f"protocol.json support for plan {plan} trace {trace} "
-                    "differs from the reference zone and bin layout"
-                )
-            layout[(plan, trace)] = plan_bins
-    return zones, layout
+    zones = tuple(sorted({key[2] for key in seen}))
+    if OUTSIDE not in zones or len(zones) > MAX_ZONES:
+        raise ValueError(
+            f"protocol.json support must list the {OUTSIDE} zone and at most {MAX_ZONES} zones"
+        )
+    # Unique keys drawn from these domains form the full grid exactly when the counts agree.
+    if len(seen) != len(plans) * n_traces * len(zones) * len(bins):
+        raise ValueError("protocol.json support must cover every plan, trace, zone and time bin")
+    return zones
 
 
 def _parse_groups(
     groups_raw: object, zones: tuple[str, ...]
 ) -> dict[tuple[str, str], tuple[str, ...]]:
-    if not isinstance(groups_raw, list):
-        raise ValueError("protocol.json groups must be a list")
+    rows = _check_json_list(groups_raw, "protocol.json groups", 0, MAX_GROUP_SETS * len(zones))
     zone_set = set(zones)
-    seen: set[tuple[str, str]] = set()
-    by_set: dict[str, set[str]] = defaultdict(set)
-    members: dict[tuple[str, str], set[str]] = defaultdict(set)
-    for index, item in enumerate(groups_raw, 1):
-        if not isinstance(item, dict):
-            raise ValueError(f"protocol.json groups[{index}] must be an object")
-        zone_id = _check_json_label(item.get("zone_id"), f"groups[{index}].zone_id")
-        group_set = _check_json_label(item.get("group_set"), f"groups[{index}].group_set")
-        group = _check_json_label(item.get("group"), f"groups[{index}].group")
+    sets: dict[str, dict[str, str]] = {}
+    for index, item in enumerate(rows, 1):
+        if not isinstance(item, dict) or set(item) != {"zone_id", "group_set", "group"}:
+            raise ValueError(f"protocol.json groups[{index}] must hold zone_id, group_set, group")
+        zone_id = _check_json_label(item["zone_id"], f"groups[{index}].zone_id")
+        group_set = _check_json_label(item["group_set"], f"groups[{index}].group_set")
+        group = _check_json_label(item["group"], f"groups[{index}].group")
         if zone_id not in zone_set:
             raise ValueError(f"groups[{index}] references an undeclared zone")
-        if (zone_id, group_set) in seen:
+        if (zone_id == OUTSIDE) != (group == OUTSIDE):
+            raise ValueError(f"groups[{index}] must keep {OUTSIDE} as its own group {OUTSIDE}")
+        members = sets.setdefault(group_set, {})
+        if len(sets) > MAX_GROUP_SETS:
+            raise ValueError(f"protocol.json groups may hold at most {MAX_GROUP_SETS} group sets")
+        if zone_id in members:
             raise ValueError(f"groups[{index}] repeats a zone within group_set {group_set}")
-        seen.add((zone_id, group_set))
-        by_set[group_set].add(zone_id)
-        members[(group_set, group)].add(zone_id)
-    for group_set, covered in sorted(by_set.items()):
-        if covered != zone_set:
+        members[zone_id] = group
+    by_group: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for group_set, members in sorted(sets.items()):
+        if set(members) != zone_set:
             raise ValueError(
                 f"protocol.json group_set {group_set} must cover every zone "
                 "including outside exactly once"
             )
-    return {key: tuple(sorted(values)) for key, values in sorted(members.items())}
+        for zone_id, group in members.items():
+            by_group[(group_set, group)].append(zone_id)
+    return {key: tuple(sorted(values)) for key, values in sorted(by_group.items())}
+
+
+def _frozen_part(entry: object, index: int) -> tuple[str, str, dict[str, Any]]:
+    """Return the plan name, its canonical frozen protocol text and its design."""
+    if not isinstance(entry, dict) or set(entry) != {"plan", "protocol"}:
+        raise ValueError(f"protocol.json plans[{index}] must hold exactly plan and protocol")
+    name = _check_json_label(entry["plan"], f"plans[{index}].plan")
+    protocol, design = entry["protocol"], None
+    if isinstance(protocol, dict):
+        design = protocol.get("design")
+    if not isinstance(protocol, dict) or not isinstance(design, dict):
+        raise ValueError(f"protocol.json plans[{index}].protocol.design must be an object")
+    frozen = {key: value for key, value in protocol.items() if key not in PLAN_SPECIFIC}
+    frozen["design"] = {key: value for key, value in design.items() if key != "sites"}
+    try:
+        text = json.dumps(frozen, sort_keys=True, allow_nan=False)
+    except (ValueError, RecursionError):
+        raise ValueError(f"protocol.json plans[{index}].protocol cannot be compared") from None
+    return name, text, design
 
 
 def read_protocol(raw: bytes) -> ProtocolDesign:
@@ -506,98 +565,87 @@ def read_protocol(raw: bytes) -> ProtocolDesign:
     if protocol.get("format") != PROTOCOL_FORMAT:
         raise ValueError(f"protocol.json format must be {PROTOCOL_FORMAT}")
     reference = _check_json_label(protocol.get("reference"), "protocol.reference")
-    plans_raw = protocol.get("plans")
-    if not isinstance(plans_raw, list) or not 2 <= len(plans_raw) <= 4:
-        raise ValueError("protocol.json must list 2 to 4 ordered plans")
-    plan_names: list[str] = []
-    for index, entry in enumerate(plans_raw):
-        if not isinstance(entry, dict) or not isinstance(entry.get("protocol"), dict):
-            raise ValueError(f"protocol.json plans[{index}] must hold plan and protocol")
-        plan_names.append(_check_json_label(entry.get("plan"), f"plans[{index}].plan"))
-    if len(plan_names) != len(set(plan_names)):
-        raise ValueError("protocol.json plan names must be unique")
-    if plan_names[0] != reference:
+    entries = _check_json_list(protocol.get("plans"), "protocol.json plans", MIN_PLANS, MAX_PLANS)
+    parts = [_frozen_part(entry, index) for index, entry in enumerate(entries)]
+    plans = tuple(name for name, _, _ in parts)
+    if len({name.casefold() for name in plans}) != len(plans):
+        raise ValueError("protocol.json plan names must be unique ignoring case")
+    if plans[0] != reference:
         raise ValueError("protocol.json reference must match the first plan")
-    plans = tuple(plan_names)
+    if any(text != parts[0][1] for _, text, _ in parts[1:]):
+        raise ValueError(
+            "protocol.json candidate plans must share the reference settings, traces and "
+            "zones; only the site table may differ"
+        )
 
-    first_protocol = plans_raw[0]["protocol"]
-    design_obj = first_protocol.get("design")
-    if not isinstance(design_obj, dict):
-        raise ValueError("protocol.json plans[0].protocol.design must be an object")
-    (
-        traces,
-        weights,
-        policies,
-        expected_ages,
-        expected_variants,
-        expected_outages,
-        seeds_per_trace,
-        complete_blocks,
-    ) = _parse_settings(design_obj.get("settings"))
-
-    zones, support = _parse_support(protocol.get("support"), plans, reference, len(traces))
+    settings = _parse_settings(parts[0][2].get("settings"))
+    n_runs = len(plans) * len(settings.policies) * len(settings.conditions)
+    n_runs *= sum(len(seeds) for seeds in settings.seeds.values())
+    if n_runs > MAX_RUNS:
+        raise ValueError(f"protocol.json settings imply more than {MAX_RUNS} runs")
+    zones = _parse_support(protocol.get("support"), plans, len(settings.traces), settings.bins)
     groups = _parse_groups(protocol.get("groups"), zones)
+
+    strata: dict[str, set[str]] = defaultdict(set)
+    for stratum, block in settings.traces:
+        strata[stratum].add(block)
+    every_block = {block for _, block in settings.traces}
     return ProtocolDesign(
         reference=reference,
         plans=plans,
         candidates=plans[1:],
-        traces=traces,
-        weights=weights,
-        policies=policies,
+        traces=settings.traces,
+        weights=settings.weights,
+        policies=settings.policies,
+        conditions=settings.conditions,
+        seeds=settings.seeds,
         zones=zones,
-        support=support,
+        layout=frozenset(product(zones, settings.bins)),
         groups=groups,
-        expected_ages=expected_ages,
-        expected_variants=expected_variants,
-        expected_outages=expected_outages,
-        seeds_per_trace=seeds_per_trace,
-        complete_blocks=complete_blocks,
+        blocks_per_stratum={stratum: len(blocks) for stratum, blocks in strata.items()},
+        n_blocks=len(every_block),
+        complete_blocks=all(blocks == every_block for blocks in strata.values()),
     )
 
 
 # Reading and checking cells.csv --------------------------------------------------
 
 
-def read_cells(
-    raw: bytes, design: ProtocolDesign
-) -> tuple[Counts, dict[str, Counts], dict[int, list[int]], list[Condition]]:
-    """Parse cells.csv, check key completeness and matched origin counts, and aggregate."""
+def read_cells(raw: bytes, design: ProtocolDesign) -> tuple[Counts, dict[str, Counts]]:
+    """Parse cells.csv, check the declared grid and matched origin counts, and aggregate."""
     rows = read_table(raw, "cells.csv", CELL_COLUMNS)
-    if not rows:
-        raise ValueError("cells.csv must contain at least one row")
-
-    plan_set = set(design.plans)
-    policy_set = set(design.policies)
-    n_traces = len(design.traces)
+    expected_runs = design.runs()
+    max_seed = MAX_SEED + MAX_TRACES * MAX_SEEDS_PER_TRACE
 
     overall: Counts = {}
     zones: dict[str, Counts] = {zone: {} for zone in design.zones}
     seen_cells: set[tuple[PlanRunKey, str, int, str]] = set()
     run_bins: dict[PlanRunKey, set[tuple[str, int]]] = defaultdict(set)
-    origin_offered: dict[tuple[str, BaseRunKey, str, int], int] = defaultdict(int)
+    # (plan, policy) -> (trace, seed, age_ms, variant, outage, zone_id, bin_start_us) -> offered
+    origin: dict[tuple[str, str], dict[tuple[int, int, int, str, bool, str, int], int]] = {
+        (plan, policy): defaultdict(int) for plan in design.plans for policy in design.policies
+    }
 
     for number, row in enumerate(rows, 1):
         where = f"cells.csv row {number}"
         plan = _parse_label(row["plan"], f"{where}.plan")
-        if plan not in plan_set:
-            raise ValueError(f"{where}.plan names an undeclared plan")
-        trace = _parse_int(row["trace"], f"{where}.trace", 1, n_traces)
-        seed = _parse_int(row["seed"], f"{where}.seed", -SEED_BOUND, SEED_BOUND - 1)
+        trace = _parse_int(row["trace"], f"{where}.trace", 1, len(design.traces))
+        seed = _parse_int(row["seed"], f"{where}.seed", 0, max_seed)
         policy = _parse_label(row["policy"], f"{where}.policy")
-        if policy not in policy_set:
-            raise ValueError(f"{where}.policy names an undeclared policy")
         age_ms = _parse_int(row["age_ms"], f"{where}.age_ms", 0, MAX_AGE_MS)
         variant = _parse_label(row["variant"], f"{where}.variant")
         outage = _parse_bool(row["outage"], f"{where}.outage")
         zone_id = _parse_label(row["zone_id"], f"{where}.zone_id")
         ingress = _parse_label(row["ingress"], f"{where}.ingress", empty=True)
-        bin_start_us = _parse_int(row["bin_start_us"], f"{where}.bin_start_us", 0, MAX_BIN_START_US)
+        bin_start_us = _parse_int(row["bin_start_us"], f"{where}.bin_start_us", 0, 10**15)
 
-        if (zone_id, bin_start_us) not in design.support[(plan, trace)]:
-            raise ValueError(f"{where} has an unexpected zone or bin for plan {plan} trace {trace}")
-
-        base_key: BaseRunKey = (trace, seed, policy, age_ms, variant, outage)
-        run_key: PlanRunKey = (plan, *base_key)
+        run_key: PlanRunKey = (plan, trace, seed, policy, age_ms, variant, outage)
+        if run_key not in expected_runs:
+            raise ValueError(
+                f"{where} names a plan, seed, policy or condition outside the declared grid"
+            )
+        if (zone_id, bin_start_us) not in design.layout:
+            raise ValueError(f"{where} has an undeclared zone or time bin")
         cell_key = (run_key, zone_id, bin_start_us, ingress)
         if cell_key in seen_cells:
             raise ValueError(f"{where} repeats a cell key")
@@ -611,100 +659,33 @@ def read_cells(
             raise ValueError(f"{where} offered_local + offered_v2i does not equal offered")
 
         run_bins[run_key].add((zone_id, bin_start_us))
-        origin_offered[(plan, base_key, zone_id, bin_start_us)] += offered
-
+        spot = (trace, seed, age_ms, variant, outage, zone_id, bin_start_us)
+        origin[(plan, policy)][spot] += offered
         prev_all = overall.get(run_key, (0, 0))
         overall[run_key] = (prev_all[0] + offered, prev_all[1] + on_time)
         prev_zone = zones[zone_id].get(run_key, (0, 0))
         zones[zone_id][run_key] = (prev_zone[0] + offered, prev_zone[1] + on_time)
 
-    # Check completeness of plans, traces, policies, seeds and conditions.
-    observed_plans = {key[0] for key in overall}
-    if observed_plans != plan_set:
-        raise ValueError("cells.csv does not cover every declared plan")
-
-    seeds_by_trace: dict[int, set[int]] = defaultdict(set)
-    observed_policies: set[str] = set()
-    observed_conditions: set[Condition] = set()
-    for _, trace, seed, policy, age_ms, variant, outage in overall:
-        seeds_by_trace[trace].add(seed)
-        observed_policies.add(policy)
-        observed_conditions.add((age_ms, variant, outage))
-
-    if set(seeds_by_trace) != set(range(1, n_traces + 1)):
-        raise ValueError("cells.csv does not cover every declared trace")
-    if observed_policies != policy_set:
-        raise ValueError("cells.csv does not cover every declared policy")
-
-    if design.seeds_per_trace is not None:
-        for trace, seed_set in sorted(seeds_by_trace.items()):
-            if len(seed_set) != design.seeds_per_trace:
-                raise ValueError(
-                    f"cells.csv trace {trace} seed count disagrees with protocol settings"
-                )
-    if design.expected_ages is not None and {c[0] for c in observed_conditions} != (
-        design.expected_ages
-    ):
-        raise ValueError("cells.csv age_ms values disagree with protocol settings")
-    if design.expected_variants is not None and {c[1] for c in observed_conditions} != (
-        design.expected_variants
-    ):
-        raise ValueError("cells.csv variant values disagree with protocol settings")
-    if design.expected_outages is not None and {c[2] for c in observed_conditions} != (
-        design.expected_outages
-    ):
-        raise ValueError("cells.csv outage values disagree with protocol settings")
-    if (
-        design.expected_ages is not None
-        and design.expected_variants is not None
-        and design.expected_outages is not None
-    ):
-        expected_cond_count = (
-            len(design.expected_ages) * len(design.expected_variants) * len(design.expected_outages)
+    if set(overall) != expected_runs:
+        raise ValueError(
+            f"cells.csv lacks {len(expected_runs - set(overall))} declared plan, trace, seed, "
+            "policy and condition run(s)"
         )
-        if len(observed_conditions) != expected_cond_count:
-            raise ValueError("cells.csv does not cover the complete condition grid")
-
-    conditions = sorted(observed_conditions)
-    seeds = {trace: sorted(values) for trace, values in sorted(seeds_by_trace.items())}
-    expected_runs = (
-        len(design.plans)
-        * len(design.policies)
-        * len(conditions)
-        * sum(len(values) for values in seeds.values())
-    )
-    if len(overall) != expected_runs:
-        raise ValueError("cells.csv is not a complete plan, trace, seed, policy and condition grid")
-
-    # Check zone and bin completeness for every run.
     for run_key, bins in run_bins.items():
-        plan, trace = run_key[0], run_key[1]
-        if bins != design.support[(plan, trace)]:
+        if bins != design.layout:
             raise ValueError(
-                f"cells.csv run for plan {plan} trace {trace} is missing expected zone or bin rows"
+                f"cells.csv run for plan {run_key[0]} trace {run_key[1]} "
+                "is missing expected zone or bin rows"
             )
-
-    # Check identical offered origin counts across plans before computing rates.
-    for trace in range(1, n_traces + 1):
-        expected_origin_bins = sorted(design.support[(design.reference, trace)])
-        for seed in seeds[trace]:
-            for policy in design.policies:
-                for cond in conditions:
-                    base_key = (trace, seed, policy, *cond)
-                    for zone_id, bin_start_us in expected_origin_bins:
-                        ref_offered = origin_offered[
-                            (design.reference, base_key, zone_id, bin_start_us)
-                        ]
-                        for cand in design.candidates:
-                            cand_offered = origin_offered[(cand, base_key, zone_id, bin_start_us)]
-                            if cand_offered != ref_offered:
-                                raise ValueError(
-                                    f"Offered origin counts differ between plan {cand} and "
-                                    f"reference {design.reference} for trace {trace} "
-                                    f"policy {policy} zone {zone_id} bin {bin_start_us}"
-                                )
-
-    return overall, zones, seeds, conditions
+    # The denominators must be the same matched workload before any rate is formed.
+    first = (design.reference, design.policies[0])
+    for (plan, policy), counts in origin.items():
+        if counts != origin[first]:
+            raise ValueError(
+                f"Offered origin counts differ between plan {plan} policy {policy} and "
+                f"reference {first[0]} policy {first[1]} for the same zone and bin"
+            )
+    return overall, zones
 
 
 # Recomputing point estimates -----------------------------------------------------
@@ -715,6 +696,15 @@ def _mean(values: list[float | None]) -> float | None:
     if not values or any(value is None for value in values):
         return None
     return math.fsum(v for v in values if v is not None) / len(values)
+
+
+def _status(mean: float | None, n_blocks: int, complete: bool) -> str:
+    """Status the product publishes for a point estimate over ``n_blocks`` blocks."""
+    if mean is None:
+        return "zero_denominator"
+    if not complete:
+        return "incomplete_blocks"
+    return "available" if n_blocks >= MINIMUM_BLOCKS else "too_few_blocks"
 
 
 def _group_counts(
@@ -729,15 +719,10 @@ def _group_counts(
 
 
 def recompute(
-    design: ProtocolDesign,
-    overall: Counts,
-    zones: dict[str, Counts],
-    seeds: dict[int, list[int]],
-    conditions: list[Condition],
-) -> tuple[dict[TraceKey, float | None], dict[EffectKey, tuple[float | None, int]]]:
-    """Independently recompute all v2 trace means and effect point estimates."""
+    design: ProtocolDesign, overall: Counts, zones: dict[str, Counts]
+) -> tuple[dict[TraceKey, float | None], dict[EffectKey, Expected]]:
+    """Independently recompute all v2 trace means, effect point estimates and statuses."""
     all_run_keys = list(overall)
-    every_block = sorted({block for _, block in design.traces})
     weight_sum = math.fsum(design.weights.values())
 
     scopes: list[tuple[str, str, str, str, Counts]] = [("overall", "", "", "", overall)]
@@ -748,84 +733,47 @@ def recompute(
     )
 
     trace_rows: dict[TraceKey, float | None] = {}
-    effect_rows: dict[EffectKey, tuple[float | None, int]] = {}
+    effect_rows: dict[EffectKey, Expected] = {}
+    ref = design.reference
+    for (scope, zone_id, group_set, group, data), cand, policy, cond in product(
+        scopes, design.candidates, design.policies, design.conditions
+    ):
+        label = (cand, ref, policy, *cond)
+        by_cell: dict[str, dict[str, list[float | None]]] = defaultdict(lambda: defaultdict(list))
+        for trace, (stratum, block) in enumerate(design.traces, 1):
+            diffs: list[float | None] = []
+            for seed in design.seeds[trace]:
+                cand_off, cand_on = data[(cand, trace, seed, policy, *cond)]
+                ref_off, ref_on = data[(ref, trace, seed, policy, *cond)]
+                if cand_off == 0 or ref_off == 0:
+                    diffs.append(None)
+                else:
+                    diffs.append(cand_on / cand_off - ref_on / ref_off)
+            t_mean = _mean(diffs)
+            trace_rows[(scope, zone_id, group_set, group, stratum, trace, block, *label)] = t_mean
+            by_cell[stratum][block].append(t_mean)
 
-    for scope, zone_id, group_set, group, data in scopes:
-        for cand in design.candidates:
-            for policy in design.policies:
-                for cond in conditions:
-                    by_cell: dict[str, dict[str, list[float | None]]] = defaultdict(
-                        lambda: defaultdict(list)
-                    )
-                    for trace, (stratum, block) in enumerate(design.traces, 1):
-                        diffs: list[float | None] = []
-                        for seed in seeds[trace]:
-                            cand_off, cand_on = data[(cand, trace, seed, policy, *cond)]
-                            ref_off, ref_on = data[(design.reference, trace, seed, policy, *cond)]
-                            if cand_off == 0 or ref_off == 0:
-                                diffs.append(None)
-                            else:
-                                diffs.append(cand_on / cand_off - ref_on / ref_off)
-                        t_mean = _mean(diffs)
-                        trace_rows[
-                            (
-                                scope,
-                                zone_id,
-                                group_set,
-                                group,
-                                stratum,
-                                trace,
-                                block,
-                                cand,
-                                design.reference,
-                                policy,
-                                *cond,
-                            )
-                        ] = t_mean
-                        by_cell[stratum][block].append(t_mean)
+        strata_means: dict[str, float | None] = {}
+        for stratum, blocks in by_cell.items():
+            s_mean = _mean([_mean(values) for values in blocks.values()])
+            strata_means[stratum] = s_mean
+            effect_rows[(scope, zone_id, group_set, group, stratum, *label)] = (
+                s_mean,
+                len(blocks),
+                _status(s_mean, len(blocks), True),
+            )
 
-                    strata_means: dict[str, float | None] = {}
-                    for stratum, blocks in by_cell.items():
-                        s_mean = _mean([_mean(values) for values in blocks.values()])
-                        strata_means[stratum] = s_mean
-                        effect_rows[
-                            (
-                                scope,
-                                zone_id,
-                                group_set,
-                                group,
-                                stratum,
-                                cand,
-                                design.reference,
-                                policy,
-                                *cond,
-                            )
-                        ] = (s_mean, len(blocks))
-
-                    weighted: float | None = None
-                    if all(v is not None for v in strata_means.values()):
-                        weighted = (
-                            math.fsum(
-                                design.weights[s] * v
-                                for s, v in strata_means.items()
-                                if v is not None
-                            )
-                            / weight_sum
-                        )
-                    effect_rows[
-                        (
-                            scope,
-                            zone_id,
-                            group_set,
-                            group,
-                            "",
-                            cand,
-                            design.reference,
-                            policy,
-                            *cond,
-                        )
-                    ] = (weighted, len(every_block))
-
+        weighted: float | None = None
+        if all(v is not None for v in strata_means.values()):
+            weighted = (
+                math.fsum(design.weights[s] * v for s, v in strata_means.items() if v is not None)
+                / weight_sum
+            )
+        effect_rows[(scope, zone_id, group_set, group, "", *label)] = (
+            weighted,
+            design.n_blocks,
+            _status(weighted, design.n_blocks, design.complete_blocks),
+        )
     return trace_rows, effect_rows
 
 
@@ -896,12 +844,7 @@ def check_trace_means(
             problems.append(f"trace_means.csv: mean differs for {key}")
 
 
-def check_effects(
-    raw: bytes,
-    expected: dict[EffectKey, tuple[float | None, int]],
-    complete_blocks: bool,
-    problems: list[str],
-) -> None:
+def check_effects(raw: bytes, expected: dict[EffectKey, Expected], problems: list[str]) -> None:
     published: dict[EffectKey, tuple[float | None, int, str]] = {}
     for number, row in enumerate(read_table(raw, "effects.csv", EFFECT_COLUMNS), 1):
         where = f"effects.csv row {number}"
@@ -932,21 +875,14 @@ def check_effects(
 
     _compare_keys("effects.csv", set(expected), set(published), problems)
     for key in sorted(set(expected) & set(published), key=repr):
-        value, n_units = expected[key]
-        shown, shown_units, status = published[key]
-        stratum = key[4]
+        value, n_units, status = expected[key]
+        shown, shown_units, shown_status = published[key]
         if not _same(value, shown):
             problems.append(f"effects.csv: mean differs for {key}")
         if n_units != shown_units:
             problems.append(f"effects.csv: n_units {shown_units} should be {n_units} for {key}")
-        if (value is None) != (status == "zero_denominator"):
-            problems.append(f"effects.csv: status {status} disagrees with estimate for {key}")
-        if value is not None:
-            expect_incomplete = stratum == "" and not complete_blocks
-            if (status == "incomplete_blocks") != expect_incomplete:
-                problems.append(
-                    f"effects.csv: status {status} disagrees with block completeness for {key}"
-                )
+        if status != shown_status:
+            problems.append(f"effects.csv: status {shown_status} should be {status} for {key}")
 
 
 # Entry points --------------------------------------------------------------------
@@ -961,11 +897,11 @@ def reanalyse(raw: bytes) -> dict[str, int]:
     """
     members = read_members(raw)
     design = read_protocol(members["protocol.json"])
-    overall, zones, seeds, conditions = read_cells(members["cells.csv"], design)
-    trace_rows, effect_rows = recompute(design, overall, zones, seeds, conditions)
+    overall, zones = read_cells(members["cells.csv"], design)
+    trace_rows, effect_rows = recompute(design, overall, zones)
     problems: list[str] = []
     check_trace_means(members["trace_means.csv"], trace_rows, len(design.traces), problems)
-    check_effects(members["effects.csv"], effect_rows, design.complete_blocks, problems)
+    check_effects(members["effects.csv"], effect_rows, problems)
     if problems:
         shown = "\n  ".join(problems[:10])
         raise MismatchError(
@@ -975,7 +911,7 @@ def reanalyse(raw: bytes) -> dict[str, int]:
         "plans": len(design.candidates),
         "effects": len(effect_rows),
         "trace_means": len(trace_rows),
-        "unavailable": sum(value is None for value, _ in effect_rows.values()),
+        "unavailable": sum(value is None for value, _, _ in effect_rows.values()),
     }
 
 
