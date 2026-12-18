@@ -507,7 +507,7 @@ def test_freeze_files_keeps_the_saved_file_within_what_run_siting_reads(
     assert len(freeze_files(_lock())["protocol.json"]) == size + 1
     # Canonical text exactly at the cap would be saved one byte too long.
     monkeypatch.setattr(siting_package, "MAX_PROTOCOL_BYTES", size)
-    with pytest.raises(ValueError, match="run_siting reads"):
+    with pytest.raises(ValueError, match="protocol.json exceeds"):
         freeze_files(_lock())
 
 
@@ -574,7 +574,7 @@ def test_export_caps_the_report(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_size_caps_match_the_siting_check_at_the_exact_boundary(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Caps bound canonical JSON, as siting does; each member adds one newline."""
+    """Size limits include the one trailing newline in every JSON file."""
     from traffictwin.urban import siting, siting_plan
 
     assert siting_package.MAX_REPORT_BYTES == siting.MAX_REPORT
@@ -586,10 +586,10 @@ def test_size_caps_match_the_siting_check_at_the_exact_boundary(
         "MAX_PROTOCOL_BYTES": canonical(report["protocol"]),
     }
     for cap, text in sizes.items():
-        monkeypatch.setattr(siting_package, cap, len(text))
+        monkeypatch.setattr(siting_package, cap, len(text) + 1)
         raw = export_siting(report)
         assert verify_siting(raw)["valid"] is True
-        monkeypatch.setattr(siting_package, cap, len(text) - 1)
+        monkeypatch.setattr(siting_package, cap, len(text))
         with pytest.raises(ValueError, match="exceeds"):
             export_siting(report)
         with pytest.raises(ValueError, match="size caps"):

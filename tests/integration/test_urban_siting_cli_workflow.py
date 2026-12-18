@@ -1,6 +1,6 @@
 """The registered ``traffictwin`` CLI runs a three-plan siting study end to end.
 
-One genuine pass on the synthetic siting example: ``siting example`` ->
+Exercise both comparison designs with the synthetic inputs. ``siting example`` ->
 ``mobility window`` -> ``siting freeze --windows-dir`` -> ``siting run`` ->
 ``siting export`` -> ``siting verify`` -> the standalone reanalysis script. The
 window audit then refuses swapped trace files and contexts that no longer match.
@@ -109,6 +109,110 @@ def test_window_freeze_run_export_verify_and_reanalyse(study: tuple[Path, dict[s
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.startswith("PASS: ") and "across 2 candidate plan(s)" in done.stdout
+
+
+def test_all_pairs_uses_the_same_runs_and_corrects_the_full_family(
+    study: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    root, _ = study
+    standard = json.loads((root / "r.json").read_bytes())
+    assert "pairwise" not in standard["protocol"]
+    target = tmp_path / "all"
+    freeze = _freeze(root, root / "win", target, "--pairwise")
+    assert freeze.exit_code == 0, freeze.output
+    protocol = target / "protocol.json"
+    lock = json.loads(protocol.read_bytes())
+    assert lock["pairwise"] is True and lock["run_count"] == 60
+    assert lock["protocol_sha256"] != standard["protocol"]["protocol_sha256"]
+    families = {f["scope"]: f for f in lock["resolution"]["families"]}
+    assert {k: v["tests"] for k, v in families.items()} == {"overall": 6, "zone": 24, "group": 18}
+    assert families["overall"]["min_holm_p"] == 0.375
+    report = tmp_path / "all.json"
+    _ok("siting", "run", "--protocol", protocol, "--windows-dir", root / "win", "--output", report)
+    paired = json.loads(report.read_bytes())
+    for name in ("studies", "service", "site_load"):
+        assert paired[name] == standard[name]
+    assert len(paired["effects"]) == 144
+    assert len(paired["trace_means"]) == 480
+    for table in ("trace_means", "effects"):
+        grouped: dict[tuple[object, ...], dict[tuple[str, str], float | None]] = {}
+        for row in paired[table]:
+            key = tuple(
+                row.get(k)
+                for k in (
+                    "scope",
+                    "zone_id",
+                    "group_set",
+                    "group",
+                    "stratum",
+                    "trace",
+                    "policy",
+                    "age_ms",
+                    "variant",
+                    "outage",
+                )
+            )
+            grouped.setdefault(key, {})[row["plan"], row["reference"]] = row["mean"]
+        for comparisons in grouped.values():
+            direct = comparisons["extension", "upgrade"]
+            first = comparisons["upgrade", "baseline"]
+            second = comparisons["extension", "baseline"]
+            if first is None or second is None:
+                assert direct is None
+            else:
+                assert direct == pytest.approx(second - first, abs=1e-12)
+
+    archive = tmp_path / "pairs.zip"
+    _ok("siting", "export", "--report", report, "--output", archive)
+    assert paired["report_sha256"] in _ok("siting", "verify", archive)
+    done = subprocess.run(  # noqa: S603 - isolated repository script, fixed arguments
+        [sys.executable, "-I", "-S", str(REANALYSE), str(archive)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "144 effect rows" in done.stdout and "480 trace means" in done.stdout
+
+    # Swapping the declaration after freeze invalidates the entire comparison design.
+    lock.pop("pairwise")
+    alternate = tmp_path / "alternate.json"
+    alternate.write_text(json.dumps(lock))
+    output = tmp_path / "retry.json"
+    assert (
+        _cli(
+            "siting",
+            "run",
+            "--protocol",
+            alternate,
+            "--windows-dir",
+            root / "win",
+            "--output",
+            output,
+        ).exit_code
+        == 1
+    )
+    assert not output.exists()
+
+
+def test_disclosure_inventory_needs_a_verified_package(
+    study: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    root, _ = study
+    out = tmp_path / "screen.json"
+    package = root / "s.zip"
+    _ok("siting", "audit", package, "--min-offers", "7", "--output", out)
+    result = json.loads(out.read_bytes())
+    assert result["report_sha256"] == json.loads((root / "r.json").read_bytes())["report_sha256"]
+    assert result["min_offers"] == 7
+    assert len(result["reviews"]) == 3
+    assert not any(marker in out.read_text() for marker in RAW)
+    broken = tmp_path / "bad.zip"
+    broken.write_bytes(package.read_bytes()[:-8])
+    target = tmp_path / "partial.json"
+    assert _cli("siting", "audit", broken, "--output", target).exit_code == 1
+    assert not target.exists()
 
 
 def _copy(root: Path, name: str) -> Path:

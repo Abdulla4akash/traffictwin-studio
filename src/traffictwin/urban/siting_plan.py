@@ -90,7 +90,9 @@ def _check_windows(records: list[Row], settings: Settings) -> None:
             raise ValueError(f"Trace windows {previous[2]} and {current[2]} overlap")
 
 
-def _resolution(settings: Settings, n_plans: int, n_zones: int, groups: list[Row]) -> Row:
+def _resolution(
+    settings: Settings, n_plans: int, n_zones: int, groups: list[Row], *, pairwise: bool
+) -> Row:
     """Theoretical lower bounds. Ties or zero contrasts can raise the realised p-value."""
     members: dict[str, set[str]] = defaultdict(set)
     for ctx in settings.contexts:
@@ -109,7 +111,8 @@ def _resolution(settings: Settings, n_plans: int, n_zones: int, groups: list[Row
         notes.append("The floor is set by Monte Carlo repetitions. It is not an exact test.")
     notes.append("A resolution limit is not a power calculation. Ties can raise the minimum.")
     conditions = len(settings.ages_ms) * len(settings.variants) * (2 if settings.outages else 1)
-    comparisons = (n_plans - 1) * len(settings.policies) * conditions
+    pairs = n_plans * (n_plans - 1) // 2 if pairwise else n_plans - 1
+    comparisons = pairs * len(settings.policies) * conditions
     labels: dict[str, set[str]] = defaultdict(set)
     for row in groups:
         labels[row["group_set"]].add(row["group"])
@@ -158,7 +161,11 @@ def _limits(plans: list[Row], settings: Settings, resolution: Row) -> tuple[int,
         for n in counts
         if n >= MINIMUM_BLOCKS
     )
-    if tests * draws > 24_000_000 or tests * (len(settings.weights) + 1) > MAX_CELLS:
+    if (
+        tests * draws > 24_000_000
+        or tests * (len(settings.weights) + 1) > MAX_CELLS
+        or tests * len(settings.contexts) > MAX_CELLS
+    ):
         raise ValueError("Reduce the number of plan comparisons, groups, conditions or resamples")
     return runs, tasks
 
@@ -181,9 +188,16 @@ def group_source(groups: list[Row]) -> bytes | None:
 
 
 def metadata(
-    plans: list[Row], threshold: int, groups: list[Row], zone_ids: Sequence[str]
+    plans: list[Row],
+    threshold: int,
+    groups: list[Row],
+    zone_ids: Sequence[str],
+    *,
+    pairwise: bool = False,
 ) -> tuple[Row, Settings]:
     """Require the same workload, geographies and recording identities for every plan."""
+    if type(pairwise) is not bool:
+        raise ValueError("The pairwise comparison option must be a boolean")
     names = [p["plan"] for p in plans]
     _names(names)
     first = plans[0]["protocol"]
@@ -206,11 +220,12 @@ def metadata(
     for item in plans:
         if fixed(item["protocol"]) != invariant:
             raise ValueError("Only the site table may change between plans")
-    resolution = _resolution(settings, len(names), len(zone_ids) + 1, groups)
+    resolution = _resolution(settings, len(names), len(zone_ids) + 1, groups, pairwise=pairwise)
     runs, tasks = _limits(plans, settings, resolution)
     return {
         "format": PROTOCOL_FORMAT,
         "reference": names[0],
+        **({"pairwise": True} if pairwise else {}),
         "plans": plans,
         "groups": groups,
         "evidence": EVIDENCE_LABEL,
@@ -241,11 +256,13 @@ def _compose(
     studies: list[tuple[str, Prepared]],
     threshold: int,
     groups: bytes | None,
+    *,
+    pairwise: bool,
 ) -> Row:
     first = studies[0][1]
     mapping = parse_groups(groups, first.zones.ids)
     rows = [{"plan": name, "protocol": study.protocol} for name, study in studies]
-    body, settings = metadata(rows, threshold, mapping, first.zones.ids)
+    body, settings = metadata(rows, threshold, mapping, first.zones.ids, pairwise=pairwise)
     bins = settings.duration_s // settings.bin_s
     if body["run_count"] * bins * (len(first.zones.ids) + 1) > MAX_CELLS:
         raise ValueError("More than 150,000 planned zone bins across site plans. Use wider bins")
@@ -264,7 +281,7 @@ def _compose(
             exposure.extend({"plan": name, "trace": number, **r} for r in rows_for_trace)
     body["support"] = exposure
     protocol = {**body, "protocol_sha256": digest(body)}
-    if len(canonical(protocol)) > MAX_PROTOCOL:
+    if len(canonical(protocol)) + 1 > MAX_PROTOCOL:
         raise ValueError("Site plan protocol exceeds 16 MB. Use fewer bins or simpler polygons")
     return protocol
 
@@ -278,6 +295,7 @@ def freeze_siting(
     zones: bytes | None = None,
     groups: bytes | None = None,
     min_spans: int | None = None,
+    pairwise: bool = False,
 ) -> Row:
     """Bind recording order, alternatives and population groups before observing effects."""
     _names([name for name, _ in sites])
@@ -298,7 +316,7 @@ def freeze_siting(
     first = _prepare(design, traces)
     studies = [(sites[0][0], first)]
     studies.extend((name, _alternative(first, parse_sites(raw))) for name, raw in sites[1:])
-    return _compose(studies, threshold, groups)
+    return _compose(studies, threshold, groups, pairwise=pairwise)
 
 
 def prepare_siting(
@@ -317,7 +335,9 @@ def prepare_siting(
         for row in plans[1:]:
             design = read_record(Design, canonical(row["protocol"]["design"]))
             studies.append((row["plan"], _alternative(first, design.sites)))
-        rebuilt = _compose(studies, threshold, group_source(saved["groups"]))
+        rebuilt = _compose(
+            studies, threshold, group_source(saved["groups"]), pairwise=saved.get("pairwise", False)
+        )
         if canonical(rebuilt) != canonical(saved):
             raise ValueError(
                 "Siting protocol or private traces changed. Freeze the intended inputs again"

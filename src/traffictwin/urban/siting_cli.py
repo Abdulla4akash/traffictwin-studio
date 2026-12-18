@@ -84,6 +84,7 @@ def register_siting(app: typer.Typer, *, mobility: typer.Typer, study: typer.Typ
     siting.command("run")(run_command)
     siting.command("export")(export_command)
     siting.command("verify")(verify_command)
+    siting.command("audit")(siting_audit_command)
     app.add_typer(siting, name="siting")
 
 
@@ -187,6 +188,14 @@ def freeze_command(
         Path | None,
         typer.Option("--groups", help="Optional zone groups CSV: zone_id,group_set,group."),
     ] = None,
+    pairwise: Annotated[
+        bool,
+        typer.Option(
+            "--pairwise",
+            help="Compare each later plan with all earlier plans. By default only the first "
+            "is the reference.",
+        ),
+    ] = False,
     min_spans: Annotated[
         int | None,
         typer.Option("--min-spans", help="Spans a cell needs to count as supported (default 5)."),
@@ -232,6 +241,7 @@ def freeze_command(
             zones=zones_raw,
             groups=groups_raw,
             min_spans=min_spans,
+            pairwise=pairwise,
         )
         if not isinstance(protocol, Mapping):
             raise ValueError("the siting protocol is not a JSON object")
@@ -345,6 +355,30 @@ def verify_command(
                 *_whole_numbers(result, ("plans", "runs")),
             ]
         )
+
+    base._execute(work)
+
+
+def siting_audit_command(
+    package: Annotated[Path, typer.Argument(help="Package ZIP from 'siting export'.")],
+    output: Annotated[Path, typer.Option("--output", help="New disclosure review JSON file.")],
+    min_offers: Annotated[
+        int,
+        typer.Option("--min-offers", min=2, max=1000, help="Flag smaller positive counts."),
+    ] = 5,
+) -> None:
+    """Verify a site comparison and screen small counts in each plan before sharing."""
+
+    def work() -> str:
+        base._check_new_json(output)
+        raw = base._read(package, "package", base.MAX_PACKAGE_BYTES)
+        from traffictwin.urban.disclosure import siting_disclosure
+        from traffictwin.urban.siting_package import load_verified_siting
+
+        review = siting_disclosure(load_verified_siting(raw), min_offers=min_offers)
+        text = base._json_text(review, "disclosure review", indent=True)
+        base._publish_file(output, text)
+        return f"Wrote siting disclosure review {output} (sha256 {base._sha256(text)})"
 
     base._execute(work)
 
@@ -601,4 +635,4 @@ def _support(rows: object) -> list[str]:
     if not isinstance(rows, list) or not rows:
         return []
     low = sum(1 for row in rows if base._mapping(row).get("low_support") is True)
-    return [f"support cells below min_spans: {low} of {len(rows)}"]
+    return [f"Across plans, support cells below min_spans: {low} of {len(rows)}"]

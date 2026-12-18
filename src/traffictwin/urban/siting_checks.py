@@ -327,7 +327,7 @@ def _site_balances(report: Row, settings: Settings) -> None:
 def check_tables(report: Row) -> Settings:
     """Reconcile a closed v2 protocol with verified v1 reports and the service ledger."""
     lock = report["protocol"]
-    if len(canonical(lock)) > MAX_PROTOCOL:
+    if len(canonical(lock)) + 1 > MAX_PROTOCOL:
         raise ValueError("Siting protocol exceeds the size limit")
     studies = _rows(report, "studies", MAX_PLANS)
     if len(studies) < MIN_PLANS:
@@ -346,7 +346,9 @@ def check_tables(report: Row) -> Settings:
     first = studies[0]["report"]
     zones = [f["properties"]["zone_id"] for f in first["zones_geojson"]["features"]]
     groups = parse_groups(group_source(_rows(lock, "groups", 4 * 257)), zones)
-    body, settings = metadata(plans, lock["min_spans"], groups, zones)
+    body, settings = metadata(
+        plans, lock["min_spans"], groups, zones, pairwise=lock.get("pairwise", False)
+    )
     body["support"] = lock["support"]
     _same(lock, {**body, "protocol_sha256": digest(body)}, "protocol")
     if report["mobility_source_class"] != lock["mobility_source_class"]:

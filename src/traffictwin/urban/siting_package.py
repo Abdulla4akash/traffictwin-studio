@@ -55,6 +55,7 @@ __all__ = [
     "export_siting",
     "freeze_files",
     "verify_siting",
+    "load_verified_siting",
 ]
 
 PACKAGE_FORMAT: Final = "traffictwin.urban.package.v2"
@@ -336,9 +337,9 @@ def _list(value: object, where: str) -> list[Any]:
 
 
 def _bounded(value: object, limit: int, where: str) -> bytes:
-    """Canonical JSON plus a newline. ``limit`` bounds the canonical text, as in siting."""
+    """Apply the same byte budget to the CLI file, protocol reader and ZIP member."""
     raw = _json(value)
-    if len(raw) - 1 > limit:
+    if len(raw) > limit:
         raise ValueError(f"{where} exceeds {limit // 1_000_000} MB")
     return raw
 
@@ -405,7 +406,7 @@ def _authentic(protocol: dict[str, Any]) -> None:
     from traffictwin.urban.siting_plan import MAX_RUNS, group_source, metadata
     from traffictwin.urban.spatial import OUTSIDE
 
-    if set(protocol) != PROTOCOL_KEYS:
+    if set(protocol) - {"pairwise"} != PROTOCOL_KEYS:
         raise ValueError("Siting protocol has missing or unrecognised fields")
     entries = _list(protocol["plans"], "Protocol plans")
     if not 2 <= len(entries) <= 4:
@@ -431,7 +432,9 @@ def _authentic(protocol: dict[str, Any]) -> None:
         }
         _check_protocol(body, shape)
     groups = parse_groups(group_source(_list(protocol["groups"], "Protocol groups")), zones)
-    body, settings = metadata(plans, protocol["min_spans"], groups, zones)
+    body, settings = metadata(
+        plans, protocol["min_spans"], groups, zones, pairwise=protocol.get("pairwise", False)
+    )
     body["support"] = protocol["support"]
     if canonical(protocol) != canonical({**body, "protocol_sha256": digest(body)}):
         raise ValueError("Siting protocol differs from the lock its plans and support imply")
@@ -457,17 +460,9 @@ def _authentic(protocol: dict[str, Any]) -> None:
 def freeze_files(protocol: dict[str, Any]) -> dict[str, bytes]:
     """Return ``protocol.json``, ``support.csv`` and ``resolution.json`` for a frozen protocol.
 
-    The protocol must be exactly the authentic v2 lock (see ``_authentic``). Because
-    ``run_siting`` reads at most ``MAX_PROTOCOL_BYTES`` file bytes, a protocol whose
-    canonical text fills that cap exactly cannot be saved with its trailing newline
-    and is refused here rather than written unreadable.
+    The saved JSON includes its trailing newline in the protocol size limit.
     """
     checked, raw = _protocol(protocol)
-    if len(raw) > MAX_PROTOCOL_BYTES:
-        raise ValueError(
-            f"protocol.json would exceed the {MAX_PROTOCOL_BYTES:,} bytes run_siting reads. "
-            "Freeze fewer plans, wider bins or simpler zones"
-        )
     try:
         _authentic(checked)
         support = _table("support", checked["support"])
@@ -530,7 +525,7 @@ def _sites(studies: Sequence[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
 def _methods(report: Mapping[str, Any], studies: Sequence[tuple[str, Any]]) -> bytes:
     protocol = report["protocol"]
     resolution = protocol["resolution"]
-    dictionary = {
+    dictionary: dict[str, Any] = {
         "package_format": PACKAGE_FORMAT,
         "report_format": report["format"],
         "protocol_format": protocol["format"],
@@ -567,6 +562,16 @@ def _methods(report: Mapping[str, Any], studies: Sequence[tuple[str, Any]]) -> b
             for name, columns in SITING_TABLES.items()
         },
     }
+    if protocol.get("pairwise"):
+        dictionary["pairwise"] = True
+        dictionary["estimate"] = ESTIMATE + (
+            " Each later plan is compared to every earlier one. The reference column "
+            "gives the comparator for that row. Holm families include all declared pairs."
+        )
+        for columns in dictionary["tables"].values():
+            for column in columns:
+                if column["name"] == "reference":
+                    column["description"] = "Earlier plan used for this matched comparison"
     text = json.dumps(dictionary, allow_nan=False, sort_keys=True, indent=2, ensure_ascii=True)
     return (text + "\n").encode("ascii")
 
@@ -646,9 +651,8 @@ def _read_report(raw: bytes) -> object:
                 any(info.compress_type != zipfile.ZIP_STORED for info in infos)
                 or any(info.compress_size != info.file_size for info in infos)
                 or sum(sizes.values()) > MAX_PACKAGE_BYTES
-                # Canonical caps plus the one trailing newline each member carries.
-                or sizes["report.json"] > MAX_REPORT_BYTES + 1
-                or sizes["protocol.json"] > MAX_PROTOCOL_BYTES + 1
+                or sizes["report.json"] > MAX_REPORT_BYTES
+                or sizes["protocol.json"] > MAX_PROTOCOL_BYTES
             ):
                 raise ValueError("Package members must be stored and within their size caps")
             text = archive.read("report.json")
@@ -667,13 +671,19 @@ def _read_report(raw: bytes) -> object:
         raise ValueError("report.json must be UTF-8 JSON with unique keys") from None
 
 
-def verify_siting(raw: bytes) -> dict[str, Any]:
-    """Validate the embedded report and require the exact canonical package bytes."""
+def load_verified_siting(raw: bytes) -> dict[str, Any]:
+    """Read the report only after checking its arithmetic and exact package bytes."""
     report = _read_report(raw)
     if not isinstance(report, dict):
         raise ValueError("report.json must hold a siting report object")
     if export_siting(report) != raw:
         raise ValueError("Package differs from its canonical encoding")
+    return report
+
+
+def verify_siting(raw: bytes) -> dict[str, Any]:
+    """Validate the embedded report and require the exact canonical package bytes."""
+    report = load_verified_siting(raw)
     return {
         "valid": True,
         "format": PACKAGE_FORMAT,

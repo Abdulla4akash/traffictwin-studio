@@ -100,7 +100,7 @@ def test_commands_are_registered_once_without_importing_services(
     }
     assert commands["mobility"] == ["import", "check", "window"]
     assert commands["study"] == ["example", "freeze", "run", "export", "verify", "audit"]
-    assert commands["siting"] == ["example", "freeze", "run", "export", "verify"]
+    assert commands["siting"] == ["example", "freeze", "run", "export", "verify", "audit"]
     for args in (("siting", "--help"), ("siting", "freeze", "--help"), ("study", "--help")):
         assert _invoke(*args).exit_code == 0
     assert "study verify" in _invoke("siting", "verify", "--help").output
@@ -252,6 +252,7 @@ class FreezeFakes:
         zones: bytes | None = None,
         groups: bytes | None = None,
         min_spans: int | None = None,
+        pairwise: bool = False,
     ) -> dict[str, Any]:
         self.frozen.append((settings, list(traces), list(sites), classes, zones, groups, min_spans))
         return {

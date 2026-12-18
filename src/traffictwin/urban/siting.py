@@ -46,6 +46,7 @@ def _compare(studies: list[Row], protocol: Row, settings: Settings) -> Row:
         tagged("cells"),
         plans=[s["plan"] for s in studies],
         groups=protocol["groups"],
+        pairwise=protocol.get("pairwise", False),
         settings=settings,
     )
 
@@ -91,7 +92,7 @@ def run_siting(protocol: bytes, traces: Sequence[bytes]) -> Row:
         **_compare(studies, lock, prepared[0][1].design.settings),
     }
     report["report_sha256"] = digest(report)
-    if len(canonical(report)) > MAX_REPORT:
+    if len(canonical(report)) + 1 > MAX_REPORT:
         raise ValueError("Siting report exceeds 160 MB. Reduce the design or use wider bins")
     return report
 
@@ -121,7 +122,7 @@ def validate_siting_report(report: Row) -> None:
             or report["limitations"] != LIMITATIONS
         ):
             raise ValueError("Unknown siting format, evidence or limitations")
-        if len(canonical(report)) > MAX_REPORT:
+        if len(canonical(report)) + 1 > MAX_REPORT:
             raise ValueError("Siting report exceeds 160 MB")
         if (
             digest({k: v for k, v in report.items() if k != "report_sha256"})

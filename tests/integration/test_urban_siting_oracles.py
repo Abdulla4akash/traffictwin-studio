@@ -485,7 +485,7 @@ def _recompute_expected_tables(
                         diffs: list[float] = []
                         valid = True
                         for seed in seeds_by_trace[trace_idx]:
-                            rk: RunKey = (trace_idx, seed, policy, age_ms, variant, outage)
+                            rk = (trace_idx, seed, policy, age_ms, variant, outage)
                             c_off, c_on = cand_tot[rk]
                             r_off, r_on = ref_tot[rk]
                             if c_off == 0 or r_off == 0:

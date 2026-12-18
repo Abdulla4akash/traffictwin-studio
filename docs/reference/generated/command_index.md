@@ -374,6 +374,7 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | `traffictwin siting run` | Run a frozen siting protocol on its traces and write the aggregate report. |
 | `traffictwin siting export` | Package a siting report as a verifiable .zip file of aggregate results. |
 | `traffictwin siting verify` | Check a siting package against its recorded digests. |
+| `traffictwin siting audit` | Verify a site comparison and screen small counts in each plan before sharing. |
 
 ## study
 
