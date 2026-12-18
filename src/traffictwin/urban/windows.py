@@ -240,7 +240,8 @@ def cut_windows(
     lonlat = declaration.coordinates == "lonlat"
     columns = ["vehicle_id", "t_utc", *(("lon", "lat") if lonlat else ("x_m", "y_m"))]
     header, records = _parquet_records(raw, columns) if parquet else _csv_records(raw, columns)
-    cut = _assign(records, plan, columns, origin_us, lonlat)
+    mark = codecs.BOM_UTF8 if not parquet and raw.startswith(codecs.BOM_UTF8) else b""
+    cut = _assign(records, plan, columns, origin_us, lonlat, len(mark) + len(header.encode()))
     empty = [window.line for window, rows in zip(plan, cut.rows, strict=True) if not rows]
     if empty:
         raise ValueError(
@@ -248,7 +249,6 @@ def cut_windows(
             "data is not emitted empty; remove it or check start_local and time_zone"
         )
     truncated = _edge_truncated(cut, declaration.gap_ceiling_s * MICROSECONDS, len(plan))
-    mark = codecs.BOM_UTF8 if not parquet and raw.startswith(codecs.BOM_UTF8) else b""
 
     files: dict[str, bytes] = {}
     entries: list[dict[str, Any]] = []
@@ -508,8 +508,14 @@ def _assign(
     columns: Sequence[str],
     origin_us: int,
     lonlat: bool,
+    reserved: int,
 ) -> _Cut:
-    """Check every row once and give it to the one window that holds its time, if any."""
+    """Check every row once and give it to the one window that holds its time, if any.
+
+    ``reserved`` is the UTF-8 size of what precedes the rows in every window (the
+    byte-order mark and header), so each window file stays within ``MAX_RAW_BYTES``.
+    A CSV cut never exceeds it: its rows are a subset of the recording's own bytes.
+    """
 
     ordered = sorted(range(len(plan)), key=lambda slot: plan[slot].start_us)
     starts = [plan[slot].start_us for slot in ordered]
@@ -519,7 +525,8 @@ def _assign(
     cut = _Cut([[] for _ in plan], array("q"), array("b"), array("l"))
     numbers: dict[str, int] = {}
     forms: set[str] = set()
-    early = late = outside = kept = 0
+    early = late = outside = 0
+    kept = reserved
     for number, (row, text) in enumerate(records, 1):
         if number > MAX_INPUT_SAMPLES:
             raise ValueError(f"position input has more than {MAX_INPUT_SAMPLES:,} rows")
@@ -550,7 +557,7 @@ def _assign(
         slot = ordered[place] if place >= 0 and time_us < ends[place] else -1
         if slot >= 0:
             line = text if text is not None else _line(vehicle, row)
-            kept += len(line)
+            kept += len(line.encode())  # UTF-8 bytes, as written, not characters.
             if kept > MAX_RAW_BYTES:
                 raise ValueError(
                     f"the windows hold more than {MAX_RAW_BYTES:,} bytes of position rows as "
@@ -730,7 +737,9 @@ def _line(vehicle: str, row: Sequence[object]) -> str:
         vehicle = '"' + vehicle.replace('"', '""') + '"'
     moment = row[1]
     if isinstance(moment, float):
-        moment = format(Decimal(str(moment)), "f")
+        # Adding 0.0 writes -0.0 as 0.0: the v1 Parquet import takes -0.0 as 1970,
+        # but v1 CSV epoch seconds have no sign.
+        moment = format(Decimal(str(moment + 0.0)), "f")
     first, second = (
         str(value) if isinstance(value, int) else repr(_number(value)) for value in row[2:4]
     )

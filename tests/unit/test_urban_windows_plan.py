@@ -756,3 +756,96 @@ def test_inputs_and_outputs_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None
     ]:
         with pytest.raises(ValueError, match="bytes"):
             cut_windows(*arguments, time_zone=ZONE)  # type: ignore[arg-type]
+
+
+def _parquet(**columns: object) -> bytes:
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    sink = io.BytesIO()
+    pq.write_table(pa.table(columns), sink)
+    return sink.getvalue()
+
+
+def test_the_cut_text_cap_counts_utf8_bytes_with_the_header(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Two-byte characters: a cap in characters would admit nearly twice the bytes.
+    # Repeated rows keep the Parquet file far smaller than its CSV text.
+    name, start, count = "PLATE-" + "é" * 100, datetime.fromisoformat(START).timestamp(), 200
+    raw = _parquet(
+        vehicle_id=[name] * count,
+        t_utc=[start] * count,
+        x_m=[500060.0] * count,
+        y_m=[5900012.0] * count,
+    )
+    converted = (XY + "\n").encode() + f"{name},{start:.1f},500060.0,5900012.0\n".encode() * count
+    characters = len(converted.decode())
+    assert len(raw) < characters == len(converted) - 100 * count
+    plan = _plan(PLAN[1:2])
+    for cap, accepted in [(len(converted), True), (len(converted) - 1, False), (characters, False)]:
+        monkeypatch.setattr(windows, "MAX_RAW_BYTES", cap)
+        if accepted:
+            files = cut_windows(raw, _manifest(), plan, time_zone=ZONE, parquet=True)
+            assert files["trace-01.json"] == _by_hand(converted, PLAN[1][2])[0]
+        else:
+            with pytest.raises(ValueError, match="windows hold more than") as caught:
+                cut_windows(raw, _manifest(), plan, time_zone=ZONE, parquet=True)
+            assert "PLATE" not in str(caught.value)
+
+    # A CSV cut is part of the recording's own bytes, so a full-size CSV still fits.
+    rows = [("PLATE-éé", _at(START, step), 500060.0 + step, 5900012.0) for step in range(5)]
+    recording = b"\xef\xbb\xbf" + _recording(rows)
+    monkeypatch.setattr(windows, "MAX_RAW_BYTES", len(recording))
+    capped = _cut(recording, plan)
+    monkeypatch.undo()
+    assert capped == _cut(recording, plan)
+
+
+def test_a_negative_zero_float_epoch_is_1970_as_in_the_v1_parquet_import() -> None:
+    origin = "1970-01-01T00:00:00Z"
+    plan = _table([("epoch", "1970-01-01T00:00", DURATION, "weekday", "AM", "day-1")])
+    columns = {"x_m": [500060.0, 500064.0, 500068.0], "y_m": [5900012.0] * 3}
+    raw = _parquet(vehicle_id=["PLATE-A"] * 3, t_utc=[-0.0, 1.0, 2.0], **columns)
+    files = cut_windows(
+        raw, _manifest(wall_clock_start_utc=origin), plan, time_zone="UTC", parquet=True
+    )
+    v1 = import_mobility(
+        raw,
+        MobilityManifest.model_validate({**MANIFEST, "wall_clock_start_utc": origin}),
+        parquet=True,
+    )
+    qa = json.loads(files["qa-01.json"])
+    assert qa["input_samples"] == 3 and qa["trace_sha256"] == v1.qa["trace_sha256"]
+    # The documented conversion writes the sample at 1970 as 0.0, never as -0.0.
+    converted = (XY + "\n").encode() + b"".join(
+        f"PLATE-A,{epoch},{x},5900012.0\n".encode()
+        for epoch, x in zip(["0.0", "1.0", "2.0"], columns["x_m"], strict=True)
+    )
+    assert files["trace-01.json"] == _by_hand(converted, origin)[0]
+
+
+def test_a_nul_in_a_vehicle_id_is_handled_alike_inside_and_outside_windows() -> None:
+    start = datetime.fromisoformat(START).timestamp()
+    # A bare NUL, and a NUL in an identifier that the conversion must quote.
+    names = ["PLATE-A", "PLATE-A", "PLATE\x00B", "PLATE\x00B,"]
+    xs = [500060.0, 500064.0, 500070.0, 500072.0]
+    for offset, inside in [(1.0, True), (100.0, False)]:
+        epochs = [start + 3, start + 4, start + offset, start + offset + 1]
+        raw = _parquet(vehicle_id=names, t_utc=epochs, x_m=xs, y_m=[5900012.0] * 4)
+        files = cut_windows(raw, _manifest(), _plan(PLAN[1:2]), time_zone=ZONE, parquet=True)
+        assert _audit(files)["counts"]["outside_rows"] == (0 if inside else 2)
+        assert not any(b"\x00" in data for data in files.values())
+        keep = range(4 if inside else 2)
+        part = _parquet(
+            vehicle_id=[names[i] for i in keep],
+            t_utc=[epochs[i] for i in keep],
+            x_m=[xs[i] for i in keep],
+            y_m=[5900012.0] * len(keep),
+        )
+        v1 = import_mobility(
+            part,
+            MobilityManifest.model_validate({**MANIFEST, "wall_clock_start_utc": PLAN[1][2]}),
+            parquet=True,
+        )
+        qa = json.loads(files["qa-01.json"])
+        assert {**qa, "source_sha256": ""} == {**v1.qa, "source_sha256": ""}
