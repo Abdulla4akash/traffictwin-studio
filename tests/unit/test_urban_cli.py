@@ -422,7 +422,14 @@ def test_export_reads_report_with_large_limit_and_writes_zip(
         seen.append(("read", raw, limit))
         return data
 
-    def export(report: dict[str, Any], *, parquet: bool = False) -> bytes:
+    def export(
+        report: dict[str, Any],
+        *,
+        parquet: bool = False,
+        publication_date: str | None = None,
+        license_text: str | None = None,
+    ) -> bytes:
+        assert publication_date is None and license_text is None
         seen.append(("export", report, parquet))
         return b"PK\x05\x06zip"
 

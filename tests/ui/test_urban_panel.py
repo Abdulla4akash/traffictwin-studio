@@ -164,7 +164,15 @@ class FakeApi:
         self._check("run_urban")
         return REPORT
 
-    def export_package(self, report: dict[str, Any], *, parquet: bool = False) -> bytes:
+    def export_package(
+        self,
+        report: dict[str, Any],
+        *,
+        parquet: bool = False,
+        publication_date: str | None = None,
+        license_text: str | None = None,
+    ) -> bytes:
+        assert publication_date is None and license_text is None
         self.calls.append(("export_package", parquet))
         return b"PK-package"
 

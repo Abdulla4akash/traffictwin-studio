@@ -258,6 +258,19 @@ def export_command(
     parquet: Annotated[
         bool, typer.Option("--parquet", help="Also include Parquet tables in the package.")
     ] = False,
+    publication_date: Annotated[
+        str | None,
+        typer.Option(
+            "--publication-date",
+            help="Add RO-Crate metadata dated YYYY-MM-DD. Supply --license too.",
+        ),
+    ] = None,
+    license_text: Annotated[
+        str | None,
+        typer.Option(
+            "--license", help="Public usage terms or licence identifier for the RO-Crate."
+        ),
+    ] = None,
 ) -> None:
     """Package a study report as a verifiable .zip file of aggregate results."""
 
@@ -268,7 +281,9 @@ def export_command(
         from traffictwin.urban import api
 
         data = api.read_json(_read(report, "--report", MAX_REPORT_BYTES), limit=MAX_REPORT_BYTES)
-        package = api.export_package(data, parquet=parquet)
+        package = api.export_package(
+            data, parquet=parquet, publication_date=publication_date, license_text=license_text
+        )
         if not isinstance(package, bytes) or not package:
             raise ValueError("the exporter returned no package")
         if len(package) > MAX_PACKAGE_BYTES:

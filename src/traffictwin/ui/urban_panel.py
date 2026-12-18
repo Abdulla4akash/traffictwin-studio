@@ -674,6 +674,10 @@ def _effects(report: Row, condition: tuple[int, str, bool]) -> None:
     st.dataframe(
         effect_rows(report, "overall", condition), hide_index=True, key=_key("effects_overall")
     )
+    if report.get("zones_geojson"):
+        from traffictwin.ui.urban_map import render_zone_map
+
+        render_zone_map(report, condition)
     zone_rows = effect_rows(report, "zone", condition)
     if zone_rows:
         st.markdown("**Effects by zone**")
@@ -709,9 +713,23 @@ def _export(report: Row) -> None:
         "application/json",
     )
     parquet = st.toggle("Include Parquet tables", key=_key("parquet"))
-    identity = token(report.get("report_sha256", ""), parquet)
+    with st.expander("RO-Crate metadata (optional)"):
+        st.caption(
+            "Supply both fields to include publication metadata. Leave both blank for a "
+            "working copy. This download does not publish anything."
+        )
+        date = st.text_input("Publication date (YYYY-MM-DD)", key=_key("publication_date"))
+        terms = st.text_input("Usage terms or licence identifier", key=_key("license"))
+    identity = token(report.get("report_sha256", ""), parquet, date, terms)
     if st.button("Prepare portable package", key=_key("package")):
-        package = attempt(lambda: api.export_package(report, parquet=parquet))
+        package = attempt(
+            lambda: api.export_package(
+                report,
+                parquet=parquet,
+                publication_date=date.strip() or None,
+                license_text=terms.strip() or None,
+            )
+        )
         if package is not None:
             keep("package_bytes", identity, package)
     package = fresh("package_bytes", identity, bytes)
