@@ -265,3 +265,31 @@ def test_same_name_traces_of_two_days_run_and_every_data_change_clears(
     _click(app, "freeze")
     assert "Recorded date disagrees" in _texts(app)
     assert app.button(key="urban_run").disabled
+
+
+def test_package_is_bound_to_the_selected_options_and_can_be_checked_offline() -> None:
+    app = _local_data()
+    for action in ("import", "freeze", "run", "package"):
+        _click(app, action)
+    digest = _digest(app)
+    key = "urban_result_package_bytes"
+    regular = api.verify_package(app.session_state[key][1])
+    assert regular["report_sha256"] == digest
+    assert not regular["parquet"] and not regular["ro_crate"]
+    _ok(app.toggle(key="urban_parquet").set_value(True).run())
+    assert key not in app.session_state
+    _ok(app.text_input(key="urban_publication_date").set_value("2026-03-20").run())
+    _click(app, "package")
+    assert app.error and key not in app.session_state
+    _ok(app.text_input(key="urban_license").set_value("CC-BY-4.0").run())
+    _click(app, "package")
+    raw = app.session_state[key][1]
+    result = api.verify_package(raw)
+    assert result["report_sha256"] == digest and result["parquet"] and result["ro_crate"]
+    _upload(app, "verify_file", [("study.zip", raw, "application/zip")])
+    _click(app, "verify")
+    assert any("Package verified" in item.value for item in app.success)
+    _upload(app, "verify_file", [("study.zip", raw[:-5], "application/zip")])
+    assert not any("Package verified" in item.value for item in app.success)
+    _click(app, "verify")
+    assert app.error and not any("Package verified" in item.value for item in app.success)
