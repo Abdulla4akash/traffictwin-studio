@@ -413,3 +413,152 @@ def test_malformed_rows_raise_value_error_without_values(
     assert "NOT-A-DIGEST" not in str(caught.value) and "bad zone" not in str(caught.value)
     with pytest.raises(ValueError, match="Settings"):
         plan_effects(runs, cells, plans=PLANS, groups=[], settings={})  # type: ignore[arg-type]
+
+
+# --- pairwise -------------------------------------------------------------
+
+FOUR = ("a", "b", "c", "d")
+ALL_PAIRS = [("b", "a"), ("c", "a"), ("c", "b"), ("d", "a"), ("d", "b"), ("d", "c")]
+
+
+def stepped(plan: str, trace: int, seed: int, policy: str, zone: str) -> tuple[int, int]:
+    """Plan lift 2/40 per plan step plus seed noise shared by all plans."""
+    return 40, 10 + 2 * FOUR.index(plan) + (trace + seed) % 3 + (zone == "z1")
+
+
+def noisy(plan: str, trace: int, seed: int, policy: str, zone: str) -> tuple[int, int]:
+    """Plan effects that vary by trace and seed, so p-values differ across pairs."""
+    return 30 + 5 * len(zone), 10 + (FOUR.index(plan) * (trace + 2 * seed) + len(policy)) % 7
+
+
+def pairs(rows: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    return [(row["plan"], row["reference"]) for row in rows]
+
+
+def test_pairwise_default_is_identical_and_reference_rows_match() -> None:
+    config = settings(4)
+    runs, cells = report(config, noisy, FOUR)
+    groups = parse_groups(b"zone_id,group_set,group\nz1,all,core\nz2,all,core\n", ZONES)
+    default = plan_effects(runs, cells, plans=FOUR, groups=groups, settings=config)
+    off = plan_effects(runs, cells, plans=FOUR, groups=groups, settings=config, pairwise=False)
+    assert off == default
+    both = plan_effects(runs, cells, plans=FOUR, groups=groups, settings=config, pairwise=True)
+    for table in ("effects", "trace_means"):
+        first = [row for row in both[table] if row["reference"] == "a"]
+        strip = ("holm_p_value",)
+        assert [{k: v for k, v in r.items() if k not in strip} for r in first] == [
+            {k: v for k, v in r.items() if k not in strip} for r in default[table]
+        ]
+
+
+def test_pairwise_four_plans_form_every_ordered_pair_once() -> None:
+    result = plan_effects(
+        *report(settings(), stepped, FOUR),
+        plans=FOUR,
+        groups=[],
+        settings=settings(),
+        pairwise=True,
+    )
+    effects = result["effects"]
+    for policy in POLICIES:
+        weighted = pick(effects, scope="overall", stratum="", policy=policy)
+        assert pairs(weighted) == ALL_PAIRS
+        for row in weighted:
+            step = FOUR.index(row["plan"]) - FOUR.index(row["reference"])
+            assert row["status"] == "available"
+            assert row["mean"] == pytest.approx(3 * 2 * step / 120)  # three zones
+            assert row["lower"] == pytest.approx(row["mean"])  # paired noise cancels
+        z1 = pick(effects, scope="zone", zone_id="z1", stratum="", policy=policy)
+        assert pairs(z1) == ALL_PAIRS
+        assert [r["mean"] for r in z1] == pytest.approx(
+            [1 / 20, 1 / 10, 1 / 20, 3 / 20, 1 / 10, 1 / 20]
+        )
+    assert len({(r["policy"], r["plan"], r["reference"]) for r in result["trace_means"]}) == 12
+
+
+def test_pairwise_rows_are_paired_estimates_of_the_raw_pair() -> None:
+    config = settings(4)
+    runs, cells = report(config, varied, ("ref", "alt", "far"))
+    full = plan_effects(
+        runs, cells, plans=("ref", "alt", "far"), groups=[], settings=config, pairwise=True
+    )
+    keep = ("alt", "far")
+    direct = plan_effects(
+        [r for r in runs if r["plan"] in keep],
+        [c for c in cells if c["plan"] in keep],
+        plans=keep,
+        groups=[],
+        settings=config,
+    )
+    numbers = ("mean", "n_units", "status", "lower", "upper", "p_value")
+    later = [r for r in full["effects"] if r["reference"] == "alt"]
+    assert len(later) == len(direct["effects"]) > 0
+    for got, want in zip(later, direct["effects"], strict=True):
+        assert {k: got[k] for k in numbers} == {k: want[k] for k in numbers}
+    assert [r for r in full["trace_means"] if r["reference"] == "alt"] == direct["trace_means"]
+
+
+def test_pairwise_bootstrap_sees_only_reference_and_later_plans(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import traffictwin.urban.contrasts as contrasts
+    import traffictwin.urban.inference as inference
+
+    seen: list[tuple[str, frozenset[str], frozenset[str]]] = []
+    original = inference.blocked_effects
+
+    def spy(runs: list[dict[str, Any]], cells: list[dict[str, Any]], **kw: Any) -> dict[str, Any]:  # noqa: ANN401
+        seen.append(
+            (
+                kw["baseline"],
+                frozenset(r["policy"] for r in runs),
+                frozenset(c["policy"] for c in cells),
+            )
+        )
+        return original(runs, cells, **kw)
+
+    monkeypatch.setattr(contrasts, "blocked_effects", spy)
+    run_pairwise = plan_effects(
+        *report(settings(), plans=FOUR), plans=FOUR, groups=[], settings=settings(), pairwise=True
+    )
+    assert run_pairwise["effects"]
+    expected = {(p, frozenset(FOUR[i:]), frozenset(FOUR[i:])) for i, p in enumerate(FOUR[:3])}
+    assert set(seen) == expected and len(seen) == 3 * len(POLICIES)
+
+
+def test_pairwise_absent_denominator_stays_absent_for_every_pair() -> None:
+    def rates(plan: str, trace: int, seed: int, policy: str, zone: str) -> tuple[int, int]:
+        return (0, 0) if zone == "z2" else stepped(plan, trace, seed, policy, zone)
+
+    config = settings()
+    effects = plan_effects(
+        *report(config, rates, FOUR), plans=FOUR, groups=[], settings=config, pairwise=True
+    )["effects"]
+    z2 = pick(effects, zone_id="z2")
+    assert {(r["plan"], r["reference"]) for r in z2} == set(ALL_PAIRS)
+    for row in z2:
+        assert row["status"] == "zero_denominator" and row["mean"] is None
+        assert row["lower"] is None and row["holm_p_value"] is None
+
+
+def test_pairwise_holm_spans_all_pairs_per_scope_and_group_set() -> None:
+    groups = parse_groups(
+        b"zone_id,group_set,group\nz1,all,core\nz2,all,core\nz1,id,z1\nz2,id,z2\n", ZONES
+    )
+    config = settings(4)
+    effects = plan_effects(
+        *report(config, noisy, FOUR), plans=FOUR, groups=groups, settings=config, pairwise=True
+    )["effects"]
+    for scope, name in (("overall", ""), ("zone", ""), ("group", "all"), ("group", "id")):
+        family = pick(effects, scope=scope, group_set=name, stratum="")
+        assert {(r["plan"], r["reference"]) for r in family} == set(ALL_PAIRS)
+        assert [r["holm_p_value"] for r in family] == holm([r["p_value"] for r in family])
+    assert any(r["holm_p_value"] != r["p_value"] for r in effects if not r["stratum"])
+
+
+@pytest.mark.parametrize("flag", [1, 0, "yes", None])
+def test_pairwise_rejects_non_bool(flag: object) -> None:
+    config = settings()
+    runs, cells = report(config)
+    with pytest.raises(ValueError, match="pairwise"):
+        plan_effects(runs, cells, plans=PLANS, groups=[], settings=config, pairwise=flag)  # type: ignore[arg-type]

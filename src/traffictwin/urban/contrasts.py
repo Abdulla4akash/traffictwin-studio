@@ -3,7 +3,10 @@
 A *site plan* is one roadside layout run under the same frozen urban v1 study
 settings. Every plan sees the same task stream for a given trace and seed, so
 each candidate plan is compared against the first (reference) plan with the v1
-block-aware estimator :func:`traffictwin.urban.inference.blocked_effects`. The
+block-aware estimator :func:`traffictwin.urban.inference.blocked_effects`. With
+``pairwise=True`` every later plan is compared against every earlier plan once
+(``A, B, C`` gives ``B-A``, ``C-A``, ``C-B``); each pair is estimated from the
+same raw paired runs, never by subtracting intervals. The
 plan takes the estimator's ``policy`` slot; the real placement policy is held
 fixed, so one call runs per actual policy and plans never mix across policies.
 
@@ -14,7 +17,7 @@ group ``outside``. Group rates come from pooled counts, never from averaged
 zone rates.
 
 Holm adjustment runs over the weighted (``stratum == ""``) rows, pooled over
-policies, conditions and candidate plans, in separate families: overall rows,
+policies, conditions and plan pairs, in separate families: overall rows,
 zone rows, and one family per group set. Rows without a p-value still count
 towards the family size. Stratum rows keep ``holm_p_value = None``.
 
@@ -296,6 +299,12 @@ def _relabel(
     return out
 
 
+def _suffix(data: Sequence[dict[str, Any]], plans: list[str], start: int) -> list[dict[str, Any]]:
+    """Keep rows whose plan (in the ``policy`` slot) is ``plans[start]`` or later."""
+    kept = set(plans[start:])
+    return [row for row in data if row["policy"] in kept]
+
+
 def _order(row: Mapping[str, Any], policies: list[str], plans: list[str]) -> tuple[Any, ...]:
     return (
         SCOPES[row["scope"]],
@@ -307,6 +316,7 @@ def _order(row: Mapping[str, Any], policies: list[str], plans: list[str]) -> tup
         row["outage"],
         policies.index(row["policy"]),
         plans.index(row["plan"]),
+        plans.index(row["reference"]),
         row["stratum"],
         row.get("trace", 0),
     )
@@ -319,6 +329,7 @@ def plan_effects(
     plans: Sequence[str],
     groups: Sequence[dict[str, str]],
     settings: Settings,
+    pairwise: bool = False,
 ) -> dict[str, Any]:
     """Estimate paired on-time effects of each candidate site plan against ``plans[0]``.
 
@@ -331,12 +342,19 @@ def plan_effects(
     ``groups`` are rows from :func:`parse_groups` (``[]`` for none) and must
     cover exactly the zones present in ``cells``.
 
+    ``pairwise=True`` instead contrasts every later plan with every earlier
+    plan once (``plan`` minus ``reference``), each from the same raw paired
+    runs restricted to the reference and later plans. The default ``False``
+    keeps the single-reference output unchanged.
+
     Returns ``effects`` (columns :data:`PLAN_EFFECT_COLUMNS`) and
     ``trace_means`` (columns :data:`PLAN_TRACE_MEAN_COLUMNS`) with scopes
     ``overall``, ``zone`` and ``group``. Raises ``ValueError`` on invalid input.
     """
     if not isinstance(settings, Settings):
         raise ValueError("settings must be urban v1 Settings")
+    if not isinstance(pairwise, bool):
+        raise ValueError("pairwise must be a bool")
     names = _plans(plans)
     sets = _group_sets(groups)
     checked = _check_runs(runs, settings, names)
@@ -348,7 +366,7 @@ def plan_effects(
         if set(members) != zones:
             raise ValueError("every group set must assign exactly the zones present in cells")
     policies: list[str] = list(settings.policies)
-    reference = names[0]
+    references = range(len(names) - 1) if pairwise else range(1)
     effects: list[dict[str, Any]] = []
     trace_means: list[dict[str, Any]] = []
     for policy in policies:
@@ -358,10 +376,11 @@ def plan_effects(
         variants: list[tuple[str, list[dict[str, Any]]]] = [("", pcells)]
         for name in sorted(sets):
             variants.append((name, _pool(pcells, sets[name])))
-        for name, data in variants:
+        for (name, data), start in product(variants, references):
+            reference = names[start]
             result = blocked_effects(
-                pruns,
-                data,
+                _suffix(pruns, names, start),
+                _suffix(data, names, start),
                 contexts=settings.contexts,
                 weights=settings.weights,
                 baseline=reference,
