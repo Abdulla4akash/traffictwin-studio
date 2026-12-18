@@ -4,7 +4,7 @@
 
 Use `traffictwin start` to open the app. For options and required arguments, append `-h` to any entry. For example, try `traffictwin report compare -h`.
 
-[archive](#archive) · [baseline](#baseline) · [bench](#bench) · [bundle](#bundle) · [capsule](#capsule) · [city](#city) · [demo](#demo) · [diagnose](#diagnose) · [evidence](#evidence) · [evidence-admission](#evidence-admission) · [experiment](#experiment) · [integration](#integration) · [manifest](#manifest) · [metric-contract](#metric-contract) · [metrics](#metrics) · [mobility](#mobility) · [participant-evaluation](#participant-evaluation) · [provenance](#provenance) · [registry](#registry) · [release](#release) · [replay](#replay) · [report](#report) · [study](#study) · [synthetic](#synthetic) · [workspace](#workspace)
+[archive](#archive) · [baseline](#baseline) · [bench](#bench) · [bundle](#bundle) · [capsule](#capsule) · [city](#city) · [demo](#demo) · [diagnose](#diagnose) · [evidence](#evidence) · [evidence-admission](#evidence-admission) · [experiment](#experiment) · [integration](#integration) · [manifest](#manifest) · [metric-contract](#metric-contract) · [metrics](#metrics) · [mobility](#mobility) · [participant-evaluation](#participant-evaluation) · [provenance](#provenance) · [registry](#registry) · [release](#release) · [replay](#replay) · [report](#report) · [siting](#siting) · [study](#study) · [synthetic](#synthetic) · [workspace](#workspace)
 
 ## Top-level commands
 
@@ -33,6 +33,7 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | [`traffictwin participant-evaluation`](#participant-evaluation) | Analyse explicitly labelled synthetic mock participant results. |
 | [`traffictwin manifest`](#manifest) | Deterministic, confirmation-gated CSV manifest inference. |
 | [`traffictwin city`](#city) | Inspect or fetch public SUMO example inputs. |
+| [`traffictwin siting`](#siting) | Compare two to four roadside unit site plans on private window traces (simulated, exploratory). |
 | [`traffictwin mobility`](#mobility) | Import local mobility traces privately and check them against detector counts. |
 | [`traffictwin study`](#study) | Freeze, run, export and verify urban trace studies (simulated, exploratory). |
 | [`traffictwin bench`](#bench) | Compare scheduling policies on the open simulation core (simulated, exploratory). |
@@ -272,6 +273,7 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | --- | --- |
 | `traffictwin mobility import` | Import a local mobility file into a private trace and an aggregate QA summary. |
 | `traffictwin mobility check` | Compare a private trace with local detector counts and write aggregate results. |
+| `traffictwin mobility window` | Cut a local mobility file into private traces, one per declared local time window. |
 
 ## participant-evaluation
 
@@ -363,6 +365,16 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | `traffictwin report latex-study` | Export a strict saved STA-01 study as LaTeX and an optional static figure. |
 | `traffictwin report latex-rules` | Export deterministic bundle diagnostics as LaTeX and an optional status figure. |
 
+## siting
+
+| Command | Purpose |
+| --- | --- |
+| `traffictwin siting example` | Write the synthetic siting example inputs without running a simulation. |
+| `traffictwin siting freeze` | Check settings, traces and site plans, then write a frozen siting protocol folder. |
+| `traffictwin siting run` | Run a frozen siting protocol on its traces and write the aggregate report. |
+| `traffictwin siting export` | Package a siting report as a verifiable .zip file of aggregate results. |
+| `traffictwin siting verify` | Check a siting package against its recorded digests. |
+
 ## study
 
 | Command | Purpose |
@@ -372,6 +384,7 @@ Use `traffictwin start` to open the app. For options and required arguments, app
 | `traffictwin study run` | Run a frozen urban study protocol on its traces and write the report. |
 | `traffictwin study export` | Package a study report as a verifiable .zip file of aggregate results. |
 | `traffictwin study verify` | Check a study package's contents against its recorded digests. |
+| `traffictwin study audit` | Verify a study package, then write its audit and disclosure review. |
 
 ## synthetic
 
