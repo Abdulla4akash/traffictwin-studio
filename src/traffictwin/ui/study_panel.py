@@ -22,6 +22,8 @@ from pydantic import ValidationError
 from traffictwin.env.model import EXTENDED_LIMITATIONS, Outage
 from traffictwin.env.policies import PLACEMENTS
 from traffictwin.env.study import FrozenStudy, StudyPlan, freeze_study, run_study, study_markdown
+from traffictwin.env.study_cli import runs_csv
+from traffictwin.ui.study_policy import PolicyInputs, policy_inputs, show_holdout
 
 Report = dict[str, Any]
 Row = dict[str, Any]
@@ -143,14 +145,7 @@ class StudyOutcome:
 def study_cost(plan: StudyPlan) -> StudyCost:
     """Count the runs a plan asks for and the tasks each one is expected to create."""
 
-    runs = (
-        len(plan.mobility_seeds)
-        * plan.seeds_per_trace
-        * len(plan.ages_ms)
-        * len(plan.policies)
-        * len(plan.variants)
-        * (2 if plan.outages else 1)
-    )
+    runs = len(plan.mobility_seeds) * plan.runs_per_trace()
     return StudyCost(runs, plan.vehicles * plan.duration_s * plan.rate)
 
 
@@ -173,12 +168,13 @@ def render_study_panel() -> None:
         st.write(EXTENDED_LIMITATIONS)
     plan = _design()
     st.divider()
-    _review(plan)
-    _run(plan)
+    inputs = policy_inputs(plan)
+    _review(plan, inputs)
+    _run(plan, inputs)
     outcome = st.session_state.get(OUTCOME_KEY)
     if isinstance(outcome, StudyOutcome):
         st.divider()
-        _results(outcome, plan)
+        _results(outcome, plan, inputs)
     st.divider()
     _command_line()
 
@@ -200,12 +196,15 @@ def _problem(error: ValueError) -> str:
     return " ".join(f"{part[:1].upper()}{part[1:]}." for part in parts)
 
 
-def _changes(plan: StudyPlan | str, reference: StudyPlan) -> str:
+def _changes(plan: StudyPlan | str, reference: FrozenStudy, inputs: PolicyInputs) -> str:
     """Describe how the design on screen differs from a frozen or finished plan."""
 
     if isinstance(plan, str):
         return "the design is incomplete"
-    return ", ".join(f"**{name}**" for name in changed_settings(plan, reference))
+    names = changed_settings(plan, reference.plan)
+    if not inputs.matches(reference):
+        names.append("placement table or training manifest")
+    return ", ".join(f"**{name}**" for name in names)
 
 
 # -- design ------------------------------------------------------------------
@@ -216,17 +215,17 @@ _HELP = {
     "seeds": "Each seed draws a new set of tasks on the same vehicle paths. Every placement "
     "rule serves the same tasks.",
     "compared": "Each rule is compared with the baseline. A learned rule needs a policy file, "
-    "so a plan that includes one runs from the command line.",
+    "which you can supply below.",
     "ages": "How old the load figures are when a placement rule reads them. Fresh information "
     "(0 ms) is always included as the reference.",
     "first_trace": "Traces use consecutive mobility seeds from this value.",
-    "variants": "Every run repeats under each uplink model. Rankings are compared with the "
-    "first model listed.",
-    "with_outage": "Every run is repeated with all units available and with one unit out of "
-    "service for the chosen window, on the same traces and seeds.",
+    "variants": "The first model is the reference. Distance-based rates apply unless "
+    "fixed at 20 Mbps. Shared uplinks allow up to 100 ms of waiting at each ingress.",
+    "with_outage": "Repeat each run with all units available and with one unit closed to "
+    "new admissions for the chosen window. Work already accepted continues.",
     "primary": "Holm-adjusted p-values are reported for this measure.",
-    "with_margin": "Optional. The margin is recorded in the plan for the study engine and "
-    "drawn as a band around the baseline.",
+    "with_margin": "Show an equivalence band for the primary measure. The test requires "
+    "the entire 90% interval to fall inside this band.",
     "margin": "0.02 means two on-time tasks in every hundred.",
 }
 
@@ -238,7 +237,7 @@ def _kept(name: str) -> dict[str, Any]:
 
 
 def _rule_label(name: str) -> str:
-    return f"{name} (command line only)" if name == LEARNED else name
+    return f"{name} (JSON table)" if name == LEARNED else name
 
 
 def _rule_help() -> str:
@@ -305,7 +304,7 @@ def _design() -> StudyPlan | str:
         rsu, start_s, end_s = GRID_RSUS[0], 0, 0
         if with_outage:
             cells = st.columns(3)
-            rsu = cells[0].selectbox("Roadside unit out of service", GRID_RSUS, **_kept("rsu"))
+            rsu = cells[0].selectbox("Unit closed to new admissions", GRID_RSUS, **_kept("rsu"))
             start_s = cells[1].number_input(
                 "Outage start (s)", 0, MAX_DURATION_S - 1, 10, **_kept("outage_start_s")
             )
@@ -349,24 +348,26 @@ def _design() -> StudyPlan | str:
         return f"The outage must end within the simulated duration of {duration_s} s."
     window = (int(start_s) * 1_000_000, int(end_s) * 1_000_000)
     try:
-        return StudyPlan(
-            mobility_seeds=tuple(range(int(first_trace), int(first_trace) + int(traces))),
-            seeds_per_trace=int(seeds),
-            first_seed=int(first_seed),
-            vehicles=int(vehicles),
-            duration_s=int(duration_s),
-            rate=float(rate),
-            ages_ms=(0, *sorted(int(age) for age in stale_ages)),
-            policies=policies,
-            variants=tuple(str(name) for name in variants),
-            outages=(
-                (Outage(rsu_id=str(rsu), start_us=window[0], end_us=window[1]),)
-                if with_outage
-                else ()
-            ),
-            margin=margin,
-            repetitions=int(repetitions),
-            primary=str(primary),
+        return StudyPlan.model_validate(
+            {
+                "mobility_seeds": tuple(range(int(first_trace), int(first_trace) + int(traces))),
+                "seeds_per_trace": int(seeds),
+                "first_seed": int(first_seed),
+                "vehicles": int(vehicles),
+                "duration_s": int(duration_s),
+                "rate": float(rate),
+                "ages_ms": (0, *sorted(int(age) for age in stale_ages)),
+                "policies": policies,
+                "variants": tuple(str(name) for name in variants),
+                "outages": (
+                    (Outage(rsu_id=str(rsu), start_us=window[0], end_us=window[1]),)
+                    if with_outage
+                    else ()
+                ),
+                "margin": margin,
+                "repetitions": int(repetitions),
+                "primary": str(primary),
+            }
         )
     except ValueError as error:
         return _problem(error)
@@ -379,7 +380,7 @@ def _plural(count: int, noun: str) -> str:
     return f"{count:,} {noun}" if count == 1 else f"{count:,} {noun}s"
 
 
-def _review(plan: StudyPlan | str) -> None:
+def _review(plan: StudyPlan | str, inputs: PolicyInputs) -> None:
     st.subheader("2. Review cost and freeze")
     if isinstance(plan, str):
         st.error(f"Complete the design before freezing. {plan}")
@@ -415,15 +416,21 @@ def _review(plan: StudyPlan | str) -> None:
             )
 
     frozen = _frozen()
-    current = frozen is not None and frozen.plan == plan
-    if st.button(
-        "Freeze plan",
-        key=_key("freeze"),
-        type="secondary" if current else "primary",
-        disabled=isinstance(plan, str),
-    ) and isinstance(plan, StudyPlan):
+    current = frozen is not None and frozen.plan == plan and inputs.matches(frozen)
+    if (
+        st.button(
+            "Freeze plan",
+            key=_key("freeze"),
+            type="secondary" if current else "primary",
+            disabled=isinstance(plan, str) or not inputs.ready,
+        )
+        and isinstance(plan, StudyPlan)
+        and inputs.ready
+    ):
         try:
-            st.session_state[FROZEN_KEY] = freeze_study(plan)
+            st.session_state[FROZEN_KEY] = freeze_study(
+                plan, artifact=inputs.artifact, manifest=inputs.manifest
+            )
         except ValueError as error:
             st.error(f"This plan cannot be frozen. {_problem(error)}")
         frozen = _frozen()
@@ -432,7 +439,7 @@ def _review(plan: StudyPlan | str) -> None:
         return
     with st.container(border=True):
         st.markdown("**Frozen plan**")
-        if changes := _changes(plan, frozen.plan):
+        if changes := _changes(plan, frozen, inputs):
             st.warning(
                 f"The design has changed since this plan was frozen ({changes}). Freeze "
                 "again to run the new design."
@@ -453,35 +460,27 @@ def _frozen() -> FrozenStudy | None:
     return frozen if isinstance(frozen, FrozenStudy) else None
 
 
-def _run(plan: StudyPlan | str) -> None:
+def _run(plan: StudyPlan | str, inputs: PolicyInputs) -> None:
     st.subheader("3. Run")
     frozen = _frozen()
-    ready = frozen is not None and frozen.plan == plan
-    learned = frozen is not None and LEARNED in frozen.plan.policies
+    ready = frozen is not None and frozen.plan == plan and inputs.matches(frozen)
     if frozen is None:
         st.caption("Freeze the plan to enable the run.")
     elif not ready:
         st.caption("Freeze the changed design to enable the run.")
-    elif learned:
-        st.info(
-            "This plan includes a learned placement rule, which needs a policy file. Download "
-            "the plan and run it from the command line, as shown at the foot of this page."
-        )
     else:
         st.caption(
             f"Runs the frozen plan `{frozen.protocol_sha256[:12]}` on this machine, "
             f"{_plural(study_cost(frozen.plan).runs, 'simulation')} in all. The page stays "
             "busy until the report is ready."
         )
-    clicked = st.button(
-        "Run frozen study", key=_key("run"), type="primary", disabled=not ready or learned
-    )
-    if not clicked or frozen is None:
+    clicked = st.button("Run frozen study", key=_key("run"), type="primary", disabled=not ready)
+    if not clicked or frozen is None or not ready:
         return
     with st.spinner("Running the frozen study"):
         started = time.perf_counter()
         try:
-            report = run_study(frozen)
+            report = run_study(frozen, artifact=inputs.artifact, manifest=inputs.manifest)
             outcome = StudyOutcome(
                 frozen=frozen,
                 report=report,
@@ -583,6 +582,7 @@ def run_rows(rows: list[Row]) -> list[Row]:
             "On time": row["on_time"],
             "Dropped": row["dropped"],
             "On-time rate": row["on_time_rate"],
+            "Status": row["status"],
         }
         for name, counts in row["classes"].items():
             line[f"{name} on time / offered"] = f"{counts['on_time']} / {counts['offered']}"
@@ -602,6 +602,8 @@ def outage_rows(rows: list[Row]) -> list[Row]:
             "Offered in window": row["window"]["offered"],
             "On time in window": row["window"]["on_time"],
             "Dropped by the outage": row["outage_drops"],
+            "Offered after outage": row["recovery"]["offered"],
+            "On time after outage": row["recovery"]["on_time"],
         }
         for row in rows
         if row["window"] is not None
@@ -633,9 +635,9 @@ def crossover_rows(report: Report) -> list[Row]:
             "Uplink model": UPLINK_MODELS.get(row["variant"], row["variant"]),
             "Condition": _condition(row["outage"]),
             "Reading": row["status"],
-            "Reversal between": _ages(row["brackets"]),
+            "Observed sign change": _ages(row["brackets"]),
+            "Supported endpoints": _ages(row["supported_brackets"]),
         }
-        | ({"Inconclusive between": _ages(row["inconclusive"])} if "inconclusive" in row else {})
         for row in report["crossovers"]
     ]
 
@@ -706,7 +708,7 @@ def _add_rule(
     figure.add_scatter(
         x=[str(row["age_ms"]) for row in shown],
         y=[row["mean"] for row in shown],
-        mode="lines+markers",
+        mode="lines+markers" if len(shown) == len(rows) else "markers",
         name=policy,
         legendgroup=policy,
         showlegend=legend,
@@ -743,7 +745,7 @@ def effect_figure(report: Report, metric: str, variant: str, outage: bool) -> go
             report["contrasts"], metric=metric, variant=variant, outage=outage, policy=policy
         )
         _add_rule(figure, rows, position=position)
-    if plan["margin"] is not None:
+    if metric == plan["primary"] and plan["margin"] is not None:
         figure.add_hrect(
             y0=-plan["margin"],
             y1=plan["margin"],
@@ -753,7 +755,12 @@ def effect_figure(report: Report, metric: str, variant: str, outage: bool) -> go
             annotation_text=f"margin ±{plan['margin']:g}",
             annotation_position="top left",
         )
-    title = f"{_measure(metric)} relative to {plan['policies'][0]}, with 95% intervals"
+    title = f"{_measure(metric)} relative to {plan['policies'][0]}"
+    if any(
+        r["interval"]
+        for r in _select(report["contrasts"], metric=metric, variant=variant, outage=outage)
+    ):
+        title += ", with 95% intervals"
     return _finish_differences(figure, plan, title=title)
 
 
@@ -769,7 +776,7 @@ def class_figure(report: Report, variant: str, outage: bool) -> go.Figure:
                 report["contrasts"], metric=name, variant=variant, outage=outage, policy=policy
             )
             _add_rule(figure, rows, position=position, column=column, legend=column == 1)
-    title = f"On-time rate by task class relative to {plan['policies'][0]}, with 95% intervals"
+    title = f"On-time rate by task class relative to {plan['policies'][0]}"
     return _finish_differences(figure, plan, title=title)
 
 
@@ -818,7 +825,7 @@ def trace_figure(
         figure.add_scatter(
             x=[str(row["age_ms"]) for row in valued],
             y=[row["mean"] for row in valued],
-            mode="lines+markers",
+            mode="lines+markers" if len(valued) == len(rows) else "markers",
             name="Mean over traces",
             legendgroup="mean",
             showlegend=column == 1,
@@ -879,13 +886,13 @@ def _table(rows: list[Row]) -> None:
     st.dataframe(rows, hide_index=True, width="stretch", column_config=formats)
 
 
-def _results(outcome: StudyOutcome, plan: StudyPlan | str) -> None:
+def _results(outcome: StudyOutcome, plan: StudyPlan | str, inputs: PolicyInputs) -> None:
     report = outcome.report
     design = report["protocol"]["plan"]
     baseline = design["policies"][0]
     traces = sorted({row["trace"] for row in report["runs"]})
     st.subheader("Results")
-    if changes := _changes(plan, outcome.frozen.plan):
+    if changes := _changes(plan, outcome.frozen, inputs):
         st.warning(
             f"The design has changed since this study ran ({changes}). The results below "
             f"belong to the earlier plan `{outcome.frozen.protocol_sha256[:12]}`. Freeze and "
@@ -939,6 +946,7 @@ def _results(outcome: StudyOutcome, plan: StudyPlan | str) -> None:
     if design["outages"]:
         with tabs[4]:
             _outage_tab(report, variant)
+    show_holdout(report["holdout"])
     _export(outcome)
 
 
@@ -968,6 +976,25 @@ def _effects_tab(report: Report, metric: str, variant: str, outage: bool) -> Non
         "all units available, and every other comparison is exploratory. The differences "
         "describe this simulated grid only."
     )
+    if metric == design["primary"] and design["margin"] is not None:
+        with st.expander("Equivalence at the chosen margin"):
+            st.caption(report["method"]["equivalence"])
+            table = []
+            for row in rows:
+                check = row["equivalence"]
+                lower, upper = _bounds(check["interval"])
+                table.append(
+                    {
+                        "Placement rule": row["policy"],
+                        "Age (ms)": row["age_ms"],
+                        "90% low": lower,
+                        "90% high": upper,
+                        "Within margin": {True: "Yes", False: "No", None: check["status"]}[
+                            check["demonstrated"]
+                        ],
+                    }
+                )
+            _table(table)
     changes = interaction_rows(rows)
     if changes:
         with st.expander("Change in each difference relative to fresh information"):
@@ -993,9 +1020,26 @@ def _traces_tab(report: Report, metric: str, variant: str, outage: bool, traces:
         key=_key("chart_traces"),
     )
     st.caption(
-        "Every line is one independent trace. Lines that stay on one side of zero show a "
-        "difference that holds trace by trace."
+        "Each solid line follows one trace. The dotted line shows the mean across traces. "
+        "The selected trace is highlighted."
     )
+    with st.expander("Variation between traces and within each trace"):
+        rows = _select(report["contrasts"], metric=metric, variant=variant, outage=outage)
+        _table(
+            [
+                {
+                    "Placement rule": row["policy"],
+                    "Age (ms)": row["age_ms"],
+                    "Between traces": row["between_trace_variance"],
+                    "Within traces": row["within_trace_variance"],
+                }
+                for row in rows
+            ]
+        )
+        st.caption(
+            "Between traces uses the sample variance of trace means. Within traces pools "
+            "the variance across workloads inside each trace. Both use squared rate units."
+        )
     st.plotly_chart(
         run_figure(report, trace, variant, outage), width="stretch", key=_key("chart_runs")
     )
@@ -1028,21 +1072,47 @@ def _rankings_tab(report: Report) -> None:
         "Rules are listed in rank order, and rules that share a rank are joined with an "
         "equals sign. Rank agreement runs from -1 (reversed) to +1 (same order) against the "
         "first uplink model at the same age and condition. Sign agreement is the share of "
-        "baseline differences that keep their direction. Both are blank for the first "
-        "uplink model."
+        "baseline differences that keep their direction. Both are one for a complete "
+        "comparison of a model with itself."
     )
+    if len(report["protocol"]["plan"]["variants"]) > 1:
+        st.markdown("**Direction across uplink models**")
+        _table(
+            [
+                {
+                    "Placement rule": row["policy"],
+                    "Condition": _condition(row["outage"]),
+                    "Age (ms)": row["age_ms"],
+                    "Agree with first": row["agree"],
+                    "Available": row["available"],
+                    "Planned": row["total"],
+                    **{
+                        UPLINK_MODELS[name]: {
+                            -1: "Lower",
+                            0: "Tied",
+                            1: "Higher",
+                            None: "Unavailable",
+                        }[sign]
+                        for name, sign in row["signs"].items()
+                    },
+                }
+                for row in report["directions"]
+            ]
+        )
+        st.caption("Counts include the reference model. A tie is a separate direction.")
     st.markdown("**Changes of direction across ages**")
     _table(crossover_rows(report))
     st.caption(
-        "A reversal lies between two neighbouring ages where the primary difference was "
-        "seen on opposite sides of zero."
+        "An observed sign change brackets two tested ages. A supported reversal needs "
+        "opposite directions with intervals excluding zero and Holm p-values at most 0.05 "
+        "at both endpoints. Intermediate ages may be inconclusive."
     )
 
 
 def _outage_tab(report: Report, variant: str) -> None:
     design = report["protocol"]["plan"]
     windows = [
-        f"`{item['rsu_id']}` out of service from {item['start_us'] / 1_000_000:g} s to "
+        f"`{item['rsu_id']}` closed to new admissions from {item['start_us'] / 1_000_000:g} s to "
         f"{item['end_us'] / 1_000_000:g} s"
         for item in design["outages"]
     ]
@@ -1065,6 +1135,15 @@ def _outage_tab(report: Report, variant: str) -> None:
         )
         _missing_note(rows)
         _table(contrast_rows(rows))
+    st.markdown("**Effect of the outage on each rule**")
+    st.caption(
+        "Each difference compares the same rule with and without the outage. "
+        "Window and recovery counts group tasks by creation time. A task can reach "
+        "its destination later. Existing work drains during a closure."
+    )
+    effects = _select(report["outage_effects"], variant=variant)
+    _table(contrast_rows(effects, with_measure=True))
+    _missing_note(effects)
     with st.expander("Outage window counts for every run"):
         _table(outage_rows(_select(report["runs"], variant=variant, outage=True)))
 
@@ -1073,7 +1152,7 @@ def _export(outcome: StudyOutcome) -> None:
     report = outcome.report
     st.markdown("**Export**")
     stem = f"trace-study-{report['report_sha256'][:12]}"
-    left, right = st.columns(2)
+    left, middle, right = st.columns(3)
     left.download_button(
         "Download report JSON",
         outcome.report_json,
@@ -1081,6 +1160,13 @@ def _export(outcome: StudyOutcome) -> None:
         mime="application/json",
         key=_key("download_json"),
         help="The full report with every run, contrast and ranking.",
+    )
+    middle.download_button(
+        "Download runs CSV",
+        runs_csv(report),
+        file_name=f"{stem}.csv",
+        mime="text/csv",
+        key=_key("download_csv"),
     )
     right.download_button(
         "Download report Markdown",
@@ -1111,10 +1197,9 @@ def _export(outcome: StudyOutcome) -> None:
 def _command_line() -> None:
     with st.expander("Learned policies and recorded traces from the command line"):
         st.markdown(
-            "**Hold-out run of a learned policy.** Add the learned rule to the compared "
-            "rules, freeze, and download the plan. Then run it on your own machine with the "
-            "policy file and the manifest of its training run. `--output` must name a new "
-            "directory."
+            "**Replay a learned policy.** Select the learned rule, supply both JSON files, "
+            "freeze and download the plan. Use the same files below. Substitute the actual "
+            "file names and choose a new output directory."
         )
         st.code(HOLDOUT_COMMAND, language="bash")
         st.markdown(

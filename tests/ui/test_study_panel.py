@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import math
 import shlex
@@ -11,6 +12,8 @@ from typing import Any
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from traffictwin.env.holdout import build_training_manifest
+from traffictwin.env.mobility import grid_mobility
 from traffictwin.env.model import EVIDENCE_LABEL, Outage
 from traffictwin.env.study import StudyPlan, freeze_study, run_study, study_markdown
 from traffictwin.ui.study_panel import (
@@ -198,6 +201,7 @@ def test_run_presents_the_report_with_drilldown_and_exports() -> None:
     assert _downloads(app) == [
         "Download plan JSON",
         "Download report JSON",
+        "Download runs CSV",
         "Download report Markdown",
     ]
     assert json.loads(outcome.report_json) == report
@@ -249,9 +253,16 @@ def test_outage_and_second_uplink_model_add_their_views() -> None:
     report = app.session_state[OUTCOME_KEY].report
     assert len(report["runs"]) == 48
     assert [tab.label for tab in app.tabs][-1] == "Outage"
-    assert "`rsu-01` out of service from 2 s to 6 s" in _texts(app, "caption")
+    assert "`rsu-01` closed to new admissions from 2 s to 6 s" in _texts(app, "caption")
     rankings = next(table.value for table in app.dataframe if "Ranking" in table.value)
     assert len(rankings) == len(report["robustness"])
+    counts = next(table.value for table in app.dataframe if "Agree with first" in table.value)
+    assert list(counts["Available"]) == [d["available"] for d in report["directions"]]
+    assert "Effect of the outage on each rule" in _texts(app)
+    assert any("Between traces" in t.value for t in app.dataframe)
+    assert "Offered after outage" in next(
+        t.value for t in app.dataframe if "Offered in window" in t.value
+    )
     assert set(rankings["Condition"]) == {"All units available", "With the planned outage"}
     windows = next(table.value for table in app.dataframe if "Offered in window" in table.value)
     with_outage = [row for row in report["runs"] if row["outage"]]
@@ -373,17 +384,79 @@ def test_fewer_than_three_traces_warn_before_the_run() -> None:
         row["interval"] is None for row in app.session_state[OUTCOME_KEY].report["contrasts"]
     )
     assert "Interval low" in app.dataframe[0].value
+    chart = effect_figure(
+        app.session_state[OUTCOME_KEY].report, "on_time_rate", "independent", False
+    )
+    assert "with 95% intervals" not in chart.layout.title.text
 
 
-def test_learned_rule_freezes_for_the_command_line_and_cannot_run_here() -> None:
+def _policy() -> bytes:
+    ids = [site.rsu_id for site in StudyPlan().rsus()]
+    return json.dumps(
+        {"format": "traffictwin.placement.v1", "actions": {s: s for s in ids}}
+    ).encode()
+
+
+def _training(seed: int = 100) -> bytes:
+    training = [
+        grid_mobility(vehicles=5, blocks=4, spacing_m=200, speed_m_s=10, duration_s=30, seed=i)
+        for i in (49, 50)
+    ]
+    record = build_training_manifest(
+        policy_name="learned",
+        artifact_sha256=hashlib.sha256(_policy()).hexdigest(),
+        training_traces=training,
+        training_workload_seeds=[seed],
+        scenario_fingerprints=["1" * 64],
+        training_on_time_rates=[0.6, 0.5],
+    )
+    return record.model_dump_json().encode()
+
+
+def _upload(app: AppTest, key: str, data: bytes) -> None:
+    app.file_uploader(key="trace_study_" + key).set_value(
+        [(f"{key}.json", data, "application/json")]
+    ).run()
+    assert not app.exception
+
+
+def test_learned_rule_requires_a_table_and_checks_the_frozen_files() -> None:
     app = _study()
     app.multiselect(key="trace_study_compared").set_value(["least-loaded", "learned"]).run()
-    _click(app, "freeze")
-    assert app.session_state[FROZEN_KEY].plan.policies == ("ingress", "least-loaded", "learned")
-    assert _downloads(app) == ["Download plan JSON"]
+    assert app.button(key="trace_study_freeze").disabled
     assert app.button(key="trace_study_run").disabled
-    assert any("needs a policy file" in item.value for item in app.info)
-    assert OUTCOME_KEY not in app.session_state
+    _upload(app, "table", b"{}")
+    assert app.error and app.button(key="trace_study_freeze").disabled
+    _upload(app, "table", _policy())
+    _upload(app, "history", _training(1))
+    _click(app, "freeze")
+    assert FROZEN_KEY not in app.session_state
+    assert "shared_workload_seed" in _texts(app, "error")
+    _upload(app, "history", _training())
+    _click(_click(app, "freeze"), "run")
+    frozen = app.session_state[FROZEN_KEY]
+    assert frozen.plan.policies == ("ingress", "least-loaded", "learned")
+    assert frozen.policy_sha256 == hashlib.sha256(_policy()).hexdigest()
+    assert frozen.training_sha256
+    assert app.session_state[OUTCOME_KEY].report["holdout"]["status"] == "NO_OVERLAP_DETECTED"
+    assert "Evaluation minus training" in [m.label for m in app.metric]
+    assert "Tuning data" in _texts(app, "warning")
+    _upload(app, "history", _training(120))
+    assert "placement table or training manifest" in _texts(app, "warning")
+    assert app.button(key="trace_study_run").disabled
+    _upload(app, "table", _policy() + b" ")
+    assert "different placement table" in _texts(app, "error")
+    assert app.button(key="trace_study_freeze").disabled
+    assert frozen == app.session_state[FROZEN_KEY]
+
+
+def test_learned_table_without_manifest_shows_unverified() -> None:
+    app = _study()
+    app.multiselect(key="trace_study_compared").set_value(["learned"]).run()
+    _upload(app, "table", _policy())
+    _click(_click(app, "freeze"), "run")
+    assert "Unverified" in _texts(app, "warning")
+    assert app.session_state[OUTCOME_KEY].report["holdout"]["status"] == "unverified"
 
 
 # -- switching views ---------------------------------------------------------
@@ -444,7 +517,7 @@ def test_study_view_controls_have_distinct_labels() -> None:
         labels = [str(item.label).strip().lower() for item in getattr(app, kind)]
         assert all(labels), kind
         assert len(labels) == len(set(labels)), (kind, sorted(labels))
-    assert len(_downloads(app)) == len(set(_downloads(app))) == 3
+    assert len(_downloads(app)) == len(set(_downloads(app))) == 4
 
 
 # -- command-line guidance ---------------------------------------------------
@@ -549,6 +622,9 @@ def test_effect_figure_labels_units_baseline_and_reported_intervals(
             assert row["mean"] - below == pytest.approx(low)
     assert len(symbols) == 2
 
+    # The equivalence declaration applies only to the primary measure.
+    other = effect_figure(report, "T1", "independent", False)
+    assert not any(shape.type == "rect" for shape in other.layout.shapes)
     # Without a margin in the plan there is no band.
     plain = copy.deepcopy(report)
     plain["protocol"]["plan"]["margin"] = None
@@ -565,6 +641,7 @@ def test_missing_values_stay_blank_and_never_plot_as_zero(report: dict[str, Any]
     assert list(drawn.x) == ["0"] and list(drawn.y) == [0.25]
     assert list(drawn.error_y.array) == [0.0] and list(drawn.error_y.arrayminus) == [0.0]
     assert "no interval" in drawn.customdata[0]
+    assert drawn.mode == "markers"
     table = contrast_rows(_by_age(_primary(edited), "random"))
     assert [row["Difference"] for row in table] == [0.25, None]
     assert all(row["Interval low"] is None and row["p-value"] is None for row in table)
@@ -657,6 +734,7 @@ def test_ranking_and_crossover_tables_keep_ties_blanks_and_brackets() -> None:
         "outage": False,
         "status": "reversal observed",
         "brackets": [[0, 50], [200, 500]],
+        "supported_brackets": [],
     }
     (plain,) = crossover_rows({"crossovers": [crossing]})
     assert plain == {
@@ -664,13 +742,14 @@ def test_ranking_and_crossover_tables_keep_ties_blanks_and_brackets() -> None:
         "Uplink model": "Independent uplinks",
         "Condition": "All units available",
         "Reading": "reversal observed",
-        "Reversal between": "0 to 50 ms, 200 to 500 ms",
+        "Observed sign change": "0 to 50 ms, 200 to 500 ms",
+        "Supported endpoints": "none",
     }
     (extended,) = crossover_rows(
-        {"crossovers": [crossing | {"brackets": [], "inconclusive": [[50, 200]]}]}
+        {"crossovers": [crossing | {"brackets": [[0, 50]], "supported_brackets": [[0, 200]]}]}
     )
-    assert extended["Reversal between"] == "none"
-    assert extended["Inconclusive between"] == "50 to 200 ms"
+    assert extended["Observed sign change"] == "0 to 50 ms"
+    assert extended["Supported endpoints"] == "0 to 200 ms"
 
 
 def test_report_tables_follow_the_report(report: dict[str, Any]) -> None:
